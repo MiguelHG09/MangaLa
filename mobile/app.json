@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "MangaLa — Lector Móvil",
+    "slug": "mangala-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#061816",
+    "primaryColor": "#2E9E7B",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "lat.mangala.reader"
+    },
+    "android": {
+      "package": "lat.mangala.reader",
+      "adaptiveIcon": {
+        "backgroundColor": "#061816"
+      }
+    },
+    "extra": {
+      "apiBaseUrl": "https://minolta-casinos-could-activated.trycloudflare.com"
+    }
+  }
+}

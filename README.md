@@ -81,43 +81,72 @@ flowchart LR
 
 ---
 
-## 4. Estructura del Repositorio
+## 4. Diferenciación Clara del Repositorio: Frontend Web (`src/`) vs. Frontend Móvil (`mobile/`) vs. Backend (`backend/`)
+
+Para que los 4 integrantes del equipo trabajen en paralelo sin pisarse archivos, el repositorio está dividido en **3 carpetas principales independientes** que consumen la misma base de datos PostgreSQL 16:
+
+| Carpeta Raíz | Frente del Proyecto | Vistas Incluidas | Cómo se ejecuta / despliega |
+| :--- | :--- | :---: | :--- |
+| **[`src/`](./src/README.md)**<br>*(con `src/web/` y `src/admin/`)* | **1. Frontend Web**<br>*(Mangala Web Studio + Consola SuperAdmin)* | **`W1` a `W7`** + **`SA1` a `SA5`** | Se despliega automáticamente en **Cloudflare Workers** ([`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev)) en cada `git push origin main`. Local: `pnpm run dev`. |
+| **[`mobile/`](./mobile/README.md)**<br>*(con `mobile/src/screens/`)* | **2. Frontend Móvil Lector**<br>*(App Nativa iOS/Android en React Native + Expo)* | **`M1` a `M11`** | Se ejecuta en la app **Expo Go** del celular: `cd mobile && npm install && npx expo start`. Consume en vivo el API del Raspberry Pi. |
+| **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **33 Tablas en 3FN** | Se actualiza en `< 0.5s` en el **Raspberry Pi 8GB** (`puerto 8090` / `5439`) mediante webhook de GitHub Actions en cada `git push origin main`. |
+
+### Árbol Completo de Archivos
 
 ```text
 MangaLa/
 ├── .github/workflows/
-│   └── deploy-rpi.yml              # Dispara webhook instantáneo al RPi en cada push a main
-├── backend/
-│   ├── Dockerfile                  # Python 3.12-slim + Pillow (WebP) + git
-│   ├── requirements.txt            # FastAPI, SQLModel, Psycopg2, PyJWT, Bcrypt, Pillow
+│   └── deploy-rpi.yml                  # Dispara webhook instantáneo al RPi en cada push a main
+│
+├── backend/                            # [BACKEND] FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi
+│   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP) + git
+│   ├── requirements.txt                # FastAPI, SQLModel, Psycopg2, PyJWT, Bcrypt, Pillow
 │   └── app/
-│       ├── main.py                 # Entrypoint FastAPI v3.0, CORS, /api/health, /api/database/schema-status y webhook
-│       ├── models.py               # 33 Tablas Relacionales en Tercera Forma Normal (3FN)
-│       ├── database.py             # Motor PostgreSQL 16 + Migración automática + Semilla ('admin' y 'prueba')
-│       ├── auth.py                 # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
+│       ├── main.py                     # Entrypoint FastAPI v3.0, CORS, /api/health, /api/database/schema-status y webhook
+│       ├── models.py                   # 33 Tablas Relacionales en Tercera Forma Normal (3FN)
+│       ├── database.py                 # Motor PostgreSQL 16 + Migración automática + Semilla ('admin' y 'prueba')
+│       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       └── routers/
-│           ├── auth_router.py      # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
-│           ├── payments_router.py  # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
-│           ├── works_router.py     # Catálogo 3FN, Creación de Obra, Bloqueo de PDF, Conversión WebP + SHA-256
-│           ├── reader_router.py    # Telemetría Proof-of-Read (>=75% y >=45s), Voto Verificado y Embudo Pág 01-18
-│           └── admin_router.py     # Consola SuperAdmin (SA1 Ingresos, SA2 Moderación/Tags, SA3 Torneos, SA4 Precios, SA5 Seguridad)
-├── scripts/
-│   ├── setup-rpi.sh                # Levanta Docker Compose en el RPi (puertos 8090, 5439, 8091)
-│   └── autodeploy-rpi.sh           # Sincronización git de respaldo para el RPi
-├── src/
-│   ├── App.tsx                     # Aplicación Web Studio (W1–W7) + Enrutador a SuperAdmin (SA1–SA5) + Simulador Móvil (M1–M11)
+│           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
+│           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
+│           ├── works_router.py         # Catálogo 3FN, Creación de Obra, Bloqueo de PDF, Conversión WebP + SHA-256
+│           ├── reader_router.py        # Telemetría Proof-of-Read (>=75% y >=45s), Voto Verificado y Embudo Pág 01-18
+│           └── admin_router.py         # Consola SuperAdmin (SA1 Ingresos, SA2 Moderación/Tags, SA3 Torneos, SA4 Precios, SA5 Seguridad)
+│
+├── mobile/                             # [FRONTEND MÓVIL] App Lector en React Native + Expo (M1–M11)
+│   ├── README.md                       # Guía para correr la App Móvil en Expo Go
+│   ├── package.json                    # Configuración React Native + Expo SDK 52
+│   ├── app.json                        # Manifiesto Expo iOS / Android
+│   ├── tsconfig.json                   # TypeScript para React Native
+│   ├── App.tsx                         # Navegador Móvil (Bottom Tabs + 11 pantallas M1–M11)
+│   └── src/
+│       ├── api/mangalaClient.ts        # Cliente HTTP hacia el Raspberry Pi (FastAPI)
+│       ├── screens/ReaderScreens.tsx   # Pantallas nativas M1 a M11 (React Native StyleSheet)
+│       └── theme/jadeAncestral.ts      # Tokens Jade Ancestral + Temas de lectura OLED/Sepia/Papel
+│
+├── src/                                # [FRONTEND WEB] Mangala Web Studio (W1–W7) + SuperAdmin (SA1–SA5)
+│   ├── README.md                       # Documentación de la arquitectura modular del Frontend Web
+│   ├── App.tsx                         # Enrutador principal Web (conecta Studio, SuperAdmin y Modal Simulador)
+│   ├── web/
+│   │   └── StudioViews.tsx             # Vistas exclusivas del Mangala Web Studio (W1, W3, W4, W5A, W6, W7)
 │   ├── admin/
-│   │   └── SuperAdmin.tsx          # Vistas interactivas SA1–SA5 y Login Unificado W2 ('admin' y 'prueba')
+│   │   └── SuperAdmin.tsx              # Consola SuperAdmin (SA1–SA5) y Login Unificado Web (W2)
+│   ├── simulator/
+│   │   └── MobilePreviewSimulator.tsx  # Modal simulador para que el autor en W5A/W7 previsualice su capítulo
 │   ├── components/
-│   │   └── ui.tsx                  # Sistema de Diseño Jade Ancestral (Iconos SVG, Balam, Logo, Cover, Badge, Button, Toast)
-│   ├── index.css                   # Tokens CSS Jade Ancestral Inmersivo (100% pantalla completa en Web)
-│   └── main.tsx                    # Punto de montaje React 19
-├── docker-compose.yml              # Orquestación RPi: PostgreSQL 16 (5439) + FastAPI (8090) + Adminer (8091)
-├── wrangler.jsonc                  # Configuración de despliegue en Cloudflare Workers
-├── AI_CONTEXT.md                   # Documento Maestro de Contexto Completo para IAs y Desarrolladores
-├── AGENTS.md                       # Instrucciones automáticas para agentes de IA
-├── CLAUDE.md                       # Instrucciones automáticas para Claude / Cursor
-└── README.md                       # Este documento
+│   │   └── ui.tsx                      # Componentes compartidos Web (Icon, Balam, Logo, Cover, Badge, Button, Toast)
+│   ├── index.css                       # Estilos Jade Ancestral Inmersivo (100% pantalla completa en Web)
+│   └── main.tsx                        # Punto de montaje React 19 (Cloudflare Workers)
+│
+├── scripts/
+│   ├── setup-rpi.sh                    # Levanta Docker Compose en el RPi (puertos 8090, 5439, 8091)
+│   └── autodeploy-rpi.sh               # Sincronización git de respaldo para el RPi
+├── docker-compose.yml                  # Orquestación RPi: PostgreSQL 16 (5439) + FastAPI (8090) + Adminer (8091)
+├── wrangler.jsonc                      # Configuración de despliegue Web en Cloudflare Workers
+├── AI_CONTEXT.md                       # Documento Maestro de Contexto Completo para IAs y Desarrolladores
+├── AGENTS.md                           # Instrucciones automáticas para agentes de IA
+├── CLAUDE.md                           # Instrucciones automáticas para Claude / Cursor
+└── README.md                           # Este documento
 ```
 
 ---

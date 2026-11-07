@@ -14,10 +14,10 @@
 - **Lema:** *«El manga que nace aquí. De la pantalla al papel.»*
 - **Mascota / Sello Fiduciario:** **Balam** (el jaguar mesoamericano de jade y obsidiana).
 - **Origen Regional:** **`[HN] Honduras`** con alcance a los 6 países de Centroamérica (`HN`, `GT`, `SV`, `CR`, `NI`, `PA`).
-- **Tres Frentes del Ecosistema Conectados a una Misma Base de Datos PostgreSQL 16:**
-  1. **Portal Web Público + Mangala Web Studio (`W1` a `W7`):** Desplegado en Cloudflare Workers (`https://mangala.miguelhg09.workers.dev`). Es una aplicación **100% de escritorio/web a pantalla completa** para aterrizaje comercial (`W1`), login/activación (`W2`), analítica de retención (`W3`), creación de obra (`W4`), subida de capítulos WebP sin PDF (`W5A`), finanzas/retiros (`W6`) y contratos *Smart Split* + glosario (`W7`).
-  2. **Consola Central SuperAdmin (`SA1` a `SA5`):** Vive integrada en el Frontend Web y el Backend FastAPI (`/api/admin/*`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (`admin` / `admin123`), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
-  3. **App Móvil Lector (`M1` a `M11`):** Desarrollada para **React Native (Expo)** en dispositivos iOS/Android (y disponible en Web únicamente como modal de simulación cuando el autor en `W5A` o `W7` pulsa *"Previsualizar en App Móvil"*).
+- **Tres Frentes del Ecosistema (Separados Físicamente por Carpeta en el Repositorio) Conectados a una Misma Base de Datos PostgreSQL 16:**
+  1. **Frontend Web — Portal Público + Mangala Web Studio (`W1` a `W7` en [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx)):** Desplegado en Cloudflare Workers (`https://mangala.miguelhg09.workers.dev`). Es una aplicación **100% de escritorio/web a pantalla completa** para aterrizaje comercial (`W1`), login/activación (`W2`), analítica de retención (`W3`), creación de obra (`W4`), subida de capítulos WebP sin PDF (`W5A`), finanzas/retiros (`W6`) y contratos *Smart Split* + glosario (`W7`).
+  2. **Frontend Web — Consola Central SuperAdmin (`SA1` a `SA5` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)):** Vive integrada en el Frontend Web (`src/admin/`) y el Backend FastAPI (`backend/app/routers/admin_router.py`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (`admin` / `admin123`), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
+  3. **Frontend Móvil — App Lector en React Native + Expo (`M1` a `M11` en [`mobile/`](./mobile/README.md)):** Vive en su propia carpeta raíz **`/mobile`** (`mobile/App.tsx`, `mobile/src/screens/ReaderScreens.tsx`, `mobile/src/api/mangalaClient.ts`). Se ejecuta en dispositivos iOS y Android mediante **Expo Go** (`cd mobile && npx expo start`). *(Adicionalmente, el Web Studio cuenta en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx) con un modal de previsualización para cuando el autor en `W5A` o `W7` pulsa "Ver en App Móvil").*
 
 ---
 
@@ -185,16 +185,16 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 - **`SA4` (`HU-37`):** Configuración en Vivo de Precios por `Tokens` (Capítulo `15 Tokens`, Tomo Digital `120 Tokens`, Propina `20 Tokens`), Paquetes de Recarga y Tasa de Cambio (`L 24.75 HNL`).
 - **`SA5` (`HU-38`):** Seguridad de Usuarios (Crear, Suspender, Reactivar o Borrar Lectores y Autores), Verificación KYC Mangala y Bitácora Inmutable `security_audit_logs`.
 
-### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/App.tsx`](./src/App.tsx))
+### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx))
 - **`W1` (`HU-10`):** Landing Page Comercial + Showcase del Torneo en Vivo + Modal QR de Descarga de App Móvil (React Native Expo).
-- **`W2` (`HU-03`, `HU-04`):** Login Unificado Web (`admin` → `SA1`, `prueba` → `W3`) + Activación KYC de Creador Mangala y Declaración Jurada.
+- **`W2` (`HU-03`, `HU-04`):** Login Unificado Web (`admin` → `SA1`, `prueba` → `W3` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)) + Activación KYC de Creador Mangala y Declaración Jurada.
 - **`W3` (`HU-24`, `HU-25`):** Dashboard de Analítica Editorial y Embudo de Retención Página por Página (`01` a `18`) con alerta de caída en Pág. 09.
 - **`W4` (`HU-12`, `HU-13`):** Creación de Ficha de Obra Original, selector de formato, clasificación de edad (`+18` prohibido), Categoría y `#Tags`.
 - **`W5A` (`HU-14`, `HU-15`, `HU-16`):** Subida de Capítulo con bloqueo estricto de `.PDF`, conversión automática a `.webp`, Sello `SHA-256` y Simulador Móvil en Tiempo Real.
 - **`W6` (`HU-08`, `HU-09`):** Centro Financiero del Mangala (`70%` Tokens, `90%` Propinas/Preventa) y Solicitud de Retiro a Banco Local.
 - **`W7` (`HU-26`):** Contratos Automáticos *Smart Split* de Dupla Creativa (`50/50` o `60/40`), Glosario Oficial sin Spoilers y Modo Pausa Ética (*Hiatus*).
 
-### C. App Móvil Lector (`M1` a `M11` — React Native Expo / Simulador en [`src/App.tsx`](./src/App.tsx))
+### C. App Móvil Lector (`M1` a `M11` — React Native Expo en [`mobile/src/screens/ReaderScreens.tsx`](./mobile/src/screens/ReaderScreens.tsx) + Simulador Web en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx))
 - **`M1` (`HU-01`, `HU-02`):** Onboarding y Registro/Login Nativo con Candado de Edad (`+16`) y selección de `#Tags`.
 - **`M2` (`HU-17`, `HU-18`):** Home Lector con Hero *Continúa Leyendo* (sincronizado con `reading_telemetry`), Carrusel *Boost 48h* y Top Torneo.
 - **`M3` (`HU-21`):** Hub del Torneo Mensual con filtro por Liga (`Novatos` / `Serializados`) y barra de progreso *Proof-of-Read*.
