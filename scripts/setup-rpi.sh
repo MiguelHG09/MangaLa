@@ -16,7 +16,8 @@ if ! command -v docker >/dev/null 2>&1; then
   sudo usermod -aG docker "$USER"
 fi
 
-# Guardar credenciales de Git para que el cron pueda hacer git pull en repo privado
+# Ignorar cambios de permisos chmod y guardar credenciales de Git
+git config core.fileMode false
 git config credential.helper store
 
 echo "=== [2/4] Levantando PostgreSQL 16 (5439) + FastAPI (8090) + Adminer (8091) ==="
