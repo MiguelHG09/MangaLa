@@ -1,8 +1,15 @@
 /**
- * Cliente HTTP oficial de MangaLa (Frontend React -> Backend FastAPI en Raspberry Pi / Local)
+ * Cliente HTTP oficial de MangaLa
+ * Conecta el Mangala Web Studio (Cloudflare Workers) y la App Móvil (React Native Expo)
+ * con el Backend FastAPI + PostgreSQL 16 alojado en el Raspberry Pi 8GB.
  */
+const DEFAULT_RPI_TUNNEL_URL = "https://minolta-casinos-could-activated.trycloudflare.com";
+
 export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:8000";
+  import.meta.env.VITE_API_URL ||
+  (typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? "http://localhost:8090"
+    : DEFAULT_RPI_TUNNEL_URL);
 
 export async function apiRequest<T>(
   endpoint: string,
