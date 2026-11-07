@@ -1,0 +1,14 @@
+name: Push Commit Live to Raspberry Pi Backend
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  trigger-rpi-hot-reload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Raspberry Pi FastAPI Webhook on Commit
+        run: |
+          curl -sS -X POST "${{ vars.RPI_BACKEND_URL || 'https://minolta-casinos-could-activated.trycloudflare.com' }}/api/webhook/github" || true

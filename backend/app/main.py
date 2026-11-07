@@ -1,4 +1,5 @@
 import os
+import subprocess
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -44,7 +45,7 @@ app.include_router(works_router.router)
 app.include_router(reader_router.router)
 
 
-@app.get("/api/health", tags=["0. Healthcheck Raspberry Pi & Cloudflare"])
+@app.get("/api/health", tags=["0. Healthcheck & Auto-Deploy Webhook (RPi)"])
 def healthcheck():
     return {
         "status": "ok",
@@ -53,4 +54,40 @@ def healthcheck():
         "database": "PostgreSQL 16",
         "clients": ["Web Studio (Cloudflare Workers)", "Mobile Reader (React Native Expo)"],
         "oauth2_enabled": False,
+    }
+
+
+@app.post("/api/webhook/github", tags=["0. Healthcheck & Auto-Deploy Webhook (RPi)"])
+def github_push_webhook():
+    """
+    Recibe el evento push de GitHub al instante en que alguien hace commit a main.
+    Actualiza /repo con git reset --hard origin/main y Uvicorn (--reload) recarga
+    los cambios de Python en <0.5 segundos sin reconstruir el contenedor Docker.
+    """
+    if not os.path.isdir("/repo/.git"):
+        return {"status": "skipped", "reason": "No /repo/.git mounted"}
+
+    subprocess.run(
+        ["git", "-C", "/repo", "config", "--global", "--add", "safe.directory", "/repo"],
+        check=False,
+    )
+    subprocess.run(
+        ["git", "-C", "/repo", "config", "credential.helper", "store"],
+        check=False,
+    )
+    fetch_res = subprocess.run(
+        ["git", "-C", "/repo", "fetch", "origin", "main"],
+        capture_output=True,
+        text=True,
+    )
+    reset_res = subprocess.run(
+        ["git", "-C", "/repo", "reset", "--hard", "origin/main"],
+        capture_output=True,
+        text=True,
+    )
+    return {
+        "status": "updated_live",
+        "fetch_code": fetch_res.returncode,
+        "head": reset_res.stdout.strip(),
+        "hot_reload": "Uvicorn recarga automáticamente en <0.5s",
     }

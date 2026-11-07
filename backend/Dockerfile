@@ -2,11 +2,12 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Dependencias del sistema para Pillow (conversión WebP) y PostgreSQL
+# Dependencias del sistema para Pillow (conversión WebP), PostgreSQL y Git (Webhook Pull)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libwebp-dev \
     libjpeg-dev \
     zlib1g-dev \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
@@ -17,4 +18,5 @@ RUN mkdir -p /app/media
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --reload recarga en <0.5s cualquier cambio en /app/app sin reconstruir el contenedor
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

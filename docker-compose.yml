@@ -33,6 +33,8 @@ services:
       - "${MANGALA_API_PORT:-8090}:8000"
     volumes:
       - ./backend/app:/app/app
+      - .:/repo
+      - /home/admin/.git-credentials:/root/.git-credentials:ro
       - media_webp:/app/media
 
   db-viewer:

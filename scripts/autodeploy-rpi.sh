@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Auto-Deploy Daemon para Raspberry Pi 8GB — MangaLa
-# Detecta automáticamente la ruta del repositorio (ej. ~/proyectos/MangaLa)
-# Revisa si hay nuevos commits en origin/main y actualiza el contenedor FastAPI.
+# Auto-Deploy Ultraligero para Raspberry Pi 8GB — MangaLa
+# - Si solo cambiaron archivos .py en backend/app/, hace git reset --hard y
+#   Uvicorn (--reload) recarga en 0.5s SIN reconstruir Docker.
+# - Solo reconstruye Docker si cambió requirements.txt o Dockerfile.
 # ==============================================================================
 set -euo pipefail
 
@@ -16,9 +17,14 @@ LOCAL_HASH=$(git rev-parse HEAD)
 REMOTE_HASH=$(git rev-parse origin/main)
 
 if [ "${LOCAL_HASH}" != "${REMOTE_HASH}" ]; then
-  echo "[$(date -Is)] [MangaLa AutoDeploy] Nuevo commit detectado (${REMOTE_HASH}). Actualizando..."
+  CHANGED_FILES=$(git diff --name-only "${LOCAL_HASH}" "${REMOTE_HASH}")
+  echo "[$(date -Is)] [MangaLa AutoDeploy] Nuevo commit (${REMOTE_HASH}). Actualizando archivos..."
   git reset --hard origin/main
-  chmod +x "${REPO_DIR}/scripts/setup-rpi.sh" "${REPO_DIR}/scripts/autodeploy-rpi.sh"
-  docker compose up -d --build backend
-  echo "[$(date -Is)] [MangaLa AutoDeploy] Contenedor mangala_backend actualizado en puerto 8090."
+
+  if echo "${CHANGED_FILES}" | grep -qE "backend/(requirements\.txt|Dockerfile)|docker-compose\.yml"; then
+    echo "[$(date -Is)] [MangaLa AutoDeploy] Cambios en dependencias/Docker detectados. Reconstruyendo contenedor..."
+    docker compose up -d --build backend
+  else
+    echo "[$(date -Is)] [MangaLa AutoDeploy] Hot-reload instantáneo aplicado por Uvicorn (--reload) sin reconstruir Docker."
+  fi
 fi
