@@ -36,9 +36,10 @@ def calculate_is_over_16(birth_date: date) -> bool:
     return age >= 16
 
 
-def create_access_token(user_id: int, email: str, is_over_16: bool) -> str:
+def create_access_token(user_id: int, username: str, email: str, is_over_16: bool) -> str:
     payload = {
         "sub": str(user_id),
+        "username": username,
         "email": email,
         "is_over_16": is_over_16,
         "exp": datetime.utcnow() + timedelta(days=7),
@@ -51,10 +52,15 @@ def get_current_user(
     session: Session = Depends(get_session),
 ) -> User:
     if not credentials:
-        # En modo demo / desarrollo devolvemos el usuario semilla si no se envía Bearer token
-        demo_user = session.exec(select(User)).first()
-        if demo_user:
-            return demo_user
+        # Por defecto devuelve el usuario maestro 'prueba' si se consulta sin Bearer token
+        prueba_user = session.exec(
+            select(User).where(User.username == "prueba")
+        ).first()
+        if prueba_user:
+            return prueba_user
+        first_user = session.exec(select(User)).first()
+        if first_user:
+            return first_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token de autenticación requerido.",

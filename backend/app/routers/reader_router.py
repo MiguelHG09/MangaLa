@@ -6,8 +6,10 @@ from ..auth import get_current_user
 from ..database import get_session
 from ..models import (
     Chapter,
+    ChapterPage,
     ChapterUnlock,
     ReadingTelemetry,
+    TokenLedger,
     TournamentVote,
     User,
     Work,
@@ -20,7 +22,8 @@ router = APIRouter(
 
 
 class TelemetryRequest(BaseModel):
-    chapter_id: int
+    chapter_id: int = 4
+    last_page_read: int = 18
     max_page_reached: int = 18
     total_pages: int = 18
     scroll_pct: float = 100.0
@@ -28,12 +31,12 @@ class TelemetryRequest(BaseModel):
 
 
 class VoteRequest(BaseModel):
-    work_id: int
-    chapter_id: int
-    stars: int = 5
-    review_text: str = ""
+    work_id: int = 1
+    chapter_id: int = 4
+    stars: float = 5.0
+    review_text: str = "Excelente capítulo, el ritmo visual en Copán es impecable."
     has_spoilers: bool = False
-    tip_tokens: int = 0
+    tip_tokens: int = 20
 
 
 @router.post("/telemetry")
@@ -42,11 +45,12 @@ def record_reading_telemetry(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """M5A: Registra progreso de lectura y certifica el candado Proof-of-Read (>=75% scroll y >=45s)."""
+    """M5A / M2: Registra progreso de lectura ('Seguir leyendo') y certifica Proof-of-Read (>=75% y >=45s)."""
     proof_ok = payload.scroll_pct >= 75.0 and payload.active_seconds >= 45
     telemetry = ReadingTelemetry(
         user_id=current_user.id,
         chapter_id=payload.chapter_id,
+        last_page_read=payload.last_page_read,
         max_page_reached=payload.max_page_reached,
         total_pages=payload.total_pages,
         scroll_pct=payload.scroll_pct,
@@ -68,7 +72,7 @@ def cast_verified_vote(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """M6: Emite voto verificado para imprenta exigiendo Capítulo Desbloqueado + Proof-of-Read."""
+    """M6: Emite voto verificado exigiendo Capítulo Desbloqueado + Proof-of-Read en PostgreSQL."""
     chapter = session.get(Chapter, payload.chapter_id)
     if not chapter:
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
@@ -104,10 +108,22 @@ def cast_verified_vote(
             raise HTTPException(status_code=402, detail="Saldo insuficiente para propina.")
         current_user.token_balance -= payload.tip_tokens
         session.add(current_user)
+        session.add(
+            TokenLedger(
+                user_id=current_user.id,
+                tx_type="AUTHOR_TIP",
+                tokens_delta=-payload.tip_tokens,
+                balance_after=current_user.token_balance,
+                related_work_id=payload.work_id,
+                related_chapter_id=payload.chapter_id,
+                creator_net_share_pct=90,
+                description=f"Propina al autor ({payload.tip_tokens} Tokens)",
+            )
+        )
 
     work = session.get(Work, payload.work_id)
     if work:
-        work.verified_votes += 1
+        work.verified_votes_count += 1
         session.add(work)
 
     vote = TournamentVote(
@@ -123,32 +139,32 @@ def cast_verified_vote(
     session.commit()
     return {
         "status": "vote_recorded",
-        "work_verified_votes": work.verified_votes if work else 0,
+        "work_verified_votes": work.verified_votes_count if work else 0,
         "new_token_balance": current_user.token_balance,
     }
 
 
 @router.get("/retention/{work_id}")
-def get_page_retention_funnel(work_id: int):
-    """W3: Devuelve el embudo de retención página por página (01 a 18) para las analíticas del autor."""
-    pages = [
-        {"page": 1, "retention_pct": 100},
-        {"page": 2, "retention_pct": 99},
-        {"page": 3, "retention_pct": 98},
-        {"page": 4, "retention_pct": 96},
-        {"page": 5, "retention_pct": 95},
-        {"page": 6, "retention_pct": 94},
-        {"page": 7, "retention_pct": 92},
-        {"page": 8, "retention_pct": 90},
-        {"page": 9, "retention_pct": 84, "drop_alert": "-6% caída detectada en Pág. 09"},
-        {"page": 10, "retention_pct": 83},
-        {"page": 11, "retention_pct": 82},
-        {"page": 12, "retention_pct": 81},
-        {"page": 13, "retention_pct": 80},
-        {"page": 14, "retention_pct": 80},
-        {"page": 15, "retention_pct": 79},
-        {"page": 16, "retention_pct": 79},
-        {"page": 17, "retention_pct": 78},
-        {"page": 18, "retention_pct": 78},
-    ]
-    return {"work_id": work_id, "pages_funnel": pages}
+def get_page_retention_funnel(
+    work_id: int,
+    session: Session = Depends(get_session),
+):
+    """W3: Consulta directamente la tabla normalizada chapter_pages (01 a 18) desde PostgreSQL."""
+    chapters = session.exec(
+        select(Chapter).where(Chapter.work_id == work_id).order_by(Chapter.chapter_number.desc())
+    ).all()
+    if not chapters:
+        return {"work_id": work_id, "pages_funnel": []}
+
+    latest_ch = chapters[0]
+    pages = session.exec(
+        select(ChapterPage)
+        .where(ChapterPage.chapter_id == latest_ch.id)
+        .order_by(ChapterPage.page_number)
+    ).all()
+    return {
+        "work_id": work_id,
+        "chapter_id": latest_ch.id,
+        "chapter_number": latest_ch.chapter_number,
+        "pages_funnel": pages,
+    }

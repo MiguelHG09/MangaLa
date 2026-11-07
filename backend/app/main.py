@@ -1,11 +1,14 @@
 import os
 import subprocess
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect, text
+from sqlmodel import Session, select
 
-from .database import init_db_and_seed
+from .database import engine, get_session, init_db_and_seed
+from .models import User
 from .routers import auth_router, payments_router, reader_router, works_router
 
 
@@ -16,17 +19,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="MangaLa API — Web Studio (Cloudflare) & App Móvil (React Native Expo)",
+    title="MangaLa API — Esquema Relacional Normalizado 3FN (PostgreSQL 16)",
     description=(
         "Backend oficial de MangaLa (FastAPI + PostgreSQL 16 en Raspberry Pi 8GB). "
-        "Alimenta tanto el Mangala Web Studio (https://mangala.miguelhg09.workers.dev) "
-        "como la App Móvil Lector en React Native (Expo)."
+        "Base de datos normalizada en 3FN (23 tablas) con usuario semilla 'prueba' "
+        "(usuario: prueba / correo: prueba@mangala.lat / contraseña: prueba123)."
     ),
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
-# Permitir peticiones desde Cloudflare Workers (Web Studio) y desde React Native / Expo Go
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -45,19 +47,44 @@ app.include_router(works_router.router)
 app.include_router(reader_router.router)
 
 
-@app.get("/api/health", tags=["0. Healthcheck & Auto-Deploy Webhook (RPi)"])
+@app.get("/api/health", tags=["0. Healthcheck, Esquema 3FN & Auto-Deploy (RPi)"])
 def healthcheck():
     return {
         "status": "ok",
         "project": "MangaLa",
         "service": "MangaLa Backend API (FastAPI)",
-        "database": "PostgreSQL 16",
-        "clients": ["Web Studio (Cloudflare Workers)", "Mobile Reader (React Native Expo)"],
+        "database": "PostgreSQL 16 (Normalizada 3FN — 23 Tablas)",
+        "test_user": {
+            "username": "prueba",
+            "email": "prueba@mangala.lat",
+            "password": "prueba123",
+        },
         "oauth2_enabled": False,
     }
 
 
-@app.post("/api/webhook/github", tags=["0. Healthcheck & Auto-Deploy Webhook (RPi)"])
+@app.get("/api/database/schema-status", tags=["0. Healthcheck, Esquema 3FN & Auto-Deploy (RPi)"])
+def get_database_schema_status(session: Session = Depends(get_session)):
+    """Devuelve el inventario en vivo de las 23 tablas normalizadas (3FN) en PostgreSQL 16 y el usuario 'prueba'."""
+    inspector = inspect(engine)
+    table_names = sorted(inspector.get_table_names())
+    table_counts = {}
+    with engine.connect() as conn:
+        for t_name in table_names:
+            count = conn.execute(text(f'SELECT COUNT(*) FROM "{t_name}"')).scalar()
+            table_counts[t_name] = count
+
+    prueba_user = session.exec(select(User).where(User.username == "prueba")).first()
+    return {
+        "normalization_level": "3FN (Tercera Forma Normal)",
+        "total_tables_count": len(table_names),
+        "tables_row_counts": table_counts,
+        "test_user_ready": prueba_user is not None,
+        "test_user_summary": prueba_user,
+    }
+
+
+@app.post("/api/webhook/github", tags=["0. Healthcheck, Esquema 3FN & Auto-Deploy (RPi)"])
 def github_push_webhook():
     """
     Recibe el evento push de GitHub al instante en que alguien hace commit a main.

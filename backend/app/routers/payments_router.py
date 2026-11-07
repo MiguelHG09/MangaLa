@@ -5,7 +5,19 @@ from sqlmodel import Session, select
 
 from ..auth import get_current_user
 from ..database import get_session
-from ..models import Chapter, ChapterUnlock, CommerceOrder, MangalaProfile, User, Work
+from ..models import (
+    Chapter,
+    ChapterUnlock,
+    CommerceOrder,
+    CommerceOrderItem,
+    CreatorPayoutWithdrawal,
+    MangalaProfile,
+    MerchItem,
+    PresaleCampaign,
+    TokenLedger,
+    TokenPackage,
+    User,
+)
 
 router = APIRouter(
     prefix="/api/payments",
@@ -20,11 +32,22 @@ class CheckoutRequest(BaseModel):
     total_usd: float = 4.99
     tokens_to_add: int = 220
     work_id: int = 1
+    delivery_city: str = "Tegucigalpa, F.M., Honduras"
 
 
 class WithdrawRequest(BaseModel):
-    amount_usd: float
+    amount_usd: float = 150.00
     bank_name: str = "Banco Atlántida (HN)"
+
+
+@router.get("/catalog")
+def get_payment_and_merch_catalog(session: Session = Depends(get_session)):
+    """M10 / M4: Devuelve los paquetes de Tokens, campañas de Pre-orden (Escrow) y Merch Oficial en 3FN."""
+    return {
+        "token_packages": session.exec(select(TokenPackage)).all(),
+        "presale_campaigns": session.exec(select(PresaleCampaign)).all(),
+        "merch_items": session.exec(select(MerchItem)).all(),
+    }
 
 
 @router.post("/checkout")
@@ -33,40 +56,69 @@ def process_checkout(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """M10: Procesa compra de Tokens, Pre-orden Física (Balam Escrow 100 copias), Merch Oficial o Pass."""
+    """M10: Procesa compra en 3FN (commerce_orders + commerce_order_items + token_ledger + presale_campaigns)."""
     folio = f"#ML-{random.randint(10000, 99999)}"
     total_hnl = round(payload.total_usd * 24.75, 2)
     escrow_status = "HELD_ESCROW" if payload.order_category == "WINNER_PRESALE" else "COMPLETED"
 
     if payload.order_category == "TOKENS":
         current_user.token_balance += payload.tokens_to_add
+        session.add(
+            TokenLedger(
+                user_id=current_user.id,
+                tx_type="TOPUP_PURCHASE",
+                tokens_delta=payload.tokens_to_add,
+                balance_after=current_user.token_balance,
+                description=payload.item_description,
+            )
+        )
     elif payload.order_category == "PASS":
         current_user.has_mangala_pass = True
         current_user.token_balance += 80
-    elif payload.order_category == "WINNER_PRESALE":
-        work = session.get(Work, payload.work_id)
-        if work and work.is_tournament_winner:
-            work.presale_reserved_copies = min(
-                work.presale_goal_copies, work.presale_reserved_copies + 1
+        session.add(
+            TokenLedger(
+                user_id=current_user.id,
+                tx_type="PASS_BONUS",
+                tokens_delta=80,
+                balance_after=current_user.token_balance,
+                description="Bono Mensual MangaLa Pass (+80 Tokens)",
             )
-            session.add(work)
+        )
+    elif payload.order_category == "WINNER_PRESALE":
+        presale = session.exec(
+            select(PresaleCampaign).where(PresaleCampaign.work_id == payload.work_id)
+        ).first()
+        if presale:
+            presale.reserved_copies = min(presale.goal_copies, presale.reserved_copies + 1)
+            session.add(presale)
 
     order = CommerceOrder(
         user_id=current_user.id,
         receipt_folio=folio,
         order_category=payload.order_category,
-        item_description=payload.item_description,
         payment_method=payload.payment_method,
+        subtotal_usd=payload.total_usd,
+        shipping_usd=0.0,
         total_usd=payload.total_usd,
         total_hnl=total_hnl,
         tokens_added=payload.tokens_to_add if payload.order_category == "TOKENS" else 0,
+        delivery_city=payload.delivery_city,
         escrow_status=escrow_status,
     )
     session.add(current_user)
     session.add(order)
     session.commit()
-    session.refresh(current_user)
     session.refresh(order)
+
+    order_item = CommerceOrderItem(
+        order_id=order.id,
+        item_type=payload.order_category,
+        description=payload.item_description,
+        quantity=1,
+        unit_price_usd=payload.total_usd,
+    )
+    session.add(order_item)
+    session.commit()
 
     return {
         "status": "approved",
@@ -74,6 +126,7 @@ def process_checkout(
         "escrow_status": order.escrow_status,
         "new_token_balance": current_user.token_balance,
         "order": order,
+        "items": [order_item],
     }
 
 
@@ -83,7 +136,7 @@ def unlock_chapter_with_tokens(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """M4 / M11: Desbloquea el próximo capítulo con 15 Tokens (70% neto para el Mangala o Smart Split)."""
+    """M4 / M11: Desbloquea el próximo capítulo con 15 Tokens y registra asiento en token_ledger."""
     chapter = session.get(Chapter, chapter_id)
     if not chapter:
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
@@ -113,8 +166,19 @@ def unlock_chapter_with_tokens(
         chapter_id=chapter_id,
         tokens_paid=cost,
     )
+    ledger_entry = TokenLedger(
+        user_id=current_user.id,
+        tx_type="CHAPTER_UNLOCK",
+        tokens_delta=-cost,
+        balance_after=current_user.token_balance,
+        related_work_id=chapter.work_id,
+        related_chapter_id=chapter.id,
+        creator_net_share_pct=70,
+        description=f"Desbloqueo Cap. {chapter.chapter_number} — {chapter.title}",
+    )
     session.add(current_user)
     session.add(unlock)
+    session.add(ledger_entry)
     session.commit()
 
     return {
@@ -131,31 +195,31 @@ def get_creator_finance(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W6: Resumen financiero del Mangala (Tokens 70%, Propinas 90%, Merch y Pre-orden Escrow)."""
+    """W6: Resumen financiero 3FN del Mangala (Tokens 70%, Propinas 90%, Merch, Pre-orden Escrow y Retiros)."""
     profile = session.exec(
         select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)
     ).first()
-    works = session.exec(select(Work)).all()
+    presales = session.exec(select(PresaleCampaign)).all()
+    withdrawals = (
+        session.exec(
+            select(CreatorPayoutWithdrawal).where(
+                CreatorPayoutWithdrawal.mangala_profile_id == profile.id
+            )
+        ).all()
+        if profile
+        else []
+    )
     return {
         "profile": profile,
-        "available_usd": profile.available_balance_usd if profile else 642.50,
-        "available_hnl": round((profile.available_balance_usd if profile else 642.50) * 24.75, 2),
+        "available_usd": profile.available_earnings_usd if profile else 642.50,
+        "available_hnl": round((profile.available_earnings_usd if profile else 642.50) * 24.75, 2),
         "revenue_split": {
             "chapter_tokens_70pct_usd": 385.00,
             "reader_tips_90pct_usd": 92.50,
             "official_merch_royalties_usd": 165.00,
         },
-        "works_presale_escrow": [
-            {
-                "work_id": w.id,
-                "title": w.title,
-                "reserved_copies": w.presale_reserved_copies,
-                "goal_copies": w.presale_goal_copies,
-                "escrow_held_usd": round(w.presale_reserved_copies * w.presale_unit_price_usd, 2),
-            }
-            for w in works
-            if w.is_tournament_winner
-        ],
+        "presale_campaigns_escrow": presales,
+        "withdrawal_history": withdrawals,
     }
 
 
@@ -165,13 +229,33 @@ def request_local_bank_withdrawal(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W6: Solicita transferencia de regalías a banco local centroamericano."""
+    """W6: Registra en PostgreSQL una solicitud de retiro a banco local centroamericano."""
+    profile = session.exec(
+        select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)
+    ).first()
     folio = f"#ML-HN-{random.randint(10000, 99999)}"
+    amount_hnl = round(payload.amount_usd * 24.75, 2)
+
+    withdrawal = None
+    if profile:
+        withdrawal = CreatorPayoutWithdrawal(
+            mangala_profile_id=profile.id,
+            withdrawal_folio=folio,
+            amount_usd=payload.amount_usd,
+            amount_hnl=amount_hnl,
+            bank_name=payload.bank_name,
+            bank_account_masked=profile.bank_account_masked,
+            status="PROCESSING",
+        )
+        session.add(withdrawal)
+        session.commit()
+        session.refresh(withdrawal)
+
     return {
         "status": "processing",
         "withdrawal_folio": folio,
         "amount_usd": payload.amount_usd,
-        "amount_hnl": round(payload.amount_usd * 24.75, 2),
+        "amount_hnl": amount_hnl,
         "bank_name": payload.bank_name,
-        "estimated_arrival": "24-48 horas hábiles",
+        "record": withdrawal,
     }
