@@ -156,12 +156,11 @@ button:disabled {
   position: relative;
 }
 .web-shell {
-  width: min(100%, 1440px);
-  min-height: min(900px, calc(100vh - 44px));
-  margin: 0 auto;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
   background: var(--jade);
-  box-shadow: 0 25px 80px #0008;
-  overflow: hidden;
+  overflow-x: hidden;
 }
 .logo {
   font-family: "RocknRoll One", sans-serif;
@@ -1523,8 +1522,13 @@ textarea:focus {
 
 /* Desktop shared */
 .web-page {
-  min-height: min(900px, calc(100vh - 44px));
+  min-height: 100vh;
   background: var(--jade);
+  display: flex;
+  flex-direction: column;
+}
+.web-page > main {
+  flex: 1;
 }
 .web-nav {
   height: 72px;
@@ -1992,7 +1996,7 @@ textarea:focus {
 .studio-layout {
   display: grid;
   grid-template-columns: 260px 1fr;
-  min-height: min(900px, calc(100vh - 44px));
+  min-height: 100vh;
 }
 .studio-sidebar {
   background: var(--night);
@@ -2000,7 +2004,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   border-right: 1px solid #2a625a;
-  min-height: 856px;
+  min-height: 100vh;
 }
 .studio-brand {
   display: flex;

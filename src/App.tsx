@@ -2885,104 +2885,175 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
 }
 
 export default function App() {
-  const [environment, setEnvironment] = useState<"mobile" | "web">("web");
-  const [mobileView, setMobileView] = useState<MobileView>("M1");
   const [webView, setWebView] = useState<WebView>("W1");
+  const [mobilePreviewModal, setMobilePreviewModal] = useState<MobileView | null>(null);
+  const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
   const [toast, setToast] = useState("");
-  const [tokens, setTokens] = useState(120);
+  const [tokens, setTokens] = useState(250);
   const [checkoutCategory, setCheckoutCategory] = useState<"tokens" | "presale" | "pass">("tokens");
 
-  const goMobile = (view: MobileView) => {
-    setEnvironment("mobile");
-    setMobileView(view);
-  };
   const goWeb = (view: WebView) => {
-    setEnvironment("web");
+    setMobilePreviewModal(null);
     setWebView(view);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  const goMobilePreview = (view: MobileView) => {
+    setMobilePreviewModal(view);
+  };
+
   const openCheckout = (category: "tokens" | "presale" | "pass") => {
     setCheckoutCategory(category);
-    goMobile("M10");
+    setMobilePreviewModal("M10");
   };
-  const current: View = environment === "mobile" ? mobileView : webView;
 
   return (
-    <div className="app-root">
-      <header className="demo-bar">
-        <div className="demo-switch">
-          <button
-            className={environment === "mobile" ? "active" : ""}
-            onClick={() => setEnvironment("mobile")}
-          >
-            <Icon name="phone" size={15} /> App Móvil Lector
-          </button>
-          <button
-            className={environment === "web" ? "active" : ""}
-            onClick={() => setEnvironment("web")}
-          >
-            <Icon name="laptop" size={15} /> Mangala Web Studio
-          </button>
-        </div>
-        <div className="current-view">
-          <span>Vista actual</span>
-          <strong>
-            {environment === "mobile"
-              ? mobileViews.find((v) => v.id === current)?.label
-              : webViews.find((v) => v.id === current)?.label}
-          </strong>
-        </div>
-        <nav className="quick-nav">
-          {(environment === "mobile" ? mobileViews : webViews).map((v) => (
-            <button
-              className={current === v.id ? "active" : ""}
-              onClick={() =>
-                environment === "mobile"
-                  ? setMobileView(v.id as MobileView)
-                  : setWebView(v.id as WebView)
-              }
-              key={v.id}
-            >
-              {v.id}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <div className={`stage ${environment}`}>
-        {environment === "mobile" ? (
-          <div className="phone-shell">
-            {mobileView === "M1" && <M1 go={goMobile} />}
-            {mobileView === "M2" && <M2 go={goMobile} tokens={tokens} />}
-            {mobileView === "M3" && <M3 go={goMobile} />}
-            {mobileView === "M4" && (
-              <M4 go={goMobile} tokens={tokens} setTokens={setTokens} onCheckout={openCheckout} />
-            )}
-            {mobileView === "M5A" && <M5 go={goMobile} />}
-            {mobileView === "M6" && <M6 go={goMobile} tokens={tokens} setTokens={setTokens} />}
-            {mobileView === "M10" && (
-              <M10
-                go={goMobile}
-                tokens={tokens}
-                setTokens={setTokens}
-                initialCategory={checkoutCategory}
-              />
-            )}
-            {mobileView === "M7" && <M7 go={goMobile} />}
-            {mobileView === "M8" && <M8 go={goMobile} />}
-            {mobileView === "M9" && <M9 go={goMobile} />}
-            {mobileView === "M11" && <M11 go={goMobile} tokens={tokens} setTokens={setTokens} />}
-          </div>
-        ) : (
-          <div className="web-shell">
-            {webView === "W1" && <W1 goMobile={() => goMobile("M1")} go={goWeb} />}
-            {webView === "W2" && <W2 go={goWeb} />}
-            {webView === "W3" && <W3 go={goWeb} />}
-            {webView === "W4" && <W4 go={goWeb} />}
-            {webView === "W5A" && <W5 go={goWeb} goMobile={() => goMobile("M4")} />}
-            {webView === "W6" && <W6 go={goWeb} />}
-            {webView === "W7" && <W7 go={goWeb} goMobile={() => goMobile("M9")} />}
-          </div>
+    <div className="app-root web-only-root">
+      <div className="web-shell">
+        {webView === "W1" && (
+          <W1 goMobile={() => setShowDownloadAppModal(true)} go={goWeb} />
+        )}
+        {webView === "W2" && <W2 go={goWeb} />}
+        {webView === "W3" && <W3 go={goWeb} />}
+        {webView === "W4" && <W4 go={goWeb} />}
+        {webView === "W5A" && (
+          <W5 go={goWeb} goMobile={() => goMobilePreview("M4")} />
+        )}
+        {webView === "W6" && <W6 go={goWeb} />}
+        {webView === "W7" && (
+          <W7 go={goWeb} goMobile={() => goMobilePreview("M9")} />
         )}
       </div>
+
+      {showDownloadAppModal && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowDownloadAppModal(false)}
+        >
+          <div
+            className="card publish-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="success-ring">
+              <Icon name="phone" size={34} />
+            </div>
+            <Badge tone="gold">APP MÓVIL LECTOR · REACT NATIVE (EXPO)</Badge>
+            <h2>Descarga MangaLa en tu Celular</h2>
+            <p>
+              La experiencia de lectura inmersiva, desbloqueo con Tokens y voto
+              Proof-of-Read vive en nuestra App Móvil oficial para iOS y Android.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                margin: "18px 0",
+              }}
+            >
+              <div className="qr-card" style={{ maxWidth: "320px" }}>
+                <QR />
+                <span>
+                  <b>Escanea con Expo Go / Cámara</b>
+                  Disponible para iOS y Android · 100% libre de anuncios
+                </span>
+              </div>
+            </div>
+            <div className="modal-actions">
+              <Button onClick={() => setShowDownloadAppModal(false)}>
+                Cerrar
+              </Button>
+              <Button
+                primary
+                onClick={() => {
+                  setShowDownloadAppModal(false);
+                  goWeb("W2");
+                }}
+              >
+                Soy Autor · Ir al Mangala Web Studio →
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mobilePreviewModal && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setMobilePreviewModal(null)}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "12px",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                width: "390px",
+                background: "#0a1f1c",
+                padding: "8px 14px",
+                borderRadius: "12px",
+                border: "1px solid #367a70",
+              }}
+            >
+              <span style={{ fontSize: "12px", color: "#5cc4a4" }}>
+                Simulador en Vivo · Vista Lector Móvil
+              </span>
+              <Button onClick={() => setMobilePreviewModal(null)}>
+                × Volver al Web Studio
+              </Button>
+            </div>
+            <div className="phone-shell">
+              {mobilePreviewModal === "M1" && <M1 go={goMobilePreview} />}
+              {mobilePreviewModal === "M2" && (
+                <M2 go={goMobilePreview} tokens={tokens} />
+              )}
+              {mobilePreviewModal === "M3" && <M3 go={goMobilePreview} />}
+              {mobilePreviewModal === "M4" && (
+                <M4
+                  go={goMobilePreview}
+                  tokens={tokens}
+                  setTokens={setTokens}
+                  onCheckout={openCheckout}
+                />
+              )}
+              {mobilePreviewModal === "M5A" && <M5 go={goMobilePreview} />}
+              {mobilePreviewModal === "M6" && (
+                <M6
+                  go={goMobilePreview}
+                  tokens={tokens}
+                  setTokens={setTokens}
+                />
+              )}
+              {mobilePreviewModal === "M10" && (
+                <M10
+                  go={goMobilePreview}
+                  tokens={tokens}
+                  setTokens={setTokens}
+                  initialCategory={checkoutCategory}
+                />
+              )}
+              {mobilePreviewModal === "M7" && <M7 go={goMobilePreview} />}
+              {mobilePreviewModal === "M8" && <M8 go={goMobilePreview} />}
+              {mobilePreviewModal === "M9" && <M9 go={goMobilePreview} />}
+              {mobilePreviewModal === "M11" && (
+                <M11
+                  go={goMobilePreview}
+                  tokens={tokens}
+                  setTokens={setTokens}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {toast && (
         <div className="global-toast">
           <Icon name="check" />

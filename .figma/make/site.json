@@ -1,7 +1,9 @@
 {
-  "description": "Lee mangas y novelas ligeras originales de Centroamérica, compite en torneos con votos verificados y reserva ediciones impresas. Ofrece a Mangalas herramientas para publicar sus obras.",
+  "title": "MangaLa — El manga que nace aquí. De la pantalla al papel.",
+  "language": "es",
+  "description": "Plataforma centroamericana de Manga / Cómic, Webtoon Vertical y Novela Ligera original. Torneo mensual con Proof-of-Read, preventa física y Mangala Web Studio.",
   "robots": {
-    "index": false
+    "index": true
   },
   "accessibility": {
     "addBypassLinks": false,
