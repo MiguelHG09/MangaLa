@@ -1,0 +1,10 @@
+{
+  "description": "Lee mangas y novelas ligeras originales de Centroamérica, compite en torneos con votos verificados y reserva ediciones impresas. Ofrece a Mangalas herramientas para publicar sus obras.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
