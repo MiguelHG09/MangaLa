@@ -15,30 +15,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="MangaLa API — Lector Móvil & Mangala Web Studio",
+    title="MangaLa API — Web Studio (Cloudflare) & App Móvil (React Native Expo)",
     description=(
-        "Backend oficial de MangaLa (FastAPI + PostgreSQL). "
-        "Incluye Autenticación Nativa sin OAuth2, Billetera de Tokens, "
-        "Pre-orden Física en Balam Escrow, Subida WebP con bloqueo PDF + SHA-256 "
-        "y Telemetría Proof-of-Read."
+        "Backend oficial de MangaLa (FastAPI + PostgreSQL 16 en Raspberry Pi 8GB). "
+        "Alimenta tanto el Mangala Web Studio (https://mangala.miguelhg09.workers.dev) "
+        "como la App Móvil Lector en React Native (Expo)."
     ),
     version="1.0.0",
     lifespan=lifespan,
 )
 
-cors_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "CORS_ORIGINS",
-        "http://localhost:5173,http://localhost:3000,https://mangala.miguelhg09.workers.dev",
-    ).split(",")
-    if origin.strip()
-]
-
+# Permitir peticiones desde Cloudflare Workers (Web Studio) y desde React Native / Expo Go
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -57,7 +48,9 @@ app.include_router(reader_router.router)
 def healthcheck():
     return {
         "status": "ok",
-        "service": "MangaLa Backend API",
-        "database": "PostgreSQL",
+        "project": "MangaLa",
+        "service": "MangaLa Backend API (FastAPI)",
+        "database": "PostgreSQL 16",
+        "clients": ["Web Studio (Cloudflare Workers)", "Mobile Reader (React Native Expo)"],
         "oauth2_enabled": False,
     }

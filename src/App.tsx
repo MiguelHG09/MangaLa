@@ -2885,7 +2885,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
 }
 
 export default function App() {
-  const [environment, setEnvironment] = useState<"mobile" | "web">("mobile");
+  const [environment, setEnvironment] = useState<"mobile" | "web">("web");
   const [mobileView, setMobileView] = useState<MobileView>("M1");
   const [webView, setWebView] = useState<WebView>("W1");
   const [toast, setToast] = useState("");
