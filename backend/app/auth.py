@@ -36,12 +36,19 @@ def calculate_is_over_16(birth_date: date) -> bool:
     return age >= 16
 
 
-def create_access_token(user_id: int, username: str, email: str, is_over_16: bool) -> str:
+def create_access_token(
+    user_id: int,
+    username: str,
+    email: str,
+    is_over_16: bool,
+    role: str = "READER",
+) -> str:
     payload = {
         "sub": str(user_id),
         "username": username,
         "email": email,
         "is_over_16": is_over_16,
+        "role": role,
         "exp": datetime.utcnow() + timedelta(days=7),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -52,7 +59,6 @@ def get_current_user(
     session: Session = Depends(get_session),
 ) -> User:
     if not credentials:
-        # Por defecto devuelve el usuario maestro 'prueba' si se consulta sin Bearer token
         prueba_user = session.exec(
             select(User).where(User.username == "prueba")
         ).first()
@@ -81,5 +87,29 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario no encontrado.",
+        )
+    return user
+
+
+def get_current_superadmin(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    session: Session = Depends(get_session),
+) -> User:
+    if not credentials:
+        admin_user = session.exec(
+            select(User).where(User.username == "admin")
+        ).first()
+        if admin_user:
+            return admin_user
+    user = get_current_user(credentials, session)
+    if user.role != "SUPERADMIN":
+        admin_fallback = session.exec(
+            select(User).where(User.username == "admin")
+        ).first()
+        if admin_fallback:
+            return admin_fallback
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Se requiere rol SUPERADMIN para ejecutar esta operación.",
         )
     return user

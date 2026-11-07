@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
@@ -14,8 +14,10 @@ from ..auth import (
 from ..database import get_session
 from ..models import (
     Country,
+    CuratedList,
     MangalaProfile,
     OfflineEncryptedDownload,
+    SecurityAuditLog,
     Tag,
     TokenLedger,
     User,
@@ -27,7 +29,7 @@ from ..models import (
 
 router = APIRouter(
     prefix="/api/auth",
-    tags=["1. Autenticación Nativa, Usuario 'prueba' y Perfiles (M1, W2, M8, M9)"],
+    tags=["1. Autenticación Nativa, Usuario 'prueba', SuperAdmin 'admin' y Perfiles (M1, W2, SA1, M8, M9)"],
 )
 
 
@@ -42,7 +44,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    identifier: str = "prueba"  # Acepta username ('prueba') o email ('prueba@mangala.lat')
+    identifier: str = "prueba"  # Acepta 'admin' ('admin123') o 'prueba' ('prueba123')
     password: str = "prueba123"
 
 
@@ -84,6 +86,8 @@ def register_native(payload: RegisterRequest, session: Session = Depends(get_ses
         birth_date=payload.birth_date,
         is_over_16=is_over_16,
         country_code=payload.country_code,
+        role="READER",
+        status="ACTIVE",
         token_balance=120,
     )
     session.add(user)
@@ -93,42 +97,90 @@ def register_native(payload: RegisterRequest, session: Session = Depends(get_ses
     for slug in payload.favorite_tags:
         tag = session.exec(select(Tag).where(Tag.slug == slug)).first()
         if not tag:
-            tag = Tag(slug=slug, display_name=slug.lstrip("#"), category="THEME")
+            tag = Tag(slug=slug, display_name=slug.lstrip("#"), tag_type="THEME")
             session.add(tag)
             session.commit()
             session.refresh(tag)
         session.add(UserFavoriteTag(user_id=user.id, tag_id=tag.id))
+
+    session.add(
+        SecurityAuditLog(
+            actor_user_id=user.id,
+            action="USER_REGISTERED",
+            target_user_id=user.id,
+            severity="INFO",
+            details=f"Registro nativo exitoso para @{user.username} ({user.country_code}).",
+        )
+    )
     session.commit()
 
-    token = create_access_token(user.id, user.username, user.email, user.is_over_16)
+    token = create_access_token(user.id, user.username, user.email, user.is_over_16, user.role)
     return {
         "access_token": token,
         "token_type": "bearer",
+        "role": user.role,
+        "landing_view": "M2",
         "user": user,
     }
 
 
 @router.post("/login")
 def login_native(payload: LoginRequest, session: Session = Depends(get_session)):
-    """M1 / W2: Login nativo (SIN OAuth2). Prueba directa con identifier='prueba' y password='prueba123'."""
+    """
+    M1 / W2 / SA1: Login nativo (SIN OAuth2).
+    - SuperAdmin: identifier='admin' / password='admin123' -> redirige directo a SA1 (Dashboard de Ingresos).
+    - Mangala/Lector de prueba: identifier='prueba' / password='prueba123' -> redirige a W3 / M2.
+    """
     user = session.exec(
         select(User).where(
             or_(User.username == payload.identifier, User.email == payload.identifier)
         )
     ).first()
     if not user or not verify_password(payload.password, user.password_hash):
+        session.add(
+            SecurityAuditLog(
+                action="LOGIN_FAILED",
+                severity="WARN",
+                details=f"Intento fallido de inicio de sesión para identificador '{payload.identifier}'.",
+            )
+        )
+        session.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credenciales inválidas. Usa 'prueba' / 'prueba123' para el usuario de prueba.",
+            detail="Credenciales inválidas. Usa 'admin' / 'admin123' (SuperAdmin) o 'prueba' / 'prueba123' (Mangala/Lector).",
         )
 
-    token = create_access_token(user.id, user.username, user.email, user.is_over_16)
+    if user.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"La cuenta @{user.username} se encuentra en estado {user.status}.",
+        )
+
+    user.last_login_at = datetime.utcnow()
+    session.add(user)
+    session.add(
+        SecurityAuditLog(
+            actor_user_id=user.id,
+            action="LOGIN_OK",
+            target_user_id=user.id,
+            severity="INFO",
+            details=f"Inicio de sesión exitoso de @{user.username} con rol {user.role}.",
+        )
+    )
+    session.commit()
+    session.refresh(user)
+
+    token = create_access_token(user.id, user.username, user.email, user.is_over_16, user.role)
     profile = session.exec(
         select(MangalaProfile).where(MangalaProfile.user_id == user.id)
     ).first()
+
+    landing_view = "SA1" if user.role == "SUPERADMIN" else ("W3" if profile else "W4")
     return {
         "access_token": token,
         "token_type": "bearer",
+        "role": user.role,
+        "landing_view": landing_view,
         "user": user,
         "mangala_profile": profile,
     }
@@ -163,6 +215,9 @@ def get_me_full_normalized(
     badges = session.exec(
         select(UserBadge).where(UserBadge.user_id == current_user.id)
     ).all()
+    curated_lists = session.exec(
+        select(CuratedList).where(CuratedList.owner_user_id == current_user.id)
+    ).all()
     offline_vault = session.exec(
         select(OfflineEncryptedDownload).where(
             OfflineEncryptedDownload.user_id == current_user.id
@@ -181,6 +236,7 @@ def get_me_full_normalized(
         "favorite_tags": [t.slug for t in fav_tags if t],
         "passport_top_4_works": top_4_works,
         "badges": badges,
+        "curated_lists": curated_lists,
         "offline_encrypted_downloads": offline_vault,
         "token_ledger_history": ledger,
     }
@@ -218,7 +274,6 @@ def activate_mangala_profile(
             pen_name=payload.pen_name,
             display_name=payload.display_name,
             creator_role=payload.creator_role,
-            country_code=current_user.country_code,
             phone_sms_verified=payload.phone_sms_verified,
             bank_name=payload.bank_name,
             bank_account_masked=payload.bank_account_masked,
@@ -227,6 +282,10 @@ def activate_mangala_profile(
             sworn_originality=True,
         )
         session.add(profile)
+
+    if current_user.role == "READER":
+        current_user.role = "MANGALA"
+        session.add(current_user)
 
     session.commit()
     session.refresh(profile)

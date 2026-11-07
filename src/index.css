@@ -4488,3 +4488,105 @@ textarea:focus {
     font-size: 18px;
   }
 }
+
+
+/* ============================================================================
+   CONSOLA SUPERADMIN (SA1–SA5) — JADE ANCESTRAL INMERSIVO
+   ============================================================================ */
+.superadmin-sidebar .superadmin-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(217, 155, 38, 0.12);
+  border: 1px solid #d99b26;
+}
+.superadmin-sidebar .author-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #d99b26;
+  color: #061816;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+}
+.superadmin-sidebar .superadmin-pill b {
+  display: block;
+  color: #f4fbf7;
+  font-size: 13px;
+}
+.superadmin-sidebar .superadmin-pill small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #f0b849;
+  font-size: 11px;
+}
+
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.admin-table th {
+  text-align: left;
+  padding: 10px 12px;
+  color: #5cc4a4;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid rgba(92, 196, 164, 0.25);
+}
+.admin-table td {
+  padding: 12px;
+  border-bottom: 1px solid rgba(92, 196, 164, 0.14);
+  vertical-align: middle;
+  color: #f4fbf7;
+}
+.admin-table tr:hover td {
+  background: rgba(46, 158, 123, 0.08);
+}
+.block-muted {
+  display: block;
+  color: #a7c4bc;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.mini-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(46, 158, 123, 0.2);
+  border: 1px solid rgba(92, 196, 164, 0.35);
+  color: #5cc4a4;
+  font-size: 11px;
+}
+.admin-select,
+.admin-inline-input {
+  background: #0a1f1c;
+  color: #f4fbf7;
+  border: 1px solid #367a70;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 13px;
+  outline: none;
+}
+.admin-select:focus,
+.admin-inline-input:focus {
+  border-color: #d99b26;
+}
+
+.badge-danger {
+  background: rgba(229, 72, 77, 0.2);
+  border: 1px solid #e5484d;
+  color: #ffb4b6;
+}

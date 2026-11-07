@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from ..auth import get_current_user
 from ..database import get_session
 from ..models import (
+    Category,
     Chapter,
     ChapterPage,
     GlossaryTerm,
@@ -19,6 +20,7 @@ from ..models import (
     PresaleCampaign,
     SmartSplitContract,
     Tag,
+    TournamentEnrollment,
     User,
     Work,
     WorkTag,
@@ -38,10 +40,10 @@ class CreateWorkRequest(BaseModel):
     format: str = "MANGA_COMIC"  # MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA
     reading_dir: str = "RTL"  # RTL | LTR
     age_rating: str = "PLUS_16"  # ATP | PLUS_13 | PLUS_16
-    main_genre: str = "Fantasía Mesoamericana / Acción"
+    category_slug: str = "fantasia-mesoamericana"
     tags: List[str] = ["#MitologíaMaya", "#Nahual", "#Acción"]
     synopsis: str
-    league: str = "NOVATOS"
+    submit_to_review: bool = True
 
 
 class CollabSettingsRequest(BaseModel):
@@ -56,21 +58,22 @@ class CollabSettingsRequest(BaseModel):
 def list_works_normalized(
     format: Optional[str] = None,
     tag: Optional[str] = None,
-    league: Optional[str] = None,
+    moderation_status: Optional[str] = "PUBLISHED",
     hidden_gems_only: bool = False,
     session: Session = Depends(get_session),
 ):
-    """M2 / M3 / M4 / M7 / W1: Lista obras uniendo sus tablas normalizadas (3FN)."""
+    """M2 / M3 / M4 / M7 / W1: Lista obras uniendo sus tablas normalizadas (3FN). Por defecto solo PUBLISHED para lectores."""
     works = session.exec(select(Work)).all()
     result = []
     for w in works:
-        if format and w.format != format:
+        if moderation_status and moderation_status != "ALL" and w.moderation_status != moderation_status:
             continue
-        if league and w.league != league:
+        if format and w.format != format:
             continue
         if hidden_gems_only and w.verified_readers_count >= 300:
             continue
 
+        category = session.get(Category, w.category_id)
         work_tag_links = session.exec(
             select(WorkTag).where(WorkTag.work_id == w.id)
         ).all()
@@ -96,10 +99,14 @@ def list_works_normalized(
         smart_split = session.exec(
             select(SmartSplitContract).where(SmartSplitContract.work_id == w.id)
         ).first()
+        enrollments = session.exec(
+            select(TournamentEnrollment).where(TournamentEnrollment.work_id == w.id)
+        ).all()
 
         result.append(
             {
                 "work": w,
+                "category": category,
                 "tags": tag_slugs,
                 "author": author,
                 "chapters": chapters,
@@ -107,6 +114,7 @@ def list_works_normalized(
                 "merch_items": merch,
                 "glossary_terms": glossary,
                 "smart_split_contract": smart_split,
+                "tournament_enrollments": enrollments,
             }
         )
     return result
@@ -118,7 +126,7 @@ def create_work_normalized(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W4: Crea una obra en 3FN e inserta sus relaciones en work_tags."""
+    """W4: Crea una obra en 3FN (entra en IN_REVIEW para moderación de SuperAdmin en SA2) e inserta sus relaciones en work_tags."""
     if payload.age_rating == "PLUS_18":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -134,17 +142,23 @@ def create_work_normalized(
             detail="Primero debes activar tu perfil Mangala en W2.",
         )
 
+    category = session.exec(
+        select(Category).where(Category.slug == payload.category_slug)
+    ).first()
+    if not category:
+        category = session.exec(select(Category)).first()
+
     base_slug = re.sub(r"[^a-z0-9]+", "-", payload.title.lower()).strip("-")
     work = Work(
         author_profile_id=profile.id,
+        category_id=category.id if category else 1,
         title=payload.title,
         slug=f"{base_slug}-{profile.id}",
         format=payload.format,
         reading_dir="LTR" if payload.format != "MANGA_COMIC" else payload.reading_dir,
         age_rating=payload.age_rating,
-        main_genre=payload.main_genre,
         synopsis=payload.synopsis,
-        league=payload.league,
+        moderation_status="IN_REVIEW" if payload.submit_to_review else "DRAFT",
         verified_votes_count=0,
         verified_readers_count=1,
         is_tournament_winner=False,
@@ -158,7 +172,7 @@ def create_work_normalized(
         slug = raw_tag if raw_tag.startswith("#") else f"#{raw_tag}"
         tag_obj = session.exec(select(Tag).where(Tag.slug == slug)).first()
         if not tag_obj:
-            tag_obj = Tag(slug=slug, display_name=slug.lstrip("#"), category="THEME")
+            tag_obj = Tag(slug=slug, display_name=slug.lstrip("#"), tag_type="THEME")
             session.add(tag_obj)
             session.commit()
             session.refresh(tag_obj)
@@ -216,6 +230,7 @@ async def upload_chapter_normalized(
         token_cost=token_cost if requires_tokens else 0,
         novel_content_md=novel_content_md,
         sha256_authorship_seal=sha256_seal,
+        moderation_status="PUBLISHED",
     )
     session.add(chapter)
     session.commit()

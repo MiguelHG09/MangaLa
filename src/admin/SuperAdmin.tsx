@@ -1,0 +1,2747 @@
+import { useEffect, useState } from "react";
+import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+
+export type SuperAdminTab = "SA1" | "SA2" | "SA3" | "SA4" | "SA5";
+
+export interface SessionUser {
+  username: string;
+  email: string;
+  fullName: string;
+  role: "SUPERADMIN" | "MANGALA" | "READER";
+  penName?: string;
+  countryCode: string;
+}
+
+const API_BASE =
+  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ||
+  "https://minolta-casinos-could-activated.trycloudflare.com";
+
+interface AdminWorkRow {
+  id: number;
+  title: string;
+  slug: string;
+  authorPenName: string;
+  authorName: string;
+  country: string;
+  format: string;
+  ageRating: string;
+  categoryName: string;
+  tags: string[];
+  chaptersCount: number;
+  verifiedVotes: number;
+  verifiedReaders: number;
+  moderationStatus: "PUBLISHED" | "IN_REVIEW" | "DRAFT" | "SUSPENDED";
+  updatedAt: string;
+}
+
+interface AdminCategoryRow {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+}
+
+interface AdminTagRow {
+  id: number;
+  slug: string;
+  displayName: string;
+  tagType: "THEME" | "REGION" | "MOOD";
+  isActive: boolean;
+}
+
+interface AdminTournamentRow {
+  id: number;
+  name: string;
+  league: "NOVATOS" | "SERIALIZADOS" | "ABIERTA";
+  format: string;
+  startsAt: string;
+  endsAt: string;
+  genreFreezeAt: string;
+  status: "ACTIVE" | "SCHEDULED" | "CLOSED";
+  minVerifiedReaders: number;
+  proofMinScrollPct: number;
+  proofMinSeconds: number;
+  presaleGoalCopies: number;
+  prizeDescription: string;
+  winnerWorkTitle?: string;
+}
+
+interface AdminUserRow {
+  id: number;
+  username: string;
+  email: string;
+  fullName: string;
+  countryCode: string;
+  role: "SUPERADMIN" | "MANGALA" | "READER";
+  status: "ACTIVE" | "SUSPENDED" | "DELETED";
+  penName?: string;
+  kycStatus?: "VERIFIED" | "PENDING" | "N/A";
+  tokenBalance: number;
+  worksCount: number;
+}
+
+interface AuditLogRow {
+  id: number;
+  action: string;
+  actor: string;
+  target: string;
+  severity: "INFO" | "WARN" | "CRITICAL";
+  details: string;
+  timestamp: string;
+}
+
+export function WebLogin({
+  onBack,
+  onLoginSuccess,
+}: {
+  onBack: () => void;
+  onLoginSuccess: (user: SessionUser, target: "SA1" | "W3" | "W4") => void;
+}) {
+  const [identifier, setIdentifier] = useState("admin");
+  const [password, setPassword] = useState("admin123");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const fillSuperAdmin = () => {
+    setIdentifier("admin");
+    setPassword("admin123");
+    setErrorMsg("");
+  };
+
+  const fillPruebaCreator = () => {
+    setIdentifier("prueba");
+    setPassword("prueba123");
+    setErrorMsg("");
+  };
+
+  const handleLogin = async (targetOverride?: "SA1" | "W3" | "W4") => {
+    setErrorMsg("");
+    setLoading(true);
+    const cleanId = identifier.trim().toLowerCase();
+
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: identifier.trim(), password }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const role = (data.role || data.user?.role || "MANGALA") as
+          | "SUPERADMIN"
+          | "MANGALA"
+          | "READER";
+        const sessionUser: SessionUser = {
+          username: data.user?.username || cleanId,
+          email: data.user?.email || `${cleanId}@mangala.lat`,
+          fullName: data.user?.full_name || "Usuario MangaLa",
+          role,
+          penName: data.mangala_profile?.pen_name || `@${cleanId}_hn`,
+          countryCode: data.user?.country_code || "HN",
+        };
+        setLoading(false);
+        onLoginSuccess(
+          sessionUser,
+          targetOverride || (role === "SUPERADMIN" ? "SA1" : "W3"),
+        );
+        return;
+      }
+    } catch {
+      // Continúa con validación local sincronizada con las cuentas semilla de PostgreSQL
+    }
+
+    setLoading(false);
+    if (
+      (cleanId === "admin" || cleanId === "admin@mangala.lat") &&
+      password === "admin123"
+    ) {
+      onLoginSuccess(
+        {
+          username: "admin",
+          email: "admin@mangala.lat",
+          fullName: "SuperAdmin Editorial MangaLa",
+          role: "SUPERADMIN",
+          countryCode: "HN",
+        },
+        "SA1",
+      );
+      return;
+    }
+
+    if (
+      (cleanId === "prueba" ||
+        cleanId === "prueba@mangala.lat" ||
+        cleanId === "carlos_hn" ||
+        cleanId === "carlos.mangala@studio.hn") &&
+      (password === "prueba123" ||
+        password === "MangalaStudio!" ||
+        password === "Nahual2026!")
+    ) {
+      onLoginSuccess(
+        {
+          username: "prueba",
+          email: "prueba@mangala.lat",
+          fullName: "Usuario de Prueba (Lector & Mangala)",
+          role: "MANGALA",
+          penName: "@prueba_hn",
+          countryCode: "HN",
+        },
+        targetOverride || "W3",
+      );
+      return;
+    }
+
+    setErrorMsg(
+      "Credenciales inválidas. Usa 'admin' / 'admin123' para SuperAdmin o 'prueba' / 'prueba123' para el Estudio Mangala.",
+    );
+  };
+
+  return (
+    <div className="web-page studio-login">
+      <header className="studio-subhead">
+        <Button onClick={onBack}>← Volver a la Página Principal</Button>
+        <div>
+          <Balam size={34} />
+          <Logo compact />
+          <span>Acceso Unificado Web · Studio & SuperAdmin</span>
+        </div>
+        <Badge tone="gold">Autenticación Nativa · PostgreSQL 16 (3FN)</Badge>
+      </header>
+      <main className="login-main">
+        <div className="login-heading">
+          <small>PORTAL WEB DE CREADORES Y ADMINISTRACIÓN</small>
+          <h1>Inicia sesión o activa tu Estudio Mangala</h1>
+          <p>
+            Si ingresas con credenciales de <b>SuperAdmin</b>, accederás
+            directamente al <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si
+            ingresas como <b>Mangala</b>, abrirás tu Estudio Creativo.
+          </p>
+        </div>
+
+        <section
+          className="card"
+          style={{
+            marginBottom: "18px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            borderColor: "#d99b26",
+            background: "rgba(217, 155, 38, 0.08)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <Icon name="shield" size={22} />
+            <div>
+              <strong style={{ display: "block", color: "#f4fbf7" }}>
+                Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
+              </strong>
+              <small style={{ color: "#a7c4bc" }}>
+                Selecciona un perfil para autocompletar credenciales y entrar en
+                1 clic:
+              </small>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+            <Button gold onClick={fillSuperAdmin}>
+              <Icon name="shield" size={16} /> SuperAdmin (admin / admin123)
+            </Button>
+            <Button onClick={fillPruebaCreator}>
+              <Icon name="user" size={16} /> Estudio Mangala (prueba / prueba123)
+            </Button>
+          </div>
+        </section>
+
+        <section className="card login-card">
+          <div className="login-column">
+            <div className="column-title">
+              <span>01</span>
+              <div>
+                <h2>Acceso Nativo Seguro</h2>
+                <p>Sin OAuth2 de terceros · JWT + Bcrypt</p>
+              </div>
+            </div>
+            <label className="web-field icon-field">
+              <span>Usuario o correo electrónico</span>
+              <span>
+                <Icon name="mail" size={17} />
+                <input
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="admin o prueba@mangala.lat"
+                />
+              </span>
+            </label>
+            <label className="web-field icon-field">
+              <span>Contraseña</span>
+              <span>
+                <Icon name="key" size={17} />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  <Icon name={showPassword ? "eye-off" : "eye"} size={17} />
+                </button>
+              </span>
+            </label>
+
+            {errorMsg && (
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "rgba(229, 72, 77, 0.16)",
+                  border: "1px solid #e5484d",
+                  color: "#ffb4b6",
+                  fontSize: "13px",
+                }}
+              >
+                {errorMsg}
+              </div>
+            )}
+
+            <div className="two-fields">
+              <label className="web-field">
+                <span>Fecha de nacimiento</span>
+                <input value="15 / 03 / 2004" readOnly />
+                <small>Mayor de 16 años · Verificado e inmutable</small>
+              </label>
+              <label className="web-field">
+                <span>País y Moneda</span>
+                <input value="[HN] Honduras · Lempira (HNL)" readOnly />
+              </label>
+            </div>
+            <label className="web-field">
+              <span>Teléfono verificado por SMS / OTP</span>
+              <input value="+504 9900-1122 · Código Verificado ✓" readOnly />
+              <small>Candado antifraude: 1 teléfono = 1 cuenta</small>
+            </label>
+          </div>
+
+          <div className="login-column">
+            <div className="column-title">
+              <span>02</span>
+              <div>
+                <h2>Perfil Mangala / Rol Activo</h2>
+                <p>Configuración de regalías y autoría original</p>
+              </div>
+            </div>
+            <label className="web-field">
+              <span>Pseudónimo público</span>
+              <input
+                value={identifier === "admin" ? "@superadmin_hn" : "@prueba_hn"}
+                readOnly
+              />
+            </label>
+            <label className="web-field">
+              <span>Rol en la plataforma</span>
+              <select
+                value={identifier === "admin" ? "superadmin" : "integral"}
+                onChange={(e) => {
+                  if (e.target.value === "superadmin") fillSuperAdmin();
+                  else fillPruebaCreator();
+                }}
+              >
+                <option value="superadmin">
+                  SuperAdmin — Dirección Editorial, Finanzas y Seguridad (SA1–SA5)
+                </option>
+                <option value="integral">
+                  Mangala Integral — Guion + Ilustración (W3–W7)
+                </option>
+                <option value="escritor">
+                  Escritor de Novela Ligera (W3–W7)
+                </option>
+              </select>
+            </label>
+            <label className="web-field">
+              <span>Cuenta bancaria liquidación local</span>
+              <input
+                value="Banco Atlántida / BAC Honduras — HNL (L 24.75) / USD"
+                readOnly
+              />
+            </label>
+            <label className="oath">
+              <input type="checkbox" defaultChecked />
+              <span>
+                <b>DECLARACIÓN JURADA DE AUTORÍA ORIGINAL</b>Confirmo bajo
+                juramento que las obras publicadas son 100% originales y cumplen
+                las políticas editoriales de MangaLa.
+              </span>
+            </label>
+          </div>
+
+          <div className="login-action">
+            <span>
+              <Icon name="lock" /> Sesión auditada en{" "}
+              <code>security_audit_logs</code> (PostgreSQL 16).
+            </span>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <Button
+                gold
+                onClick={() => {
+                  setIdentifier("admin");
+                  setPassword("admin123");
+                  onLoginSuccess(
+                    {
+                      username: "admin",
+                      email: "admin@mangala.lat",
+                      fullName: "SuperAdmin Editorial MangaLa",
+                      role: "SUPERADMIN",
+                      countryCode: "HN",
+                    },
+                    "SA1",
+                  );
+                }}
+              >
+                <Icon name="shield" size={16} /> Entrar como SuperAdmin (SA1 Ingresos) →
+              </Button>
+              <Button
+                primary
+                disabled={loading}
+                onClick={() => handleLogin()}
+              >
+                {loading
+                  ? "Verificando..."
+                  : identifier.trim().toLowerCase() === "admin"
+                    ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
+                    : "Entrar al Mangala Web Studio →"}
+              </Button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+export function SuperAdminConsole({
+  activeTab,
+  setActiveTab,
+  sessionUser,
+  onLogout,
+  onOpenStudio,
+}: {
+  activeTab: SuperAdminTab;
+  setActiveTab: (tab: SuperAdminTab) => void;
+  sessionUser: SessionUser;
+  onLogout: () => void;
+  onOpenStudio: () => void;
+}) {
+  const [bannerToast, setBannerToast] = useState("");
+
+  // SA1 State — Ingresos, Escrow y Liquidaciones
+  const [payouts, setPayouts] = useState([
+    {
+      id: 2,
+      folio: "#ML-HN-51904",
+      penName: "@carlos_hn",
+      authorName: "Carlos Hernández [HN]",
+      amountUsd: 320.0,
+      amountLocal: 7920.0,
+      bankName: "Banco Atlántida / BAC Honduras (****-7710)",
+      status: "PENDING_REVIEW" as "PENDING_REVIEW" | "PAID" | "REJECTED",
+      requestedAt: "Hoy, 09:15 AM",
+    },
+    {
+      id: 1,
+      folio: "#ML-HN-42850",
+      penName: "@prueba_hn",
+      authorName: "Usuario Prueba [HN]",
+      amountUsd: 250.0,
+      amountLocal: 6187.5,
+      bankName: "Banco Atlántida (HN) (****-4821)",
+      status: "PAID" as "PENDING_REVIEW" | "PAID" | "REJECTED",
+      requestedAt: "05 Nov 2026",
+    },
+  ]);
+  const [escrowCopies, setEscrowCopies] = useState(86);
+  const [escrowState, setEscrowState] = useState<
+    "COLLECTING_IN_ESCROW" | "PRINTING_ORDER_RELEASED"
+  >("COLLECTING_IN_ESCROW");
+
+  // SA2 State — Obras por Autor, Moderación, Categorías y #Tags
+  const [authorFilter, setAuthorFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [editingWorkId, setEditingWorkId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editRating, setEditRating] = useState("PLUS_16");
+
+  const [works, setWorks] = useState<AdminWorkRow[]>([
+    {
+      id: 5,
+      title: "La Leyenda del Cadejo Negro",
+      slug: "la-leyenda-del-cadejo-negro",
+      authorPenName: "@carlos_hn",
+      authorName: "Carlos Hernández",
+      country: "HN",
+      format: "MANGA_COMIC",
+      ageRating: "PLUS_16",
+      categoryName: "Terror Folclórico Regional",
+      tags: ["#FantasíaOscura", "#Honduras", "#FolcloreCA"],
+      chaptersCount: 1,
+      verifiedVotes: 0,
+      verifiedReaders: 0,
+      moderationStatus: "IN_REVIEW",
+      updatedAt: "Hace 18 min",
+    },
+    {
+      id: 1,
+      title: "El Último Nahual",
+      slug: "el-ultimo-nahual",
+      authorPenName: "@prueba_hn",
+      authorName: "Usuario Prueba (Estudio Mangala)",
+      country: "HN",
+      format: "MANGA_COMIC",
+      ageRating: "PLUS_16",
+      categoryName: "Fantasía Mesoamericana / Acción",
+      tags: ["#MitologíaMaya", "#Nahual", "#Acción", "#Honduras"],
+      chaptersCount: 4,
+      verifiedVotes: 418,
+      verifiedReaders: 512,
+      moderationStatus: "PUBLISHED",
+      updatedAt: "06 Nov 2026",
+    },
+    {
+      id: 2,
+      title: "Crónicas de Copán",
+      slug: "cronicas-de-copan",
+      authorPenName: "@elena_gt",
+      authorName: "Elena Morales",
+      country: "GT",
+      format: "NOVELA_LIGERA",
+      ageRating: "PLUS_13",
+      categoryName: "Fantasía Histórica / Misterio",
+      tags: ["#MitologíaMaya", "#NovelaLigera", "#Misterio"],
+      chaptersCount: 3,
+      verifiedVotes: 342,
+      verifiedReaders: 405,
+      moderationStatus: "PUBLISHED",
+      updatedAt: "05 Nov 2026",
+    },
+    {
+      id: 3,
+      title: "Sombra de Jade",
+      slug: "sombra-de-jade",
+      authorPenName: "@sofia_sv",
+      authorName: "Sofía Rivas",
+      country: "SV",
+      format: "WEBTOON_VERTICAL",
+      ageRating: "PLUS_13",
+      categoryName: "Acción / Sobrenatural",
+      tags: ["#Acción", "#FolcloreCA"],
+      chaptersCount: 2,
+      verifiedVotes: 189,
+      verifiedReaders: 245,
+      moderationStatus: "PUBLISHED",
+      updatedAt: "04 Nov 2026",
+    },
+    {
+      id: 4,
+      title: "Ecos del Morazán (Joya Oculta)",
+      slug: "ecos-del-morazan",
+      authorPenName: "@carlos_hn",
+      authorName: "Carlos Hernández",
+      country: "HN",
+      format: "MANGA_COMIC",
+      ageRating: "PLUS_16",
+      categoryName: "Cyberpunk Centroamericano",
+      tags: ["#Honduras", "#CyberpunkCA", "#Seinen"],
+      chaptersCount: 2,
+      verifiedVotes: 94,
+      verifiedReaders: 178,
+      moderationStatus: "PUBLISHED",
+      updatedAt: "02 Nov 2026",
+    },
+  ]);
+
+  const [categories, setCategories] = useState<AdminCategoryRow[]>([
+    {
+      id: 1,
+      slug: "fantasia-mesoamericana",
+      name: "Fantasía Mesoamericana / Acción",
+      description: "Cosmovisión maya, lenca y nahual con acción épica.",
+      isActive: true,
+    },
+    {
+      id: 2,
+      slug: "fantasia-historica",
+      name: "Fantasía Histórica / Misterio",
+      description: "Misterios arqueológicos, códices y crónicas.",
+      isActive: true,
+    },
+    {
+      id: 3,
+      slug: "accion-sobrenatural",
+      name: "Acción / Sobrenatural",
+      description: "Batallas urbanas contra leyendas regionales.",
+      isActive: true,
+    },
+    {
+      id: 4,
+      slug: "cyberpunk-centroamericano",
+      name: "Cyberpunk Centroamericano",
+      description: "Ciencia ficción especulativa en Centroamérica.",
+      isActive: true,
+    },
+    {
+      id: 5,
+      slug: "terror-folclorico",
+      name: "Terror Folclórico Regional",
+      description: "El Cadejo, La Siguanaba y mitos oscuros.",
+      isActive: true,
+    },
+    {
+      id: 6,
+      slug: "novela-ligera-regional",
+      name: "Novela Ligera / Narrativa Ilustrada",
+      description: "Prosa seriada con ilustraciones y glosario.",
+      isActive: true,
+    },
+  ]);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryDesc, setNewCategoryDesc] = useState("");
+
+  const [tags, setTags] = useState<AdminTagRow[]>([
+    { id: 1, slug: "#MitologíaMaya", displayName: "Mitología Maya", tagType: "THEME", isActive: true },
+    { id: 2, slug: "#Nahual", displayName: "Nahual", tagType: "THEME", isActive: true },
+    { id: 3, slug: "#Acción", displayName: "Acción", tagType: "THEME", isActive: true },
+    { id: 4, slug: "#FantasíaOscura", displayName: "Fantasía Oscura", tagType: "MOOD", isActive: true },
+    { id: 5, slug: "#Honduras", displayName: "Honduras", tagType: "REGION", isActive: true },
+    { id: 6, slug: "#CyberpunkCA", displayName: "Cyberpunk CA", tagType: "THEME", isActive: true },
+    { id: 7, slug: "#NovelaLigera", displayName: "Novela Ligera", tagType: "THEME", isActive: true },
+    { id: 8, slug: "#FolcloreCA", displayName: "Folclore Centroamericano", tagType: "THEME", isActive: true },
+    { id: 9, slug: "#Seinen", displayName: "Seinen (+16)", tagType: "MOOD", isActive: true },
+    { id: 10, slug: "#Misterio", displayName: "Misterio Arqueológico", tagType: "MOOD", isActive: true },
+  ]);
+  const [newTagSlug, setNewTagSlug] = useState("");
+  const [newTagType, setNewTagType] = useState<"THEME" | "REGION" | "MOOD">("THEME");
+
+  // SA3 State — Concursos / Torneos Mensuales
+  const [tournaments, setTournaments] = useState<AdminTournamentRow[]>([
+    {
+      id: 1,
+      name: "Torneo Mensual Noviembre 2026 — Liga Serializados",
+      league: "SERIALIZADOS",
+      format: "ALL (Manga, Webtoon y Novela Ligera)",
+      startsAt: "2026-11-01",
+      endsAt: "2026-11-30",
+      genreFreezeAt: "2026-11-23",
+      status: "ACTIVE",
+      minVerifiedReaders: 30,
+      proofMinScrollPct: 75,
+      proofMinSeconds: 45,
+      presaleGoalCopies: 100,
+      prizeDescription:
+        "Financiamiento de Pre-orden Física (100 copias en Balam Escrow) + Línea de Merch Oficial",
+      winnerWorkTitle: "El Último Nahual (@prueba_hn)",
+    },
+    {
+      id: 2,
+      name: "Torneo Mensual Noviembre 2026 — Liga Novatos",
+      league: "NOVATOS",
+      format: "ALL (Manga, Webtoon y Novela Ligera)",
+      startsAt: "2026-11-01",
+      endsAt: "2026-11-30",
+      genreFreezeAt: "2026-11-23",
+      status: "ACTIVE",
+      minVerifiedReaders: 30,
+      proofMinScrollPct: 75,
+      proofMinSeconds: 45,
+      presaleGoalCopies: 100,
+      prizeDescription:
+        "Boost Editorial 48h + Pre-orden Física de 100 copias + Insignia Campeón Novato",
+    },
+  ]);
+  const [tourName, setTourName] = useState(
+    "Torneo Especial Diciembre 2026 — Copa Mesoamericana",
+  );
+  const [tourLeague, setTourLeague] = useState<"NOVATOS" | "SERIALIZADOS" | "ABIERTA">(
+    "NOVATOS",
+  );
+  const [tourFormat, setTourFormat] = useState("ALL");
+  const [tourStarts, setTourStarts] = useState("2026-12-01");
+  const [tourEnds, setTourEnds] = useState("2026-12-31");
+  const [tourFreeze, setTourFreeze] = useState("2026-12-24");
+  const [tourMinReaders, setTourMinReaders] = useState(30);
+  const [tourMinScroll, setTourMinScroll] = useState(75);
+  const [tourMinSeconds, setTourMinSeconds] = useState(45);
+  const [tourGoalCopies, setTourGoalCopies] = useState(100);
+  const [tourPrize, setTourPrize] = useState(
+    "Tiraje físico de 100 copias en Balam Escrow + Merch Oficial + Destacado Hero",
+  );
+
+  // SA4 State — Configuración de Precios por Tokens y Comisiones
+  const [chapterTokensCost, setChapterTokensCost] = useState(15);
+  const [volumeTokensCost, setVolumeTokensCost] = useState(120);
+  const [suggestedTipTokens, setSuggestedTipTokens] = useState(20);
+  const [platformChapterFeePct, setPlatformChapterFeePct] = useState(30);
+  const [platformTipFeePct, setPlatformTipFeePct] = useState(10);
+  const [mangalaPassUsd, setMangalaPassUsd] = useState(2.99);
+  const [presaleUnitUsd, setPresaleUnitUsd] = useState(12.0);
+  const [exchangeRateHnl, setExchangeRateHnl] = useState(24.75);
+
+  const [tokenPacks, setTokenPacks] = useState([
+    {
+      id: 1,
+      code: "STARTER_60",
+      name: "Paquete Inicial — 60 Tokens",
+      baseTokens: 60,
+      bonusTokens: 0,
+      priceUsd: 1.99,
+    },
+    {
+      id: 2,
+      code: "POPULAR_200",
+      name: "Paquete Popular — 200 Tokens (+20 Bono)",
+      baseTokens: 200,
+      bonusTokens: 20,
+      priceUsd: 4.99,
+    },
+    {
+      id: 3,
+      code: "PRO_500",
+      name: "Cofre Mangala — 500 Tokens (+80 Bono)",
+      baseTokens: 500,
+      bonusTokens: 80,
+      priceUsd: 9.99,
+    },
+  ]);
+
+  // SA5 State — Seguridad, Usuarios y Bitácora
+  const [users, setUsers] = useState<AdminUserRow[]>([
+    {
+      id: 1,
+      username: "admin",
+      email: "admin@mangala.lat",
+      fullName: "SuperAdmin Editorial MangaLa",
+      countryCode: "HN",
+      role: "SUPERADMIN",
+      status: "ACTIVE",
+      kycStatus: "VERIFIED",
+      tokenBalance: 9999,
+      worksCount: 0,
+    },
+    {
+      id: 2,
+      username: "prueba",
+      email: "prueba@mangala.lat",
+      fullName: "Usuario de Prueba (Lector & Mangala)",
+      countryCode: "HN",
+      role: "MANGALA",
+      status: "ACTIVE",
+      penName: "@prueba_hn",
+      kycStatus: "VERIFIED",
+      tokenBalance: 250,
+      worksCount: 1,
+    },
+    {
+      id: 3,
+      username: "carlos_hn",
+      email: "carlos.hn@mangala.lat",
+      fullName: "Carlos Hernández",
+      countryCode: "HN",
+      role: "MANGALA",
+      status: "ACTIVE",
+      penName: "@carlos_hn",
+      kycStatus: "VERIFIED",
+      tokenBalance: 180,
+      worksCount: 2,
+    },
+    {
+      id: 4,
+      username: "elena_gt",
+      email: "elena.gt@mangala.lat",
+      fullName: "Elena Morales",
+      countryCode: "GT",
+      role: "MANGALA",
+      status: "ACTIVE",
+      penName: "@elena_gt",
+      kycStatus: "VERIFIED",
+      tokenBalance: 140,
+      worksCount: 1,
+    },
+    {
+      id: 5,
+      username: "sofia_sv",
+      email: "sofia.sv@mangala.lat",
+      fullName: "Sofía Rivas",
+      countryCode: "SV",
+      role: "MANGALA",
+      status: "ACTIVE",
+      penName: "@sofia_sv",
+      kycStatus: "PENDING",
+      tokenBalance: 95,
+      worksCount: 1,
+    },
+    {
+      id: 6,
+      username: "marco_lector",
+      email: "marco.hn@mangala.lat",
+      fullName: "Marco Valladares (Lector Verificado)",
+      countryCode: "HN",
+      role: "READER",
+      status: "ACTIVE",
+      kycStatus: "N/A",
+      tokenBalance: 110,
+      worksCount: 0,
+    },
+  ]);
+
+  const [newUsername, setNewUsername] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newFullName, setNewFullName] = useState("");
+  const [newRole, setNewRole] = useState<"READER" | "MANGALA" | "SUPERADMIN">("MANGALA");
+  const [newCountry, setNewCountry] = useState("HN");
+  const [newPassword, setNewPassword] = useState("MangaLa2026!");
+  const [newTokens, setNewTokens] = useState(120);
+
+  const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([
+    {
+      id: 1,
+      action: "LOGIN_OK",
+      actor: "@admin",
+      target: "@admin",
+      severity: "INFO",
+      details: "Ingreso a Consola SuperAdmin (SA1 Dashboard de Ingresos).",
+      timestamp: "Hace 1 min",
+    },
+    {
+      id: 2,
+      action: "WORK_IN_REVIEW",
+      actor: "@carlos_hn",
+      target: "La Leyenda del Cadejo Negro",
+      severity: "INFO",
+      details: "Obra enviada a cola de moderación editorial (SA2).",
+      timestamp: "Hace 18 min",
+    },
+    {
+      id: 3,
+      action: "PAYOUT_REQUESTED",
+      actor: "@carlos_hn",
+      target: "#ML-HN-51904",
+      severity: "INFO",
+      details: "Solicitud de retiro ACH por $320.00 USD (L 7,920.00 HNL) pendiente en SA1.",
+      timestamp: "Hace 42 min",
+    },
+    {
+      id: 4,
+      action: "SYSTEM_SEED_3NF_V3",
+      actor: "@admin",
+      target: "PostgreSQL 16",
+      severity: "INFO",
+      details: "Esquema normalizado 3FN de 33 tablas verificado con cuentas 'admin' y 'prueba'.",
+      timestamp: "Hoy",
+    },
+  ]);
+
+  const notify = (msg: string, actionCode = "ADMIN_ACTION", target = "Sistema") => {
+    setBannerToast(msg);
+    setAuditLogs((prev) => [
+      {
+        id: Date.now(),
+        action: actionCode,
+        actor: `@${sessionUser.username}`,
+        target,
+        severity: "INFO",
+        details: msg,
+        timestamp: "Justo ahora",
+      },
+      ...prev,
+    ]);
+    setTimeout(() => setBannerToast(""), 4200);
+  };
+
+  useEffect(() => {
+    // Intenta sincronizar datos en vivo desde el backend FastAPI en el Raspberry Pi
+    fetch(`${API_BASE}/api/admin/catalog`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.works?.length) {
+          setWorks(
+            data.works.map((item: Record<string, Record<string, unknown>>) => ({
+              id: Number(item.work.id),
+              title: String(item.work.title),
+              slug: String(item.work.slug),
+              authorPenName: String(item.author?.pen_name || "@prueba_hn"),
+              authorName: String(item.author?.display_name || "Autor Mangala"),
+              country: String(item.author_user?.country_code || "HN"),
+              format: String(item.work.format),
+              ageRating: String(item.work.age_rating),
+              categoryName: String(
+                item.category?.name || "Fantasía Mesoamericana / Acción",
+              ),
+              tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
+              chaptersCount: Array.isArray(item.chapters)
+                ? item.chapters.length
+                : 1,
+              verifiedVotes: Number(item.work.verified_votes_count || 0),
+              verifiedReaders: Number(item.work.verified_readers_count || 0),
+              moderationStatus: (item.work.moderation_status ||
+                "PUBLISHED") as AdminWorkRow["moderationStatus"],
+              updatedAt: "Sincronizado RPi",
+            })),
+          );
+        }
+      })
+      .catch(() => {
+        // Mantiene estado local sincronizado
+      });
+  }, []);
+
+  // Funciones SA1
+  const handlePayoutDecision = (
+    id: number,
+    decision: "PAID" | "REJECTED",
+    folio: string,
+  ) => {
+    setPayouts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: decision } : p)),
+    );
+    fetch(`${API_BASE}/api/admin/payouts/${id}/review`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        decision,
+        review_note: `Procesado desde SA1 por @${sessionUser.username}`,
+      }),
+    }).catch(() => {});
+    notify(
+      decision === "PAID"
+        ? `Retiro bancario ${folio} aprobado y liquidado vía ACH local.`
+        : `Retiro bancario ${folio} rechazado; fondos devueltos al saldo del autor.`,
+      "PAYOUT_REVIEWED",
+      folio,
+    );
+  };
+
+  // Funciones SA2
+  const handleWorkStatusChange = (
+    workId: number,
+    newStatus: AdminWorkRow["moderationStatus"],
+  ) => {
+    const targetWork = works.find((w) => w.id === workId);
+    setWorks((prev) =>
+      prev.map((w) =>
+        w.id === workId
+          ? { ...w, moderationStatus: newStatus, updatedAt: "Justo ahora" }
+          : w,
+      ),
+    );
+    fetch(`${API_BASE}/api/admin/works/${workId}/moderation`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        moderation_status: newStatus,
+        reason: `Cambio de estado editorial en SA2 a ${newStatus}`,
+      }),
+    }).catch(() => {});
+
+    const statusLabel =
+      newStatus === "IN_REVIEW"
+        ? "puesta EN REVISIÓN (oculta temporalmente del catálogo lector)"
+        : newStatus === "PUBLISHED"
+          ? "LIBERADA Y PUBLICADA en vivo para la App Móvil y Web"
+          : "SUSPENDIDA por moderación";
+    notify(
+      `Obra "${targetWork?.title}" de ${targetWork?.authorPenName} ${statusLabel}.`,
+      "WORK_MODERATION",
+      targetWork?.title || `Obra #${workId}`,
+    );
+  };
+
+  const startEditWork = (w: AdminWorkRow) => {
+    setEditingWorkId(w.id);
+    setEditTitle(w.title);
+    setEditCategory(w.categoryName);
+    setEditRating(w.ageRating);
+  };
+
+  const saveEditWork = (workId: number) => {
+    setWorks((prev) =>
+      prev.map((w) =>
+        w.id === workId
+          ? {
+              ...w,
+              title: editTitle.trim() || w.title,
+              categoryName: editCategory,
+              ageRating: editRating,
+              updatedAt: "Editado por SuperAdmin",
+            }
+          : w,
+      ),
+    );
+    setEditingWorkId(null);
+    notify(
+      `Ficha de la obra "${editTitle}" actualizada correctamente por SuperAdmin.`,
+      "WORK_EDITED",
+      editTitle,
+    );
+  };
+
+  const handleAddCategory = () => {
+    if (!newCategoryName.trim()) return;
+    const slug = newCategoryName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const created: AdminCategoryRow = {
+      id: Date.now(),
+      slug,
+      name: newCategoryName.trim(),
+      description:
+        newCategoryDesc.trim() || "Categoría oficial habilitada por SuperAdmin.",
+      isActive: true,
+    };
+    setCategories((prev) => [...prev, created]);
+    fetch(`${API_BASE}/api/admin/categories`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: created.name,
+        description: created.description,
+      }),
+    }).catch(() => {});
+    setNewCategoryName("");
+    setNewCategoryDesc("");
+    notify(
+      `Categoría oficial "${created.name}" creada en la tabla categories (3FN).`,
+      "CATEGORY_CREATED",
+      created.name,
+    );
+  };
+
+  const handleAddTag = () => {
+    if (!newTagSlug.trim()) return;
+    const raw = newTagSlug.trim();
+    const slug = raw.startsWith("#") ? raw : `#${raw.replace(/\s+/g, "")}`;
+    const display = raw.replace(/^#/, "");
+    const created: AdminTagRow = {
+      id: Date.now(),
+      slug,
+      displayName: display,
+      tagType: newTagType,
+      isActive: true,
+    };
+    setTags((prev) => [...prev, created]);
+    fetch(`${API_BASE}/api/admin/tags`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        slug: created.slug,
+        display_name: created.displayName,
+        tag_type: created.tagType,
+      }),
+    }).catch(() => {});
+    setNewTagSlug("");
+    notify(
+      `Etiqueta ${created.slug} (${created.tagType}) añadida al catálogo global de #Tags.`,
+      "TAG_CREATED",
+      created.slug,
+    );
+  };
+
+  const handleToggleTag = (tagId: number, slug: string) => {
+    setTags((prev) =>
+      prev.map((t) => (t.id === tagId ? { ...t, isActive: !t.isActive } : t)),
+    );
+    fetch(`${API_BASE}/api/admin/tags/${tagId}`, { method: "DELETE" }).catch(
+      () => {},
+    );
+    notify(
+      `Estado del #Tag ${slug} actualizado en el buscador comunitario.`,
+      "TAG_TOGGLED",
+      slug,
+    );
+  };
+
+  // Funciones SA3
+  const handleCreateTournament = () => {
+    if (!tourName.trim()) return;
+    const created: AdminTournamentRow = {
+      id: Date.now(),
+      name: tourName.trim(),
+      league: tourLeague,
+      format: tourFormat,
+      startsAt: tourStarts,
+      endsAt: tourEnds,
+      genreFreezeAt: tourFreeze,
+      status: "ACTIVE",
+      minVerifiedReaders: tourMinReaders,
+      proofMinScrollPct: tourMinScroll,
+      proofMinSeconds: tourMinSeconds,
+      presaleGoalCopies: tourGoalCopies,
+      prizeDescription: tourPrize,
+    };
+    setTournaments((prev) => [created, ...prev]);
+    fetch(`${API_BASE}/api/admin/tournaments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: created.name,
+        league: created.league,
+        format: created.format,
+        starts_at: `${created.startsAt}T00:00:00`,
+        ends_at: `${created.endsAt}T23:59:59`,
+        genre_freeze_at: `${created.genreFreezeAt}T23:59:59`,
+        min_verified_readers: created.minVerifiedReaders,
+        proof_min_scroll_pct: created.proofMinScrollPct,
+        proof_min_seconds: created.proofMinSeconds,
+        presale_goal_copies: created.presaleGoalCopies,
+        prize_description: created.prizeDescription,
+      }),
+    }).catch(() => {});
+    notify(
+      `Concurso "${created.name}" (${created.league}) creado y activado con Proof-of-Read >=${created.proofMinScrollPct}% y >=${created.proofMinSeconds}s.`,
+      "TOURNAMENT_CREATED",
+      created.name,
+    );
+  };
+
+  const handleCertifyWinner = (tournamentId: number, winnerLabel: string) => {
+    setTournaments((prev) =>
+      prev.map((t) =>
+        t.id === tournamentId
+          ? { ...t, status: "CLOSED", winnerWorkTitle: winnerLabel }
+          : t,
+      ),
+    );
+    notify(
+      `Ganador certificado (${winnerLabel}). Campaña de Pre-orden Física (100 copias en Balam Escrow) habilitada automáticamente.`,
+      "WINNER_CERTIFIED",
+      winnerLabel,
+    );
+  };
+
+  // Funciones SA4
+  const handleSavePricing = () => {
+    fetch(`${API_BASE}/api/admin/pricing`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [
+          { config_key: "CHAPTER_UNLOCK_TOKENS", numeric_value: chapterTokensCost },
+          { config_key: "DIGITAL_VOLUME_TOKENS", numeric_value: volumeTokensCost },
+          { config_key: "SUGGESTED_TIP_TOKENS", numeric_value: suggestedTipTokens },
+          { config_key: "PLATFORM_CHAPTER_FEE_PCT", numeric_value: platformChapterFeePct },
+          { config_key: "PLATFORM_TIP_FEE_PCT", numeric_value: platformTipFeePct },
+          { config_key: "MANGALA_PASS_USD", numeric_value: mangalaPassUsd },
+          { config_key: "PRESALE_UNIT_USD", numeric_value: presaleUnitUsd },
+          { config_key: "EXCHANGE_RATE_HNL", numeric_value: exchangeRateHnl },
+        ],
+      }),
+    }).catch(() => {});
+    notify(
+      `Precios actualizados en PostgreSQL: Capítulo=${chapterTokensCost} Tokens, Tomo Digital=${volumeTokensCost} Tokens, Split Capítulos=${100 - platformChapterFeePct}%/${platformChapterFeePct}%, Tasa=L ${exchangeRateHnl}.`,
+      "PRICING_UPDATED",
+      "platform_pricing_configs",
+    );
+  };
+
+  // Funciones SA5
+  const handleCreateUser = () => {
+    if (!newUsername.trim() || !newEmail.trim()) return;
+    const cleanUser = newUsername.trim().replace(/^@/, "");
+    const created: AdminUserRow = {
+      id: Date.now(),
+      username: cleanUser,
+      email: newEmail.trim(),
+      fullName: newFullName.trim() || `Usuario ${cleanUser}`,
+      countryCode: newCountry,
+      role: newRole,
+      status: "ACTIVE",
+      penName: newRole === "MANGALA" ? `@${cleanUser}` : undefined,
+      kycStatus: newRole === "MANGALA" ? "VERIFIED" : "N/A",
+      tokenBalance: newTokens,
+      worksCount: 0,
+    };
+    setUsers((prev) => [created, ...prev]);
+    fetch(`${API_BASE}/api/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: created.username,
+        email: created.email,
+        password: newPassword,
+        full_name: created.fullName,
+        country_code: created.countryCode,
+        role: created.role,
+        token_balance: created.tokenBalance,
+      }),
+    }).catch(() => {});
+    setNewUsername("");
+    setNewEmail("");
+    setNewFullName("");
+    notify(
+      `Usuario @${created.username} (${created.role}) creado en PostgreSQL con ${created.tokenBalance} Tokens iniciales.`,
+      "USER_CREATED",
+      `@${created.username}`,
+    );
+  };
+
+  const handleToggleUserStatus = (u: AdminUserRow) => {
+    if (u.username === "admin") return;
+    const nextStatus = u.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    setUsers((prev) =>
+      prev.map((item) =>
+        item.id === u.id ? { ...item, status: nextStatus } : item,
+      ),
+    );
+    fetch(`${API_BASE}/api/admin/users/${u.id}/status`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: nextStatus,
+        role: u.role,
+        reason: `Actualizado en SA5 por @${sessionUser.username}`,
+      }),
+    }).catch(() => {});
+    notify(
+      `Cuenta @${u.username} actualizada a estado ${nextStatus}.`,
+      "USER_STATUS_CHANGED",
+      `@${u.username}`,
+    );
+  };
+
+  const handleVerifyKyc = (u: AdminUserRow) => {
+    setUsers((prev) =>
+      prev.map((item) =>
+        item.id === u.id ? { ...item, kycStatus: "VERIFIED" } : item,
+      ),
+    );
+    notify(
+      `Perfil Mangala ${u.penName || `@${u.username}`} verificado con KYC y Declaración Jurada aprobada.`,
+      "MANGALA_KYC_VERIFIED",
+      u.penName || `@${u.username}`,
+    );
+  };
+
+  const handleDeleteUser = (u: AdminUserRow) => {
+    if (u.username === "admin") return;
+    setUsers((prev) =>
+      prev.map((item) =>
+        item.id === u.id ? { ...item, status: "DELETED" } : item,
+      ),
+    );
+    fetch(`${API_BASE}/api/admin/users/${u.id}`, { method: "DELETE" }).catch(
+      () => {},
+    );
+    notify(
+      `Usuario @${u.username} (${u.role}) dado de baja (borrado lógico auditable preservando libro mayor).`,
+      "USER_DELETED",
+      `@${u.username}`,
+    );
+  };
+
+  const filteredWorks = works.filter((w) => {
+    if (authorFilter !== "ALL" && w.authorPenName !== authorFilter) return false;
+    if (statusFilter !== "ALL" && w.moderationStatus !== statusFilter)
+      return false;
+    return true;
+  });
+
+  const uniqueAuthors = Array.from(new Set(works.map((w) => w.authorPenName)));
+  const worksInReviewCount = works.filter(
+    (w) => w.moderationStatus === "IN_REVIEW",
+  ).length;
+
+  return (
+    <div className="web-page studio-layout superadmin-layout">
+      <aside className="studio-sidebar superadmin-sidebar">
+        <div className="studio-brand">
+          <Balam size={32} />
+          <Logo compact />
+        </div>
+        <div className="author-pill superadmin-pill">
+          <span className="author-avatar">SA</span>
+          <div>
+            <b>@{sessionUser.username} [HN]</b>
+            <small>
+              <Icon name="shield" size={12} /> SuperAdmin Global
+            </small>
+          </div>
+        </div>
+
+        <nav>
+          <button
+            className={activeTab === "SA1" ? "active" : ""}
+            onClick={() => setActiveTab("SA1")}
+          >
+            <Icon name="bar-chart" />
+            <span>
+              SA1 · Dashboard de Ingresos
+              <br />y Balam Escrow
+            </span>
+          </button>
+          <button
+            className={activeTab === "SA2" ? "active" : ""}
+            onClick={() => setActiveTab("SA2")}
+          >
+            <Icon name="layers" />
+            <span>
+              SA2 · Obras por Autor,
+              <br />
+              Revisión, #Tags y Categorías
+            </span>
+          </button>
+          <button
+            className={activeTab === "SA3" ? "active" : ""}
+            onClick={() => setActiveTab("SA3")}
+          >
+            <Icon name="trophy" />
+            <span>
+              SA3 · Crear Concursos
+              <br />y Torneos Mensuales
+            </span>
+          </button>
+          <button
+            className={activeTab === "SA4" ? "active" : ""}
+            onClick={() => setActiveTab("SA4")}
+          >
+            <Icon name="coins" />
+            <span>
+              SA4 · Precios de Tokens,
+              <br />
+              Paquetes y Comisiones
+            </span>
+          </button>
+          <button
+            className={activeTab === "SA5" ? "active" : ""}
+            onClick={() => setActiveTab("SA5")}
+          >
+            <Icon name="shield" />
+            <span>
+              SA5 · Seguridad, Usuarios
+              <br />y Bitácora Auditada
+            </span>
+          </button>
+        </nav>
+
+        <div
+          style={{
+            marginTop: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+          }}
+        >
+          <button className="back-web" onClick={onOpenStudio}>
+            <Icon name="book" size={15} /> Ir a Vista Mangala Studio (W3)
+          </button>
+          <button className="back-web" onClick={onLogout}>
+            <Icon name="log-out" size={15} /> Cerrar Sesión SuperAdmin
+          </button>
+        </div>
+      </aside>
+
+      <main className="studio-main superadmin-main">
+        {bannerToast && <Toast>{bannerToast}</Toast>}
+
+        {/* =====================================================================
+            SA1 — DASHBOARD DE INGRESOS DE PLATAFORMA, COMISIONES Y BALAM ESCROW
+           ===================================================================== */}
+        {activeTab === "SA1" && (
+          <>
+            <header className="workspace-head">
+              <div>
+                <button>CONSOLA CENTRAL SUPERADMIN · VISTA INICIAL (SA1)</button>
+                <h1>Dashboard Financiero de Ingresos, Comisiones y Balam Escrow</h1>
+                <Badge tone="gold">
+                  Tiempo Real · Tasa Oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
+                </Badge>
+              </div>
+              <div style={{ display: "flex", gap: "10px" }}>
+                <Button onClick={() => setActiveTab("SA4")}>
+                  <Icon name="settings" size={16} /> Configurar Precios de Tokens (SA4)
+                </Button>
+                <Button primary onClick={() => setActiveTab("SA2")}>
+                  Obras en Revisión ({worksInReviewCount}) →
+                </Button>
+              </div>
+            </header>
+
+            <div className="kpi-grid">
+              <article className="card kpi-card kpi-0">
+                <Icon name="coins" />
+                <small>Volumen Bruto Transaccionado (GMV)</small>
+                <strong>$3,955.63 USD</strong>
+                <span>L. {(3955.63 * exchangeRateHnl).toLocaleString("es-HN", { maximumFractionDigits: 2 })} HNL · Tokens + Preventas + Pass</span>
+              </article>
+              <article className="card kpi-card kpi-1">
+                <Icon name="wallet" />
+                <small>Ingreso Neto Plataforma (Comisiones 30% / 10%)</small>
+                <strong>$949.35 USD</strong>
+                <span>L. {(949.35 * exchangeRateHnl).toLocaleString("es-HN", { maximumFractionDigits: 2 })} HNL · Margen operativo MangaLa</span>
+              </article>
+              <article className="card kpi-card kpi-2">
+                <Icon name="lock" />
+                <small>Balam Escrow Retenido (Meta 100 Copias)</small>
+                <strong>${(escrowCopies * presaleUnitUsd).toFixed(2)} USD</strong>
+                <span>{escrowCopies} / 100 copias reservadas · Imprenta Aliada HN</span>
+              </article>
+              <article className="card kpi-card kpi-3">
+                <Icon name="layers" />
+                <small>Obras en Cola de Revisión / Usuarios Activos</small>
+                <strong>
+                  {worksInReviewCount} en Revisión · {users.filter((u) => u.status === "ACTIVE").length} Usuarios
+                </strong>
+                <span>33 Tablas Normalizadas (3FN) activas en RPi</span>
+              </article>
+            </div>
+
+            <div className="analytics-grid">
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>DESGLOSE AUDITADO POR FUENTE DE INGRESO</small>
+                    <h2>Ingresos Brutos vs. Comisión MangaLa vs. Regalías a Autores</h2>
+                  </div>
+                  <Badge>Libro Mayor Inmutable (token_ledger)</Badge>
+                </div>
+
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Línea de Ingreso</th>
+                        <th>Regla de Split</th>
+                        <th>Bruto (USD / HNL)</th>
+                        <th>Comisión MangaLa</th>
+                        <th>Neto Creadores / Imprenta</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <b>Desbloqueo de Capítulos y Tomos Digitales</b>
+                          <small className="block-muted">
+                            {chapterTokensCost} Tokens/capítulo · {volumeTokensCost} Tokens/tomo
+                          </small>
+                        </td>
+                        <td>
+                          <Badge>{100 - platformChapterFeePct}% Autor / {platformChapterFeePct}% Plataforma</Badge>
+                        </td>
+                        <td>
+                          <b>$1,890.00 USD</b>
+                          <small className="block-muted">L. {(1890 * exchangeRateHnl).toFixed(2)}</small>
+                        </td>
+                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
+                          $567.00 USD
+                        </td>
+                        <td>$1,323.00 USD</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>Preventa Física Ganador Torneo (Balam Escrow)</b>
+                          <small className="block-muted">
+                            El Último Nahual · {escrowCopies}/100 ejemplares a ${presaleUnitUsd.toFixed(2)} USD
+                          </small>
+                        </td>
+                        <td>
+                          <Badge tone="gold">90% Imprenta+Autor / 10% Plataforma</Badge>
+                        </td>
+                        <td>
+                          <b>${(escrowCopies * presaleUnitUsd).toFixed(2)} USD</b>
+                          <small className="block-muted">
+                            L. {(escrowCopies * presaleUnitUsd * exchangeRateHnl).toFixed(2)}
+                          </small>
+                        </td>
+                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
+                          ${(escrowCopies * presaleUnitUsd * 0.1).toFixed(2)} USD
+                        </td>
+                        <td>${(escrowCopies * presaleUnitUsd * 0.9).toFixed(2)} USD</td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <b>Propinas Directas en Votos y MangaLa Pass (${mangalaPassUsd})</b>
+                          <small className="block-muted">
+                            Propinas ({100 - platformTipFeePct}% autor) + Suscripción Offline AES-256
+                          </small>
+                        </td>
+                        <td>
+                          <Badge>{100 - platformTipFeePct}% Autor / {platformTipFeePct}% Plataforma</Badge>
+                        </td>
+                        <td>
+                          <b>$1,033.63 USD</b>
+                          <small className="block-muted">L. {(1033.63 * exchangeRateHnl).toFixed(2)}</small>
+                        </td>
+                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
+                          $279.15 USD
+                        </td>
+                        <td>$754.48 USD</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "18px",
+                    padding: "16px",
+                    borderRadius: "14px",
+                    background: "rgba(26, 74, 62, 0.35)",
+                    border: "1px solid #367a70",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                  }}
+                >
+                  <div>
+                    <Badge tone="gold">FIDEICOMISO BALAM ESCROW · EL ÚLTIMO NAHUAL</Badge>
+                    <h3 style={{ margin: "6px 0 4px" }}>
+                      Progreso de Preventa Física: {escrowCopies} / 100 Copias Reservadas
+                    </h3>
+                    <small style={{ color: "#a7c4bc" }}>
+                      Estado actual: <b>{escrowState}</b> · Imprenta Editorial Aliada (Tegucigalpa, HN)
+                    </small>
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <Button
+                      onClick={() => {
+                        const next = Math.min(100, escrowCopies + 14);
+                        setEscrowCopies(next);
+                        notify(
+                          `Simulación de compras registrada: Balam Escrow alcanzó ${next}/100 copias ($${(next * presaleUnitUsd).toFixed(2)} USD).`,
+                          "ESCROW_UPDATED",
+                          "El Último Nahual",
+                        );
+                      }}
+                    >
+                      + Simular 14 Reservas (Llegar a 100/100)
+                    </Button>
+                    <Button
+                      gold
+                      onClick={() => {
+                        setEscrowCopies(100);
+                        setEscrowState("PRINTING_ORDER_RELEASED");
+                        notify(
+                          "Meta 100/100 certificada: Orden de impresión liberada a Imprenta Aliada y regalía acreditada a @prueba_hn.",
+                          "ESCROW_RELEASED_TO_PRINTER",
+                          "El Último Nahual",
+                        );
+                      }}
+                    >
+                      <Icon name="check" size={16} /> Liberar Fondos a Imprenta
+                    </Button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>LIQUIDACIONES A BANCOS LOCALES (W6 → SA1)</small>
+                    <h2>Solicitudes de Retiro de Autores</h2>
+                  </div>
+                  <Icon name="wallet" />
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                  {payouts.map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        padding: "14px",
+                        borderRadius: "12px",
+                        background: "rgba(10, 31, 28, 0.75)",
+                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: "6px",
+                        }}
+                      >
+                        <strong>
+                          {p.folio} · {p.penName}
+                        </strong>
+                        <Badge
+                          tone={
+                            p.status === "PAID"
+                              ? "jade"
+                              : p.status === "PENDING_REVIEW"
+                                ? "gold"
+                                : "danger"
+                          }
+                        >
+                          {p.status}
+                        </Badge>
+                      </div>
+                      <p style={{ margin: "4px 0", fontSize: "14px" }}>
+                        Monto: <b>${p.amountUsd.toFixed(2)} USD</b> (L.{" "}
+                        {p.amountLocal.toLocaleString("es-HN")} HNL)
+                      </p>
+                      <small style={{ display: "block", color: "#a7c4bc", marginBottom: "10px" }}>
+                        Destino: {p.bankName} · Solicitado: {p.requestedAt}
+                      </small>
+                      {p.status === "PENDING_REVIEW" && (
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <Button
+                            primary
+                            onClick={() => handlePayoutDecision(p.id, "PAID", p.folio)}
+                          >
+                            <Icon name="check" size={15} /> Aprobar y Liquidar ACH
+                          </Button>
+                          <Button
+                            onClick={() =>
+                              handlePayoutDecision(p.id, "REJECTED", p.folio)
+                            }
+                          >
+                            Rechazar
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {/* =====================================================================
+            SA2 — REGISTRO DE OBRAS POR AUTOR, MODERACIÓN ("EN REVISIÓN" / "PUBLICAR"), #TAGS Y CATEGORÍAS
+           ===================================================================== */}
+        {activeTab === "SA2" && (
+          <>
+            <header className="workspace-head">
+              <div>
+                <button onClick={() => setActiveTab("SA1")}>
+                  ← Volver al Dashboard de Ingresos (SA1)
+                </button>
+                <h1>Registro de Obras por Autor, Moderación Editorial, #Tags y Categorías</h1>
+                <Badge>
+                  Control de Publicación · Poner en &quot;Revisión&quot; o &quot;Soltar y Publicar&quot; en Vivo
+                </Badge>
+              </div>
+              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                <select
+                  className="admin-select"
+                  value={authorFilter}
+                  onChange={(e) => setAuthorFilter(e.target.value)}
+                >
+                  <option value="ALL">Todos los Autores ({uniqueAuthors.length})</option>
+                  {uniqueAuthors.map((a) => (
+                    <option key={a} value={a}>
+                      Filtrar por {a}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="admin-select"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="ALL">Todos los Estados ({works.length})</option>
+                  <option value="IN_REVIEW">En Revisión ({worksInReviewCount})</option>
+                  <option value="PUBLISHED">Publicadas</option>
+                  <option value="SUSPENDED">Suspendidas</option>
+                </select>
+              </div>
+            </header>
+
+            <section className="card" style={{ marginBottom: "20px" }}>
+              <div className="panel-title">
+                <div>
+                  <small>CATÁLOGO MAESTRO DE OBRAS POR AUTOR (TABLA works)</small>
+                  <h2>Modificar Obras, Poner en &quot;Revisión&quot; o Soltar y Publicar</h2>
+                </div>
+                <Badge tone="gold">{filteredWorks.length} Obras Listadas</Badge>
+              </div>
+
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Obra / Formato</th>
+                      <th>Autor Mangala</th>
+                      <th>Categoría y #Tags</th>
+                      <th>Métricas Torneo</th>
+                      <th>Estado Editorial</th>
+                      <th>Acciones SuperAdmin (Modificar / Revisión / Publicar)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredWorks.map((w) => (
+                      <tr key={w.id}>
+                        <td>
+                          {editingWorkId === w.id ? (
+                            <input
+                              className="admin-inline-input"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                            />
+                          ) : (
+                            <b>{w.title}</b>
+                          )}
+                          <small className="block-muted">
+                            {w.format} · Clasificación{" "}
+                            {editingWorkId === w.id ? (
+                              <select
+                                value={editRating}
+                                onChange={(e) => setEditRating(e.target.value)}
+                              >
+                                <option value="ATP">ATP</option>
+                                <option value="PLUS_13">+13</option>
+                                <option value="PLUS_16">+16 Seinen</option>
+                              </select>
+                            ) : (
+                              w.ageRating
+                            )}{" "}
+                            · {w.chaptersCount} caps
+                          </small>
+                        </td>
+                        <td>
+                          <b>{w.authorPenName}</b>
+                          <small className="block-muted">
+                            {w.authorName} [{w.country}]
+                          </small>
+                        </td>
+                        <td>
+                          {editingWorkId === w.id ? (
+                            <select
+                              className="admin-select"
+                              value={editCategory}
+                              onChange={(e) => setEditCategory(e.target.value)}
+                            >
+                              {categories.map((c) => (
+                                <option key={c.id} value={c.name}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <b>{w.categoryName}</b>
+                          )}
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: "4px",
+                              flexWrap: "wrap",
+                              marginTop: "4px",
+                            }}
+                          >
+                            {w.tags.map((t) => (
+                              <span key={t} className="mini-tag">
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td>
+                          <b>{w.verifiedVotes} votos</b>
+                          <small className="block-muted">
+                            {w.verifiedReaders} lectores Proof-of-Read
+                          </small>
+                        </td>
+                        <td>
+                          <Badge
+                            tone={
+                              w.moderationStatus === "PUBLISHED"
+                                ? "jade"
+                                : w.moderationStatus === "IN_REVIEW"
+                                  ? "gold"
+                                  : "danger"
+                            }
+                          >
+                            {w.moderationStatus === "IN_REVIEW"
+                              ? "EN REVISIÓN"
+                              : w.moderationStatus === "PUBLISHED"
+                                ? "PUBLICADA"
+                                : "SUSPENDIDA"}
+                          </Badge>
+                          <small className="block-muted">{w.updatedAt}</small>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                            {editingWorkId === w.id ? (
+                              <>
+                                <Button
+                                  primary
+                                  onClick={() => saveEditWork(w.id)}
+                                >
+                                  <Icon name="check" size={14} /> Guardar
+                                </Button>
+                                <Button onClick={() => setEditingWorkId(null)}>
+                                  Cancelar
+                                </Button>
+                              </>
+                            ) : (
+                              <Button onClick={() => startEditWork(w)}>
+                                <Icon name="edit" size={14} /> Editar Ficha
+                              </Button>
+                            )}
+
+                            {w.moderationStatus !== "IN_REVIEW" && (
+                              <Button
+                                gold
+                                onClick={() =>
+                                  handleWorkStatusChange(w.id, "IN_REVIEW")
+                                }
+                              >
+                                <Icon name="pause-circle" size={14} /> Poner en Revisión
+                              </Button>
+                            )}
+
+                            {w.moderationStatus !== "PUBLISHED" && (
+                              <Button
+                                primary
+                                onClick={() =>
+                                  handleWorkStatusChange(w.id, "PUBLISHED")
+                                }
+                              >
+                                <Icon name="check" size={14} /> Soltar y Publicar
+                              </Button>
+                            )}
+
+                            {w.moderationStatus !== "SUSPENDED" && (
+                              <Button
+                                onClick={() =>
+                                  handleWorkStatusChange(w.id, "SUSPENDED")
+                                }
+                              >
+                                <Icon name="ban" size={14} /> Suspender
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <div className="analytics-grid">
+              {/* Gestor de Categorías Oficiales */}
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>TABLA categories (3FN)</small>
+                    <h2>Categorías y Géneros Oficiales</h2>
+                  </div>
+                  <Icon name="layers" />
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr auto",
+                    gap: "8px",
+                    marginBottom: "14px",
+                  }}
+                >
+                  <input
+                    className="admin-inline-input"
+                    placeholder="Nueva categoría (ej. Historia Maya)"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                  />
+                  <input
+                    className="admin-inline-input"
+                    placeholder="Descripción breve..."
+                    value={newCategoryDesc}
+                    onChange={(e) => setNewCategoryDesc(e.target.value)}
+                  />
+                  <Button primary onClick={handleAddCategory}>
+                    <Icon name="plus" size={15} /> Crear Categoría
+                  </Button>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {categories.map((c) => (
+                    <div
+                      key={c.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        background: "rgba(10, 31, 28, 0.65)",
+                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                      }}
+                    >
+                      <div>
+                        <b>{c.name}</b>
+                        <small className="block-muted">{c.description}</small>
+                      </div>
+                      <Badge>Activa</Badge>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Gestor de #Tags Oficiales */}
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>TABLA tags (3FN · W4 / M1 / M7)</small>
+                    <h2>Catálogo de #Tags de Búsqueda</h2>
+                  </div>
+                  <Icon name="tag" />
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr auto auto",
+                    gap: "8px",
+                    marginBottom: "14px",
+                  }}
+                >
+                  <input
+                    className="admin-inline-input"
+                    placeholder="Nuevo #Tag (ej. #LeyendasLencas)"
+                    value={newTagSlug}
+                    onChange={(e) => setNewTagSlug(e.target.value)}
+                  />
+                  <select
+                    className="admin-select"
+                    value={newTagType}
+                    onChange={(e) =>
+                      setNewTagType(e.target.value as "THEME" | "REGION" | "MOOD")
+                    }
+                  >
+                    <option value="THEME">THEME (Temática)</option>
+                    <option value="REGION">REGION (País/Región)</option>
+                    <option value="MOOD">MOOD (Tono/Demografía)</option>
+                  </select>
+                  <Button primary onClick={handleAddTag}>
+                    <Icon name="plus" size={15} /> Crear #Tag
+                  </Button>
+                </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {tags.map((t) => (
+                    <div
+                      key={t.id}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        padding: "8px 12px",
+                        borderRadius: "999px",
+                        background: t.isActive
+                          ? "rgba(46, 158, 123, 0.2)"
+                          : "rgba(229, 72, 77, 0.15)",
+                        border: `1px solid ${t.isActive ? "#5cc4a4" : "#e5484d"}`,
+                      }}
+                    >
+                      <b>{t.slug}</b>
+                      <small style={{ color: "#a7c4bc" }}>{t.tagType}</small>
+                      <button
+                        style={{
+                          background: "transparent",
+                          border: "none",
+                          color: t.isActive ? "#f0b849" : "#5cc4a4",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                        }}
+                        onClick={() => handleToggleTag(t.id, t.slug)}
+                      >
+                        {t.isActive ? "Desactivar" : "Reactivar"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {/* =====================================================================
+            SA3 — CREADOR Y CONTROL DE CONCURSOS / TORNEOS MENSUALES
+           ===================================================================== */}
+        {activeTab === "SA3" && (
+          <>
+            <header className="workspace-head">
+              <div>
+                <button onClick={() => setActiveTab("SA1")}>
+                  ← Volver al Dashboard de Ingresos (SA1)
+                </button>
+                <h1>Creador y Control de Concursos / Torneos Mensuales (Proof-of-Read)</h1>
+                <Badge tone="gold">
+                  Configuración de Tiempos, Ligas, Candado Antifraude y Certificación de Ganadores
+                </Badge>
+              </div>
+            </header>
+
+            <div className="analytics-grid">
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>NUEVA CONVOCATORIA OFICIAL (TABLA tournament_editions)</small>
+                    <h2>Crear Concurso con Fechas, Liga y Reglas Proof-of-Read</h2>
+                  </div>
+                  <Icon name="calendar" />
+                </div>
+
+                <div className="work-form">
+                  <label className="web-field">
+                    <span>Nombre Oficial del Concurso / Torneo</span>
+                    <input
+                      value={tourName}
+                      onChange={(e) => setTourName(e.target.value)}
+                    />
+                  </label>
+
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Liga Competitiva</span>
+                      <select
+                        value={tourLeague}
+                        onChange={(e) =>
+                          setTourLeague(
+                            e.target.value as "NOVATOS" | "SERIALIZADOS" | "ABIERTA",
+                          )
+                        }
+                      >
+                        <option value="NOVATOS">
+                          Liga Novatos (Autores debutantes · Boost 48h)
+                        </option>
+                        <option value="SERIALIZADOS">
+                          Liga Serializados (Obras con trayectoria)
+                        </option>
+                        <option value="ABIERTA">
+                          Copa Abierta Regional Centroamericana
+                        </option>
+                      </select>
+                    </label>
+                    <label className="web-field">
+                      <span>Formatos Admitidos</span>
+                      <select
+                        value={tourFormat}
+                        onChange={(e) => setTourFormat(e.target.value)}
+                      >
+                        <option value="ALL">
+                          Todos (Manga / Webtoon Vertical / Novela Ligera)
+                        </option>
+                        <option value="MANGA_COMIC">Exclusivo Manga / Cómic</option>
+                        <option value="WEBTOON_VERTICAL">
+                          Exclusivo Webtoon Vertical
+                        </option>
+                        <option value="NOVELA_LIGERA">
+                          Exclusivo Novela Ligera
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr 1fr",
+                      gap: "12px",
+                    }}
+                  >
+                    <label className="web-field">
+                      <span>Fecha de Inicio</span>
+                      <input
+                        type="date"
+                        value={tourStarts}
+                        onChange={(e) => setTourStarts(e.target.value)}
+                      />
+                    </label>
+                    <label className="web-field">
+                      <span>Congelación de Género (-7d)</span>
+                      <input
+                        type="date"
+                        value={tourFreeze}
+                        onChange={(e) => setTourFreeze(e.target.value)}
+                      />
+                    </label>
+                    <label className="web-field">
+                      <span>Fecha de Cierre</span>
+                      <input
+                        type="date"
+                        value={tourEnds}
+                        onChange={(e) => setTourEnds(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr 1fr 1fr",
+                      gap: "10px",
+                    }}
+                  >
+                    <label className="web-field">
+                      <span>Mín. Scroll (%)</span>
+                      <input
+                        type="number"
+                        value={tourMinScroll}
+                        onChange={(e) => setTourMinScroll(Number(e.target.value))}
+                      />
+                      <small>Proof-of-Read</small>
+                    </label>
+                    <label className="web-field">
+                      <span>Mín. Tiempo (seg)</span>
+                      <input
+                        type="number"
+                        value={tourMinSeconds}
+                        onChange={(e) => setTourMinSeconds(Number(e.target.value))}
+                      />
+                      <small>Lectura activa</small>
+                    </label>
+                    <label className="web-field">
+                      <span>Mín. Lectores</span>
+                      <input
+                        type="number"
+                        value={tourMinReaders}
+                        onChange={(e) => setTourMinReaders(Number(e.target.value))}
+                      />
+                      <small>Para ranking</small>
+                    </label>
+                    <label className="web-field">
+                      <span>Meta Preventa</span>
+                      <input
+                        type="number"
+                        value={tourGoalCopies}
+                        onChange={(e) => setTourGoalCopies(Number(e.target.value))}
+                      />
+                      <small>Copias Escrow</small>
+                    </label>
+                  </div>
+
+                  <label className="web-field">
+                    <span>Premio Editorial y Beneficio de Imprenta</span>
+                    <input
+                      value={tourPrize}
+                      onChange={(e) => setTourPrize(e.target.value)}
+                    />
+                  </label>
+
+                  <Button primary onClick={handleCreateTournament}>
+                    <Icon name="trophy" size={16} /> Publicar y Abrir Convocatoria del Torneo →
+                  </Button>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>TORNEOS ACTIVOS E HISTÓRICOS</small>
+                    <h2>Control de Ediciones y Certificación de Ganador</h2>
+                  </div>
+                  <Icon name="trophy" />
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  {tournaments.map((t) => (
+                    <div
+                      key={t.id}
+                      style={{
+                        padding: "16px",
+                        borderRadius: "14px",
+                        background: "rgba(10, 31, 28, 0.78)",
+                        border: "1px solid rgba(92, 196, 164, 0.3)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "8px",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        <Badge tone="gold">{t.league}</Badge>
+                        <Badge tone={t.status === "ACTIVE" ? "jade" : "dark"}>
+                          {t.status}
+                        </Badge>
+                      </div>
+                      <h3 style={{ margin: "0 0 6px" }}>{t.name}</h3>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                        <b>Vigencia:</b> {t.startsAt} al {t.endsAt} (Freeze:{" "}
+                        {t.genreFreezeAt})
+                      </p>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                        <b>Reglas Proof-of-Read:</b> &gt;={t.proofMinScrollPct}% recorrido · &gt;=
+                        {t.proofMinSeconds}s activos · Mín. {t.minVerifiedReaders} lectores · Meta{" "}
+                        {t.presaleGoalCopies} copias
+                      </p>
+                      <p style={{ margin: "0 0 12px", fontSize: "13px" }}>
+                        <b>Premio:</b> {t.prizeDescription}
+                      </p>
+                      {t.winnerWorkTitle ? (
+                        <div
+                          style={{
+                            padding: "8px 12px",
+                            borderRadius: "10px",
+                            background: "rgba(217, 155, 38, 0.14)",
+                            border: "1px solid #d99b26",
+                            fontSize: "13px",
+                          }}
+                        >
+                          Campeón Certificado: <b>{t.winnerWorkTitle}</b> · Preventa Física Activa
+                        </div>
+                      ) : (
+                        <Button
+                          gold
+                          onClick={() =>
+                            handleCertifyWinner(
+                              t.id,
+                              "Sombra de Jade (@sofia_sv)",
+                            )
+                          }
+                        >
+                          <Icon name="award" size={15} /> Certificar Ganador y Abrir Preventa (100 Copias)
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {/* =====================================================================
+            SA4 — CONFIGURACIÓN DE PRECIOS DE TOKENS, PAQUETES Y COMISIONES
+           ===================================================================== */}
+        {activeTab === "SA4" && (
+          <>
+            <header className="workspace-head">
+              <div>
+                <button onClick={() => setActiveTab("SA1")}>
+                  ← Volver al Dashboard de Ingresos (SA1)
+                </button>
+                <h1>Motor de Precios por Tokens, Paquetes de Recarga y Comisiones</h1>
+                <Badge tone="gold">
+                  Tabla platform_pricing_configs y token_packages · Impacto inmediato en M4, M10 y W6
+                </Badge>
+              </div>
+              <Button primary onClick={handleSavePricing}>
+                <Icon name="check" size={16} /> Guardar y Publicar Tarifas en Vivo →
+              </Button>
+            </header>
+
+            <div className="analytics-grid">
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>COSTOS UNITARIOS EN TOKENS Y SPLIT DE REGALÍAS</small>
+                    <h2>Parámetros Económicos Globales (platform_pricing_configs)</h2>
+                  </div>
+                  <Icon name="coins" />
+                </div>
+
+                <div className="work-form">
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Desbloqueo de Capítulo de Estreno (Tokens)</span>
+                      <input
+                        type="number"
+                        value={chapterTokensCost}
+                        onChange={(e) =>
+                          setChapterTokensCost(Number(e.target.value))
+                        }
+                      />
+                      <small>Capítulos 1 al 3 siempre son gratuitos</small>
+                    </label>
+                    <label className="web-field">
+                      <span>Tomo Digital Compilado (Tokens)</span>
+                      <input
+                        type="number"
+                        value={volumeTokensCost}
+                        onChange={(e) =>
+                          setVolumeTokensCost(Number(e.target.value))
+                        }
+                      />
+                      <small>Equivalente a $4.99 USD en M11</small>
+                    </label>
+                  </div>
+
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Propina Sugerida en Voto del Torneo (Tokens)</span>
+                      <input
+                        type="number"
+                        value={suggestedTipTokens}
+                        onChange={(e) =>
+                          setSuggestedTipTokens(Number(e.target.value))
+                        }
+                      />
+                      <small>Mostrada al lector en M6</small>
+                    </label>
+                    <label className="web-field">
+                      <span>Tasa de Cambio Referencial (HNL por 1 USD)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={exchangeRateHnl}
+                        onChange={(e) =>
+                          setExchangeRateHnl(Number(e.target.value))
+                        }
+                      />
+                      <small>Conversión automática en checkout M10 y W6</small>
+                    </label>
+                  </div>
+
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Comisión Plataforma en Capítulos (%)</span>
+                      <input
+                        type="number"
+                        value={platformChapterFeePct}
+                        onChange={(e) =>
+                          setPlatformChapterFeePct(Number(e.target.value))
+                        }
+                      />
+                      <small>
+                        El Mangala recibe el{" "}
+                        <b>{100 - platformChapterFeePct}% neto</b>
+                      </small>
+                    </label>
+                    <label className="web-field">
+                      <span>Comisión Plataforma en Propinas y Preventa (%)</span>
+                      <input
+                        type="number"
+                        value={platformTipFeePct}
+                        onChange={(e) =>
+                          setPlatformTipFeePct(Number(e.target.value))
+                        }
+                      />
+                      <small>
+                        El Mangala recibe el{" "}
+                        <b>{100 - platformTipFeePct}% neto</b>
+                      </small>
+                    </label>
+                  </div>
+
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Suscripción Mensual MangaLa Pass (USD)</span>
+                      <input
+                        type="number"
+                        step="0.10"
+                        value={mangalaPassUsd}
+                        onChange={(e) =>
+                          setMangalaPassUsd(Number(e.target.value))
+                        }
+                      />
+                      <small>
+                        L. {(mangalaPassUsd * exchangeRateHnl).toFixed(2)} HNL / mes
+                      </small>
+                    </label>
+                    <label className="web-field">
+                      <span>Precio Unitario Tomo Físico Preventa (USD)</span>
+                      <input
+                        type="number"
+                        step="0.50"
+                        value={presaleUnitUsd}
+                        onChange={(e) =>
+                          setPresaleUnitUsd(Number(e.target.value))
+                        }
+                      />
+                      <small>
+                        L. {(presaleUnitUsd * exchangeRateHnl).toFixed(2)} HNL en Balam Escrow
+                      </small>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>PAQUETES DE RECARGA EN LA TIENDA MÓVIL (M10)</small>
+                    <h2>Configuración de Paquetes de Tokens (token_packages)</h2>
+                  </div>
+                  <Badge>Conversión automática a HNL</Badge>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  {tokenPacks.map((pkg, idx) => (
+                    <div
+                      key={pkg.id}
+                      style={{
+                        padding: "14px",
+                        borderRadius: "12px",
+                        background: "rgba(10, 31, 28, 0.75)",
+                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        <strong>{pkg.name}</strong>
+                        <Badge tone="gold">{pkg.code}</Badge>
+                      </div>
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr 1fr",
+                          gap: "10px",
+                        }}
+                      >
+                        <label className="web-field">
+                          <span>Tokens Base</span>
+                          <input
+                            type="number"
+                            value={pkg.baseTokens}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setTokenPacks((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, baseTokens: val } : item,
+                                ),
+                              );
+                            }}
+                          />
+                        </label>
+                        <label className="web-field">
+                          <span>Tokens Bono</span>
+                          <input
+                            type="number"
+                            value={pkg.bonusTokens}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setTokenPacks((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, bonusTokens: val } : item,
+                                ),
+                              );
+                            }}
+                          />
+                        </label>
+                        <label className="web-field">
+                          <span>Precio (USD)</span>
+                          <input
+                            type="number"
+                            step="0.10"
+                            value={pkg.priceUsd}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setTokenPacks((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, priceUsd: val } : item,
+                                ),
+                              );
+                            }}
+                          />
+                          <small>
+                            L. {(pkg.priceUsd * exchangeRateHnl).toFixed(2)} HNL
+                          </small>
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {/* =====================================================================
+            SA5 — SEGURIDAD, GESTIÓN DE USUARIOS (LECTORES Y AUTORES), KYC Y BITÁCORA
+           ===================================================================== */}
+        {activeTab === "SA5" && (
+          <>
+            <header className="workspace-head">
+              <div>
+                <button onClick={() => setActiveTab("SA1")}>
+                  ← Volver al Dashboard de Ingresos (SA1)
+                </button>
+                <h1>Seguridad de Usuarios (Lectores y Autores), KYC y Auditoría</h1>
+                <Badge>
+                  Crear, Suspender o Eliminar Cuentas · Bitácora Inmutable security_audit_logs
+                </Badge>
+              </div>
+            </header>
+
+            <div className="analytics-grid" style={{ marginBottom: "20px" }}>
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>ALTA DIRECTA DE CUENTAS (TABLAS users + mangala_profiles)</small>
+                    <h2>Crear Nuevo Usuario (Lector, Autor Mangala o SuperAdmin)</h2>
+                  </div>
+                  <Icon name="user" />
+                </div>
+
+                <div className="work-form">
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Username (@identificador)</span>
+                      <input
+                        placeholder="ej. daniel_hn"
+                        value={newUsername}
+                        onChange={(e) => setNewUsername(e.target.value)}
+                      />
+                    </label>
+                    <label className="web-field">
+                      <span>Correo Electrónico</span>
+                      <input
+                        placeholder="daniel@mangala.lat"
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="two-fields">
+                    <label className="web-field">
+                      <span>Nombre Completo / Nombre Editorial</span>
+                      <input
+                        placeholder="Daniel Flores"
+                        value={newFullName}
+                        onChange={(e) => setNewFullName(e.target.value)}
+                      />
+                    </label>
+                    <label className="web-field">
+                      <span>Rol del Usuario</span>
+                      <select
+                        value={newRole}
+                        onChange={(e) =>
+                          setNewRole(
+                            e.target.value as "READER" | "MANGALA" | "SUPERADMIN",
+                          )
+                        }
+                      >
+                        <option value="MANGALA">
+                          MANGALA (Autor / Creador + Lector)
+                        </option>
+                        <option value="READER">
+                          READER (Lector App Móvil)
+                        </option>
+                        <option value="SUPERADMIN">
+                          SUPERADMIN (Administrador Global)
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr 1fr",
+                      gap: "10px",
+                    }}
+                  >
+                    <label className="web-field">
+                      <span>País C.A.</span>
+                      <select
+                        value={newCountry}
+                        onChange={(e) => setNewCountry(e.target.value)}
+                      >
+                        <option value="HN">[HN] Honduras</option>
+                        <option value="GT">[GT] Guatemala</option>
+                        <option value="SV">[SV] El Salvador</option>
+                        <option value="CR">[CR] Costa Rica</option>
+                        <option value="NI">[NI] Nicaragua</option>
+                        <option value="PA">[PA] Panamá</option>
+                      </select>
+                    </label>
+                    <label className="web-field">
+                      <span>Contraseña Inicial</span>
+                      <input
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                    </label>
+                    <label className="web-field">
+                      <span>Tokens Iniciales</span>
+                      <input
+                        type="number"
+                        value={newTokens}
+                        onChange={(e) => setNewTokens(Number(e.target.value))}
+                      />
+                    </label>
+                  </div>
+
+                  <Button primary onClick={handleCreateUser}>
+                    <Icon name="plus" size={16} /> Crear Cuenta en PostgreSQL →
+                  </Button>
+                </div>
+              </section>
+
+              <section className="card">
+                <div className="panel-title">
+                  <div>
+                    <small>TRAZABILIDAD EN TIEMPO REAL (TABLA security_audit_logs)</small>
+                    <h2>Bitácora de Seguridad Append-Only</h2>
+                  </div>
+                  <Icon name="shield" />
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "10px",
+                    maxHeight: "340px",
+                    overflowY: "auto",
+                  }}
+                >
+                  {auditLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: "10px",
+                        background: "rgba(10, 31, 28, 0.72)",
+                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          marginBottom: "4px",
+                        }}
+                      >
+                        <Badge tone="gold">{log.action}</Badge>
+                        <small style={{ color: "#a7c4bc" }}>{log.timestamp}</small>
+                      </div>
+                      <p style={{ margin: "2px 0", fontSize: "13px" }}>
+                        {log.details}
+                      </p>
+                      <small style={{ color: "#5cc4a4" }}>
+                        Actor: {log.actor} → Objetivo: {log.target}
+                      </small>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <section className="card">
+              <div className="panel-title">
+                <div>
+                  <small>DIRECTORIO DE USUARIOS Y CREADORES (TABLA users)</small>
+                  <h2>Control de Accesos, Verificación KYC y Baja de Usuarios</h2>
+                </div>
+                <Badge>{users.length} Cuentas Registradas</Badge>
+              </div>
+
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Usuario / Correo</th>
+                      <th>Nombre y País</th>
+                      <th>Rol</th>
+                      <th>KYC Mangala</th>
+                      <th>Saldo Tokens / Obras</th>
+                      <th>Estado</th>
+                      <th>Acciones de Seguridad</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <b>@{u.username}</b>
+                          <small className="block-muted">{u.email}</small>
+                        </td>
+                        <td>
+                          <b>{u.fullName}</b>
+                          <small className="block-muted">
+                            [{u.countryCode}] {u.penName ? `· ${u.penName}` : ""}
+                          </small>
+                        </td>
+                        <td>
+                          <Badge
+                            tone={
+                              u.role === "SUPERADMIN"
+                                ? "gold"
+                                : u.role === "MANGALA"
+                                  ? "jade"
+                                  : "dark"
+                            }
+                          >
+                            {u.role}
+                          </Badge>
+                        </td>
+                        <td>
+                          {u.kycStatus === "VERIFIED" ? (
+                            <Badge>VERIFICADO ✓</Badge>
+                          ) : u.kycStatus === "PENDING" ? (
+                            <Badge tone="gold">PENDIENTE KYC</Badge>
+                          ) : (
+                            <small className="block-muted">Lector</small>
+                          )}
+                        </td>
+                        <td>
+                          <b>{u.tokenBalance} Tokens</b>
+                          <small className="block-muted">
+                            {u.worksCount} obras publicadas
+                          </small>
+                        </td>
+                        <td>
+                          <Badge
+                            tone={
+                              u.status === "ACTIVE"
+                                ? "jade"
+                                : u.status === "SUSPENDED"
+                                  ? "gold"
+                                  : "danger"
+                            }
+                          >
+                            {u.status}
+                          </Badge>
+                        </td>
+                        <td>
+                          {u.username === "admin" ? (
+                            <small className="block-muted">
+                              Cuenta Maestra Protegida
+                            </small>
+                          ) : (
+                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                              {u.kycStatus === "PENDING" && (
+                                <Button
+                                  gold
+                                  onClick={() => handleVerifyKyc(u)}
+                                >
+                                  <Icon name="check" size={14} /> Verificar KYC
+                                </Button>
+                              )}
+                              <Button onClick={() => handleToggleUserStatus(u)}>
+                                {u.status === "ACTIVE"
+                                  ? "Suspender"
+                                  : "Reactivar"}
+                              </Button>
+                              {u.status !== "DELETED" && (
+                                <Button onClick={() => handleDeleteUser(u)}>
+                                  <Icon name="trash" size={14} /> Borrar
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

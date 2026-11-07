@@ -13,6 +13,7 @@ from ..models import (
     CreatorPayoutWithdrawal,
     MangalaProfile,
     MerchItem,
+    PlatformPricingConfig,
     PresaleCampaign,
     TokenLedger,
     TokenPackage,
@@ -42,9 +43,10 @@ class WithdrawRequest(BaseModel):
 
 @router.get("/catalog")
 def get_payment_and_merch_catalog(session: Session = Depends(get_session)):
-    """M10 / M4: Devuelve los paquetes de Tokens, campañas de Pre-orden (Escrow) y Merch Oficial en 3FN."""
+    """M10 / M4 / SA4: Devuelve los paquetes de Tokens, configuración de precios, campañas de Pre-orden (Escrow) y Merch Oficial en 3FN."""
     return {
-        "token_packages": session.exec(select(TokenPackage)).all(),
+        "pricing_configs": session.exec(select(PlatformPricingConfig)).all(),
+        "token_packages": session.exec(select(TokenPackage).order_by(TokenPackage.sort_order)).all(),
         "presale_campaigns": session.exec(select(PresaleCampaign)).all(),
         "merch_items": session.exec(select(MerchItem)).all(),
     }
@@ -58,7 +60,7 @@ def process_checkout(
 ):
     """M10: Procesa compra en 3FN (commerce_orders + commerce_order_items + token_ledger + presale_campaigns)."""
     folio = f"#ML-{random.randint(10000, 99999)}"
-    total_hnl = round(payload.total_usd * 24.75, 2)
+    total_local = round(payload.total_usd * 24.75, 2)
     escrow_status = "HELD_ESCROW" if payload.order_category == "WINNER_PRESALE" else "COMPLETED"
 
     if payload.order_category == "TOKENS":
@@ -90,6 +92,8 @@ def process_checkout(
         ).first()
         if presale:
             presale.reserved_copies = min(presale.goal_copies, presale.reserved_copies + 1)
+            if presale.reserved_copies >= presale.goal_copies:
+                presale.escrow_status = "GOAL_REACHED"
             session.add(presale)
 
     order = CommerceOrder(
@@ -100,7 +104,8 @@ def process_checkout(
         subtotal_usd=payload.total_usd,
         shipping_usd=0.0,
         total_usd=payload.total_usd,
-        total_hnl=total_hnl,
+        total_local=total_local,
+        currency_code="HNL",
         tokens_added=payload.tokens_to_add if payload.order_category == "TOKENS" else 0,
         delivery_city=payload.delivery_city,
         escrow_status=escrow_status,
@@ -136,7 +141,7 @@ def unlock_chapter_with_tokens(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """M4 / M11: Desbloquea el próximo capítulo con 15 Tokens y registra asiento en token_ledger."""
+    """M4 / M11: Desbloquea el próximo capítulo con Tokens y registra asiento en token_ledger."""
     chapter = session.get(Chapter, chapter_id)
     if not chapter:
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
@@ -229,12 +234,12 @@ def request_local_bank_withdrawal(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W6: Registra en PostgreSQL una solicitud de retiro a banco local centroamericano."""
+    """W6: Registra en PostgreSQL una solicitud de retiro a banco local centroamericano (queda en PENDING_REVIEW para SA1)."""
     profile = session.exec(
         select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)
     ).first()
     folio = f"#ML-HN-{random.randint(10000, 99999)}"
-    amount_hnl = round(payload.amount_usd * 24.75, 2)
+    amount_local = round(payload.amount_usd * 24.75, 2)
 
     withdrawal = None
     if profile:
@@ -242,20 +247,20 @@ def request_local_bank_withdrawal(
             mangala_profile_id=profile.id,
             withdrawal_folio=folio,
             amount_usd=payload.amount_usd,
-            amount_hnl=amount_hnl,
+            amount_local=amount_local,
             bank_name=payload.bank_name,
             bank_account_masked=profile.bank_account_masked,
-            status="PROCESSING",
+            status="PENDING_REVIEW",
         )
         session.add(withdrawal)
         session.commit()
         session.refresh(withdrawal)
 
     return {
-        "status": "processing",
+        "status": "pending_review",
         "withdrawal_folio": folio,
         "amount_usd": payload.amount_usd,
-        "amount_hnl": amount_hnl,
+        "amount_local": amount_local,
         "bank_name": payload.bank_name,
         "record": withdrawal,
     }

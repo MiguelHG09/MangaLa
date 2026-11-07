@@ -1,37 +1,14 @@
-# figma-make-app
+# Instrucciones para Agentes de IA (`AGENTS.md`)
 
-React + Vite + Tailwind CSS project running inside Figma Make.
+Antes de realizar cualquier cambio en este repositorio, **DEBES leer [`AI_CONTEXT.md`](./AI_CONTEXT.md)**.
 
-## Development Server
-
-A Vite development server is **already running** on `$PORT` (default 8443). You don't need to start it manually.
-
-- Preview URL: The user can access the running app through the preview panel
-- Hot reload: Changes to source files are reflected immediately
-
-## Project Structure
-
-This is the canonical project structure. Start with task-relevant files below. Only follow imports or inspect other files when required, when a documented path is missing, or when the repository contradicts this guide.
-
-- `src/main.tsx` - React entrypoint; imports `src/index.css` and mounts `src/App.tsx` into the `#root` element
-- `src/App.tsx` - Primary application component and the usual starting point for UI work
-- `src/index.css` - Global CSS entrypoint and Tailwind CSS v4 import
-- `index.html` - Vite HTML shell containing the `#root` element and loading `src/main.tsx`
-- `package.json` - Project dependencies and the Vite build, development, preview, and formatting scripts
-- `vite.config.ts` - Vite configuration with React, Tailwind CSS v4, and Figma Make plugins plus the `@` alias for `src`
-- `.mise.toml` - Toolchain versions for Node.js and pnpm
-
-## Dependencies
-
-- Runtime: React 19 and React DOM 19
-- Styling: Tailwind CSS v4 with the `@tailwindcss/vite` plugin
-- Build tooling: Vite 8, TypeScript 5.7, and `@vitejs/plugin-react`
-- Formatting: oxfmt
-
-## Styling
-
-This project uses **Tailwind CSS v4** through the `@tailwindcss/vite` plugin configured in `vite.config.ts`. `src/index.css` imports Tailwind with `@import 'tailwindcss';`. Use Tailwind utility classes directly in JSX and put global CSS or Tailwind v4 theme customization in `src/index.css`. This scaffold does not need a Tailwind config file or PostCSS config.
-
-`src/main.tsx` imports `src/index.css`, so global font wiring belongs in `src/index.css`. Keep CSS `@import` statements first, then add any `@font-face` rules and font-family defaults there.
-
-Tailwind emits utility classes in `@layer utilities`, and CSS outside any cascade layer overrides every layer regardless of specificity. Put global element styles, such as resets and defaults for `body`, headings, `button`, or `input`, inside `@layer base { ... }` so utility classes on those elements still apply. Tailwind's Preflight already applies `box-sizing: border-box`, removes default margins, and sets `font: inherit` on form controls, so do not repeat those rules.
+## Resumen Ejecutivo de Reglas Obligatorias
+1. **Fuente de Verdad Completa:** Consulta [`AI_CONTEXT.md`](./AI_CONTEXT.md) para ver las 33 tablas normalizadas en 3FN (`backend/app/models.py`), los 5 routers de FastAPI (`backend/app/routers/`), las 23 vistas (`M1–M11`, `W1–W7`, `SA1–SA5`) y las 38 Historias de Usuario (`HU-01` a `HU-38`).
+2. **Cuentas Semilla en PostgreSQL 16:**
+   - **SuperAdmin:** `admin` / `admin123` (`admin@mangala.lat`) → redirige directamente a **`SA1` (Dashboard de Ingresos)** al iniciar sesión en Web (`W2`).
+   - **Mangala / Lector de Prueba:** `prueba` / `prueba123` (`prueba@mangala.lat`) → redirige a **`W3` / `W4` (Mangala Web Studio)**.
+3. **Restricciones de Dominio:**
+   - **CERO OAuth2** (solo login nativo JWT + Bcrypt).
+   - **CERO archivos `.PDF`** (rechazar con HTTP 400; convertir imágenes a `.webp` + sello `SHA-256`).
+   - **CERO emojis de sistema en UI** (usar siempre `<Icon name="..." />` de `src/components/ui.tsx`).
+   - **Puertos fijos en Raspberry Pi:** `8090` (FastAPI), `5439` (PostgreSQL 16), `8091` (Adminer).

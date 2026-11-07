@@ -1,0 +1,223 @@
+# `AI_CONTEXT.md` — Manual Maestro de Contexto e Ingeniería para Agentes de IA (`MangaLa`)
+
+> **PROPÓSITO DE ESTE DOCUMENTO:**
+> Este archivo contiene el **100% del contexto funcional, reglas de negocio inquebrantables, diseño visual, arquitectura de infraestructura, esquema relacional de base de datos en 3FN, contratos de API REST y catálogo de las 38 Historias de Usuario (`HU-01` a `HU-38`)** del proyecto **MangaLa**.
+>
+> **INSTRUCCIÓN PARA CUALQUIER IA (Antigravity, Claude Code, Cursor, GitHub Copilot, Windsurf, ChatGPT):**
+> Cuando un integrante del equipo te pida implementar, corregir o extender cualquier Historia de Usuario (`HU`), vista (`M1–M11`, `W1–W7`, `SA1–SA5`) o endpoint del backend, **sigue estrictamente las especificaciones de este documento sin romper las reglas ni alterar los puertos o credenciales semilla**.
+
+---
+
+## 1. Identidad del Proyecto y Separación de Clientes
+
+- **Nombre Oficial:** **MangaLa**
+- **Lema:** *«El manga que nace aquí. De la pantalla al papel.»*
+- **Mascota / Sello Fiduciario:** **Balam** (el jaguar mesoamericano de jade y obsidiana).
+- **Origen Regional:** **`[HN] Honduras`** con alcance a los 6 países de Centroamérica (`HN`, `GT`, `SV`, `CR`, `NI`, `PA`).
+- **Tres Frentes del Ecosistema Conectados a una Misma Base de Datos PostgreSQL 16:**
+  1. **Portal Web Público + Mangala Web Studio (`W1` a `W7`):** Desplegado en Cloudflare Workers (`https://mangala.miguelhg09.workers.dev`). Es una aplicación **100% de escritorio/web a pantalla completa** para aterrizaje comercial (`W1`), login/activación (`W2`), analítica de retención (`W3`), creación de obra (`W4`), subida de capítulos WebP sin PDF (`W5A`), finanzas/retiros (`W6`) y contratos *Smart Split* + glosario (`W7`).
+  2. **Consola Central SuperAdmin (`SA1` a `SA5`):** Vive integrada en el Frontend Web y el Backend FastAPI (`/api/admin/*`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (`admin` / `admin123`), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
+  3. **App Móvil Lector (`M1` a `M11`):** Desarrollada para **React Native (Expo)** en dispositivos iOS/Android (y disponible en Web únicamente como modal de simulación cuando el autor en `W5A` o `W7` pulsa *"Previsualizar en App Móvil"*).
+
+---
+
+## 2. Reglas de Negocio Inquebrantables (PROHIBIDO VIOLAR)
+
+1. **CERO OAuth2 de Terceros:**
+   - **Prohibido** agregar botones o flujos de *"Continuar con Google / Apple / Facebook"*.
+   - Toda autenticación es **100% nativa** (usuario/correo + contraseña hasheada con `bcrypt` + token `JWT` HS256) en `POST /api/auth/register` y `POST /api/auth/login`.
+2. **CERO Subida de Archivos `.PDF`:**
+   - En `W5A` y `POST /api/works/{work_id}/chapters`, cualquier archivo `.pdf` (`application/pdf`) debe ser **rechazado inmediatamente con HTTP 400**.
+   - Solo se aceptan imágenes por página (`JPG`, `PNG`, `WebP`) para Manga/Webtoon o texto enriquecido Markdown para Novela Ligera.
+   - El backend convierte automáticamente cada imagen a formato **`.webp` optimizado**, calcula dimensiones, detecta composición doble (*spread*) y genera el **sello criptográfico `SHA-256` de autoría original**.
+3. **Candado Antifraude *Proof-of-Read* en el Torneo Mensual:**
+   - Un lector **NO puede votar** en `M6` (`POST /api/reader/vote`) por mero favoritismo o clic rápido.
+   - Para emitir un voto válido se requiere:
+     1. Haber **desbloqueado el capítulo con `Tokens`** (`chapter_unlocks`) si es un capítulo de estreno.
+     2. Haber completado la telemetría **`reading_telemetry`** con **`scroll_pct >= 75.0`** (mínimo 75% de páginas recorridas) **Y** **`active_seconds >= 45`** (mínimo 45 segundos de lectura activa).
+4. **Economía de `Tokens`, Comisiones y *Balam Escrow* (`1 USD = L 24.75 HNL`):**
+   - **Capítulos 1 al 3:** Siempre gratuitos (`0 Tokens`) para enganchar al lector.
+   - **Capítulos de Estreno (Cap. 4+):** Costo configurable en `SA4` (por defecto **`15 Tokens`**). Reparto: **`70%` neto al Mangala / `30%` comisión MangaLa**.
+   - **Tomos Digitales Compilados (`M11`):** Costo por defecto **`120 Tokens`** o **`$4.99 USD`**. Reparto: **`70%` Mangala / `30%` Plataforma**.
+   - **Propinas Directas en Voto (`M6`):** Costo sugerido **`20 Tokens`**. Reparto: **`90%` Mangala / `10%` Plataforma**.
+   - **Preventa Física del Ganador en *Balam Escrow* (`M4` / `M10` / `W6` / `SA1`):** Meta de **`100 copias`** a **`$12.00 USD` (`L 297.00 HNL`)** cada una. El dinero permanece retenido en fideicomiso (*Balam Escrow*) hasta llegar a `100/100`. Si llega a 100, se libera a la imprenta aliada (`90%` imprenta+autor / `10%` plataforma); si no llega al cierre, se reembolsa el 100% al lector.
+5. **Moderación Editorial por el SuperAdmin (`SA2`):**
+   - Toda obra tiene `moderation_status` (`DRAFT | IN_REVIEW | PUBLISHED | REJECTED | SUSPENDED`).
+   - El SuperAdmin en `SA2` puede filtrar obras por autor, **poner cualquier obra en `"En Revisión"` (`IN_REVIEW`)**, modificar su ficha/categoría/clasificación, o **soltarla y publicarla (`PUBLISHED`)**.
+   - Solo las obras en estado `PUBLISHED` son visibles para los lectores en la App Móvil (`M2`, `M3`, `M4`).
+6. **Candado de Edad (`+16`) y Prohibición de `+18 / NSFW`:**
+   - La fecha de nacimiento (`birth_date`) es **inmutable** tras el registro.
+   - Si el usuario tiene menos de 16 años (`is_over_16 = False`), se ocultan las obras con clasificación `PLUS_16` (*Seinen*).
+   - El contenido `+18 / NSFW` está **estrictamente prohibido** en toda la plataforma.
+7. **Salud del Artista y Duplas Creativas (`W7`):**
+   - **Contratos *Smart Split*:** Un autor principal y un co-autor pueden dividir automáticamente sus regalías (`50% / 50%` o `60% / 40%`, sumando siempre `100%`).
+   - **Modo Pausa Programada (*Hiatus Ético*):** Permite anunciar fecha de regreso congelando la métrica de retención sin penalización algorítmica.
+
+---
+
+## 3. Sistema de Diseño Visual: `Jade Ancestral Inmersivo`
+
+- **Regla de Oro de Iconografía:** **PROHIBIDO usar emojis de sistema** (`🔥`, `🏆`, `💰`, etc.) en componentes de interfaz. Usa **exclusivamente** el componente vectorial `<Icon name="..." />` definido en [`src/components/ui.tsx`](./src/components/ui.tsx).
+- **Paleta Oficial de Tokens CSS ([`src/index.css`](./src/index.css)):**
+  - `--bg-obsidian` / `--night`: `#061816` y `#0A1F1C` (Fondo principal OLED de bajo consumo y cero fatiga visual).
+  - `--bg-panel`: `#102E29` / `#133832` (Superficie de tarjetas y paneles).
+  - `--jade-primary`: `#2E9E7B` / `#5CC4A4` (Acento principal, estados verificados y botones primarios).
+  - `--gold`: `#D99B26` / `#F0B849` (Acento de Torneo, `Tokens`, *Balam Escrow* y SuperAdmin).
+  - `--coral`: `#E8561E` / `#E5484D` (Alertas de caída de retención, bloqueos y acciones destructivas).
+  - `--cream`: `#F4FBF7` / `#F6EBD3` (Texto principal de alto contraste AAA).
+  - `--mist`: `#A7C4BC` (Texto secundario y metadatos).
+- **Tipografías:**
+  - Títulos y cabeceras: `'RocknRoll One'` / `'Plus Jakarta Sans'`
+  - Cuerpo de interfaz: `'Plus Jakarta Sans'`
+  - Lectura de Novela Ligera (`M5A`): `'Literata'` (con selector de tema `OLED | SEPIA | PAPEL` y tamaños `16px | 18px | 21px`)
+  - Hashes `SHA-256`, folios `#ML-XXXXX` y bitácoras: `'JetBrains Mono'`
+
+---
+
+## 4. Infraestructura en Vivo, Puertos y Variables de Entorno
+
+### 4.1 Servidor Backend y Base de Datos (Raspberry Pi 8GB)
+- **Ruta del repositorio en el Raspberry Pi:** `/home/admin/proyectos/MangaLa`
+- **Contenedores Docker activos ([`docker-compose.yml`](./docker-compose.yml)):**
+  - `mangala_backend`: Puerto host **`8090`** → contenedor `8000` (`uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`). Monta `.` en `/repo` y `./backend/app` en `/app/app` para recarga instantánea en `<0.5s`.
+  - `mangala_postgres`: Puerto host **`5439`** → contenedor `5432` (`postgres:16-alpine`). Usuario: `mangala_user`, Contraseña: `mangala_secret_2026`, Base de datos: `mangala_db`.
+  - `mangala_db_viewer`: Puerto host **`8091`** → contenedor `8080` (`adminer:latest`).
+- **IMPORTANTE:** **Nunca cambies los puertos `8090`, `5439` ni `8091`**, ya que fueron asignados específicamente para no chocar con otros contenedores que corren en el mismo Raspberry Pi.
+- **Túnel Público HTTPS (Cloudflare Tunnel):** `https://minolta-casinos-could-activated.trycloudflare.com`
+
+### 4.2 Frontend Web (Cloudflare Workers)
+- **URL Pública:** `https://mangala.miguelhg09.workers.dev`
+- **Configuración:** [`wrangler.jsonc`](./wrangler.jsonc) (`pnpm run build` → directorio `./dist`).
+
+---
+
+## 5. Esquema Completo de Base de Datos en 3FN ([`backend/app/models.py`](./backend/app/models.py))
+
+La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Forma Normal (`3FN`)** que se crean y pueblan automáticamente en [`backend/app/database.py`](./backend/app/database.py):
+
+| # | Nombre de Tabla SQL | Modelo Python (`models.py`) | Propósito y Claves Principales |
+| :-: | :--- | :--- | :--- |
+| 1 | `countries` | `Country` | `code` (PK: `HN`, `GT`, `SV`, `CR`, `NI`, `PA`), `currency_code` (`HNL`), `exchange_rate_usd` (`24.75`). |
+| 2 | `categories` | `Category` | Categorías/géneros oficiales creados por el SuperAdmin en `SA2` (`id`, `slug`, `name`, `is_active`). |
+| 3 | `tags` | `Tag` | Catálogo global de `#Tags` (`id`, `slug`, `display_name`, `tag_type`: `THEME \| REGION \| MOOD`, `is_active`). |
+| 4 | `users` | `User` | Cuenta unificada sin OAuth2 (`id`, `username`, `email`, `password_hash`, `birth_date`, `is_over_16`, `country_code` FK, `role`: `READER \| MANGALA \| SUPERADMIN`, `status`: `ACTIVE \| SUSPENDED \| DELETED`, `token_balance`, `has_mangala_pass`). |
+| 5 | `mangala_profiles` | `MangalaProfile` | Perfil 1:1 del autor (`user_id` FK único, `pen_name`, `creator_role`, `phone_sms_verified` único, `bank_name`, `verification_status`: `PENDING \| VERIFIED \| REJECTED`, `available_earnings_usd`, `pending_escrow_usd`). |
+| 6 | `user_favorite_tags` | `UserFavoriteTag` | Tabla puente N:M entre `users` y `tags` para onboarding `M1`. |
+| 7 | `works` | `Work` | Ficha maestra de obra (`id`, `author_profile_id` FK, `category_id` FK, `title`, `slug`, `format`: `MANGA_COMIC \| WEBTOON_VERTICAL \| NOVELA_LIGERA`, `reading_dir`: `RTL \| LTR`, `age_rating`: `ATP \| PLUS_13 \| PLUS_16`, `moderation_status`: `DRAFT \| IN_REVIEW \| PUBLISHED \| REJECTED \| SUSPENDED`, `is_tournament_winner`, `boost_48h_active`, `hiatus_active`). |
+| 8 | `work_tags` | `WorkTag` | Tabla puente N:M entre `works` y `tags`. |
+| 9 | `chapters` | `Chapter` | Capítulos de una obra (`id`, `work_id` FK, `chapter_number`, `title`, `requires_tokens`, `token_cost`, `novel_content_md`, `sha256_authorship_seal`, `moderation_status`). |
+| 10 | `chapter_pages` | `ChapterPage` | Páginas WebP individuales 1FN (`id`, `chapter_id` FK, `page_number`, `image_webp_url`, `width_px`, `height_px`, `has_double_spread_warning`, `retention_pct`, `drop_alert_note`). |
+| 11 | `glossary_terms` | `GlossaryTerm` | Glosario interactivo anti-spoilers (`id`, `work_id` FK, `min_chapter_number`, `term`, `definition`). |
+| 12 | `smart_split_contracts` | `SmartSplitContract` | Co-autoría con división automática (`work_id` FK, `primary_author_id` FK, `collaborator_author_id` FK, `primary_share_pct`, `collaborator_share_pct`). |
+| 13 | `editorial_moderation_logs` | `EditorialModerationLog` | Bitácora *append-only* de revisiones y publicaciones ejecutadas por el SuperAdmin en `SA2`. |
+| 14 | `platform_pricing_configs` | `PlatformPricingConfig` | Parámetros económicos configurables en `SA4` (`CHAPTER_UNLOCK_TOKENS=15`, `DIGITAL_VOLUME_TOKENS=120`, `SUGGESTED_TIP_TOKENS=20`, `PLATFORM_CHAPTER_FEE_PCT=30`, `PLATFORM_TIP_FEE_PCT=10`, `MANGALA_PASS_USD=2.99`, `PRESALE_UNIT_USD=12.00`, `EXCHANGE_RATE_HNL=24.75`). |
+| 15 | `token_packages` | `TokenPackage` | Paquetes de recarga en `M10` y `SA4` (`STARTER_60`, `POPULAR_200`, `PRO_500`). |
+| 16 | `token_ledger` | `TokenLedger` | Libro mayor contable *append-only* de movimientos de `Tokens` (`TOPUP_PURCHASE`, `CHAPTER_UNLOCK`, `AUTHOR_TIP`, `PASS_BONUS`). |
+| 17 | `chapter_unlocks` | `ChapterUnlock` | Registro de capítulos pagados con `Tokens` por cada lector (habilita derecho a voto). |
+| 18 | `presale_campaigns` | `PresaleCampaign` | Campaña de preventa física en *Balam Escrow* (`work_id` FK, `tournament_id` FK, `unit_price_usd=12.00`, `goal_copies=100`, `reserved_copies=86`, `escrow_status`). |
+| 19 | `merch_items` | `MerchItem` | Artículos de Merch Oficial y Tomos Digitales (`APPAREL`, `POSTER`, `DIGITAL_VOLUME`). |
+| 20 | `commerce_orders` | `CommerceOrder` | Encabezado de órdenes y recibos `#ML-XXXXX` (`user_id` FK, `order_category`, `payment_method`, `total_usd`, `total_local`, `escrow_status`). |
+| 21 | `commerce_order_items` | `CommerceOrderItem` | Líneas de detalle 1FN de cada orden de compra. |
+| 22 | `creator_payout_withdrawals` | `CreatorPayoutWithdrawal` | Solicitudes de retiro bancario local (`W6` → aprobadas por SuperAdmin en `SA1`). |
+| 23 | `tournament_editions` | `TournamentEdition` | Convocatorias del Torneo Mensual creadas en `SA3` (`name`, `league`, `starts_at`, `ends_at`, `genre_freeze_at`, `proof_min_scroll_pct=75`, `proof_min_seconds=45`, `winner_work_id`). |
+| 24 | `tournament_enrollments` | `TournamentEnrollment` | Obras inscritas por edición del torneo con sus votos y posición certificada. |
+| 25 | `reading_telemetry` | `ReadingTelemetry` | Telemetría de lectura y certificación `proof_of_read_ok` (`scroll_pct >= 75` y `active_seconds >= 45`). |
+| 26 | `tournament_votes_and_reviews` | `TournamentVote` | Votos verificados, calificación `0.5–5.0 ★`, propina en `Tokens` y reseñas con bandera `has_spoilers`. |
+| 27 | `user_top_favorites` | `UserTopFavorite` | Las 4 obras favoritas del Pasaporte Lector (`M8`, slots `1..4`). |
+| 28 | `user_badges` | `UserBadge` | Medallas e insignias ganadas (`CAZATALENTOS`, `JUEZ_VERIFICADO`, `MECENAS_FUNDADOR`). |
+| 29 | `curated_lists` | `CuratedList` | Listas comunitarias curadas por lectores (`M7` / `M8`). |
+| 30 | `curated_list_items` | `CuratedListItem` | Obras dentro de cada lista curada. |
+| 31 | `panel_clips` | `PanelClip` | Recortes virales 9:16 con código QR generados desde el lector móvil (`M5A`). |
+| 32 | `offline_encrypted_downloads` | `OfflineEncryptedDownload` | Bóveda de capítulos descargados con cifrado `AES-256` (`M11`). |
+| 33 | `security_audit_logs` | `SecurityAuditLog` | Bitácora de seguridad *append-only* (`SA5`: inicios de sesión, altas/bajas de usuarios, cambios de precios y moderación). |
+
+---
+
+## 6. Catálogo Completo de Endpoints REST (FastAPI)
+
+### 6.0 Salud, Estado 3FN y Auto-Deploy ([`backend/app/main.py`](./backend/app/main.py))
+- `GET /api/health` — Verifica estado del servidor y devuelve las credenciales semilla (`admin` y `prueba`).
+- `GET /api/database/schema-status` — Devuelve el conteo en vivo de filas en todas las tablas normalizadas de PostgreSQL 16.
+- `POST /api/webhook/github` — Webhook disparado por GitHub Actions en cada `git push origin main` para actualizar `/repo` en `<0.5s`.
+
+### 6.1 Autenticación y Perfiles ([`backend/app/routers/auth_router.py`](./backend/app/routers/auth_router.py))
+- `POST /api/auth/register` — Registro nativo con validación inmutable de edad (`+16`) y `#Tags` favoritos.
+- `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` (`admin` / `admin123`) o `"W3"` si es `MANGALA` (`prueba` / `prueba123`).
+- `GET /api/auth/me` — Devuelve el perfil normalizado completo (usuario, país, perfil Mangala, `#Tags`, Top 4 Pasaporte, medallas, bóveda AES-256 e historial de `Tokens`).
+- `POST /api/auth/activate-mangala` — Activa o actualiza el perfil de creador Mangala con teléfono único y declaración jurada.
+
+### 6.2 Motor Financiero: Tokens, Pre-orden y Merch ([`backend/app/routers/payments_router.py`](./backend/app/routers/payments_router.py))
+- `GET /api/payments/catalog` — Devuelve `pricing_configs`, `token_packages`, `presale_campaigns` y `merch_items`.
+- `POST /api/payments/checkout` — Procesa compra unificada (`TOKENS`, `WINNER_PRESALE`, `MERCH`, `PASS`) generando recibo `#ML-XXXXX` y asiento en `token_ledger`.
+- `POST /api/payments/chapters/{chapter_id}/unlock` — Desbloquea capítulo con `Tokens` (`70%` autor / `30%` plataforma) y habilita voto.
+- `GET /api/payments/studio/finance` — Estado financiero del Mangala (`W6`).
+- `POST /api/payments/studio/withdraw` — Solicita retiro bancario local (queda en `PENDING_REVIEW` para aprobación en `SA1`).
+
+### 6.3 Catálogo Editorial y Subida WebP ([`backend/app/routers/works_router.py`](./backend/app/routers/works_router.py))
+- `GET /api/works` — Lista obras filtradas por formato, `#Tag`, `moderation_status` (`PUBLISHED` por defecto) o *Joyas Ocultas* (`<300` lectores).
+- `POST /api/works` — Crea nueva obra en 3FN (entra en `IN_REVIEW` para moderación en `SA2`).
+- `POST /api/works/{work_id}/chapters` — Rechaza `.PDF`, convierte imágenes a `.webp`, genera sello `SHA-256` y guarda páginas en `chapter_pages`.
+- `PUT /api/works/{work_id}/collab` — Actualiza contrato *Smart Split* y Modo Pausa Ética (*Hiatus*).
+
+### 6.4 Lector Inmersivo, Telemetría y Torneo ([`backend/app/routers/reader_router.py`](./backend/app/routers/reader_router.py))
+- `POST /api/reader/telemetry` — Guarda progreso de lectura y certifica `proof_of_read_ok` (`>=75%` y `>=45s`).
+- `POST /api/reader/vote` — Registra voto verificado, reseña (con o sin *Spoiler-Blur*) y propina en `Tokens`.
+- `GET /api/reader/retention/{work_id}` — Devuelve el embudo de retención página por página (`01` a `18`) para `W3`.
+
+### 6.5 Consola SuperAdmin ([`backend/app/routers/admin_router.py`](./backend/app/routers/admin_router.py))
+- `GET /api/admin/dashboard` — Datos de `SA1` (GMV, comisiones netas, *Balam Escrow* y cola de retiros bancarios).
+- `POST /api/admin/payouts/{withdrawal_id}/review` — Aprueba (`PAID`) o rechaza (`REJECTED`) un retiro bancario en `SA1`.
+- `GET /api/admin/catalog` — Catálogo maestro por autor, categorías, `#Tags` y bitácora editorial para `SA2`.
+- `PUT /api/admin/works/{work_id}/moderation` — Pone una obra en `"En Revisión"` (`IN_REVIEW`), la libera/publica (`PUBLISHED`) o edita su ficha en `SA2`.
+- `POST /api/admin/categories`, `POST /api/admin/tags`, `DELETE /api/admin/tags/{tag_id}` — Gestión de categorías y `#Tags` en `SA2`.
+- `GET /api/admin/tournaments`, `POST /api/admin/tournaments`, `POST /api/admin/tournaments/{id}/declare-winner` — Gestión de torneos y certificación de ganador en `SA3`.
+- `GET /api/admin/pricing`, `PUT /api/admin/pricing`, `PUT /api/admin/token-packages/{id}` — Configuración de precios por `Tokens` y comisiones en `SA4`.
+- `GET /api/admin/users`, `POST /api/admin/users`, `PUT /api/admin/users/{id}/status`, `DELETE /api/admin/users/{id}` — Gestión de usuarios, KYC y bitácora `security_audit_logs` en `SA5`.
+
+---
+
+## 7. Mapa de las 23 Vistas (`M1–M11`, `W1–W7`, `SA1–SA5`) y las 38 Historias de Usuario (`HU-01` a `HU-38`)
+
+### A. Consola SuperAdmin Web (`SA1` a `SA5` — [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx))
+- **`SA1` (`HU-34`):** Dashboard Financiero de Ingresos de Plataforma, Comisiones (`30%`/`10%`), Fideicomiso *Balam Escrow* (`86/100`) y Aprobación de Retiros Bancarios ACH. *(Vista inicial obligatoria al iniciar sesión como SuperAdmin).*
+- **`SA2` (`HU-35`):** Registro de Obras por Autor, Moderación Editorial (poner en `"En Revisión"` `IN_REVIEW` o `"Soltar y Publicar"` `PUBLISHED`), y Gestor de Categorías Oficiales y `#Tags`.
+- **`SA3` (`HU-36`):** Creador de Concursos / Torneos Mensuales con Fechas de Inicio/Cierre, Congelación de Género (`-7 días`), Reglas *Proof-of-Read* y Certificación de Ganador para abrir Preventa Física.
+- **`SA4` (`HU-37`):** Configuración en Vivo de Precios por `Tokens` (Capítulo `15 Tokens`, Tomo Digital `120 Tokens`, Propina `20 Tokens`), Paquetes de Recarga y Tasa de Cambio (`L 24.75 HNL`).
+- **`SA5` (`HU-38`):** Seguridad de Usuarios (Crear, Suspender, Reactivar o Borrar Lectores y Autores), Verificación KYC Mangala y Bitácora Inmutable `security_audit_logs`.
+
+### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/App.tsx`](./src/App.tsx))
+- **`W1` (`HU-10`):** Landing Page Comercial + Showcase del Torneo en Vivo + Modal QR de Descarga de App Móvil (React Native Expo).
+- **`W2` (`HU-03`, `HU-04`):** Login Unificado Web (`admin` → `SA1`, `prueba` → `W3`) + Activación KYC de Creador Mangala y Declaración Jurada.
+- **`W3` (`HU-24`, `HU-25`):** Dashboard de Analítica Editorial y Embudo de Retención Página por Página (`01` a `18`) con alerta de caída en Pág. 09.
+- **`W4` (`HU-12`, `HU-13`):** Creación de Ficha de Obra Original, selector de formato, clasificación de edad (`+18` prohibido), Categoría y `#Tags`.
+- **`W5A` (`HU-14`, `HU-15`, `HU-16`):** Subida de Capítulo con bloqueo estricto de `.PDF`, conversión automática a `.webp`, Sello `SHA-256` y Simulador Móvil en Tiempo Real.
+- **`W6` (`HU-08`, `HU-09`):** Centro Financiero del Mangala (`70%` Tokens, `90%` Propinas/Preventa) y Solicitud de Retiro a Banco Local.
+- **`W7` (`HU-26`):** Contratos Automáticos *Smart Split* de Dupla Creativa (`50/50` o `60/40`), Glosario Oficial sin Spoilers y Modo Pausa Ética (*Hiatus*).
+
+### C. App Móvil Lector (`M1` a `M11` — React Native Expo / Simulador en [`src/App.tsx`](./src/App.tsx))
+- **`M1` (`HU-01`, `HU-02`):** Onboarding y Registro/Login Nativo con Candado de Edad (`+16`) y selección de `#Tags`.
+- **`M2` (`HU-17`, `HU-18`):** Home Lector con Hero *Continúa Leyendo* (sincronizado con `reading_telemetry`), Carrusel *Boost 48h* y Top Torneo.
+- **`M3` (`HU-21`):** Hub del Torneo Mensual con filtro por Liga (`Novatos` / `Serializados`) y barra de progreso *Proof-of-Read*.
+- **`M4` (`HU-06`, `HU-07`, `HU-19`):** Ficha de Obra, Desbloqueo de Capítulo con `15 Tokens`, Reserva de Tomo Físico en *Balam Escrow* (`86/100`) y Tienda de Merch Oficial.
+- **`M5A` (`HU-20`, `HU-22`, `HU-30`):** Lector Inmersivo Adaptativo (Manga RTL / Webtoon Vertical / Novela Ligera con temas OLED/Sepia/Papel), Glosario Emergente sin Spoilers y Recorte Viral *Panel Clip* 9:16 con QR.
+- **`M6` (`HU-23`):** Modal de Votación Verificada (*Proof-of-Read*), Calificación `0.5–5.0 ★`, Reseña con *Spoiler-Blur* y Propina en `Tokens`.
+- **`M7` (`HU-27`, `HU-28`, `HU-29`):** Comunidad, Buscador por `#Tags`, Filtro de *Joyas Ocultas* (`<300` lecturas), Velo Anti-Spoilers y Listas Curadas.
+- **`M8` (`HU-31`):** Pasaporte Lector (Póster de 4 Obras Favoritas estilo *Letterboxd*, Histograma de Calificaciones y Medallas).
+- **`M9` (`HU-32`):** Perfil Público del Mangala, Insignia *"Abierto a Dupla Creativa"* y Catálogo + Merch del Autor.
+- **`M10` (`HU-05`, `HU-11`):** Billetera de `Tokens`, Checkout Regional en `USD / HNL` (Tarjeta o Tigo Money / Kash), Suscripción *MangaLa Pass* y Recibo Digital `#ML-84920`.
+- **`M11` (`HU-33`):** Biblioteca Offline Cifrada (`AES-256` + `FLAG_SECURE`) y Compra de Tomos Digitales Compilados (`120 Tokens`).
+
+---
+
+## 8. Guía Paso a Paso para Cuando un Compañero Trabaje una HU con IA
+
+1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
+2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
+   - Usa siempre `Session = Depends(get_session)` de SQLModel.
+   - Si agregas una tabla o columna nueva en `backend/app/models.py`, agrégala también al chequeo `required_v3_tables` en `backend/app/database.py` para que el Raspberry Pi actualice el esquema automáticamente al recibir tu `git push`.
+3. **Si trabajas en Frontend Web (`src/App.tsx` o `src/admin/SuperAdmin.tsx`) o App Móvil (Expo):**
+   - Consume la URL base `https://minolta-casinos-could-activated.trycloudflare.com` (o `import.meta.env.VITE_API_BASE_URL`).
+   - Usa únicamente los componentes compartidos de `src/components/ui.tsx` (`Icon`, `Balam`, `Logo`, `Cover`, `Badge`, `Button`, `Toast`).
+4. **Al terminar tu HU:**
+   - Haz `git add . && git commit -m "feat(hu-XX): descripción" && git push origin main`.
+   - Cloudflare Workers actualizará la web y el webhook del Raspberry Pi recargará FastAPI automáticamente en `<0.5s`.
