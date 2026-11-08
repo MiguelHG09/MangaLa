@@ -2909,6 +2909,145 @@ textarea:focus {
   margin-bottom: 8px;
 }
 
+/* W4 · Formulario interactivo de obra (HU-12 / HU-13) */
+fieldset.work-form {
+  border: 0;
+  margin: 0;
+}
+.work-form input::placeholder,
+.work-form textarea::placeholder,
+.tag-add input::placeholder {
+  color: #7fa59b;
+}
+.work-form [aria-invalid="true"] {
+  border-color: var(--orange);
+}
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--orange) !important;
+  font-size: 9px !important;
+  font-weight: 700;
+  margin-top: 2px;
+}
+.form-hint {
+  display: block;
+  color: var(--mist);
+  font-size: 8px;
+  margin: -8px 0 10px;
+}
+.tag-editor .form-hint {
+  margin: 6px 0 0;
+}
+.char-count,
+.tag-count {
+  font-style: normal;
+  font-weight: 400;
+  color: #7fa59b;
+  margin-left: auto;
+}
+.web-field > span:has(.char-count) {
+  display: flex;
+}
+.segments button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.segments .rating-banned {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--orange);
+  text-decoration: line-through;
+}
+.tag-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tag-add input {
+  flex: 1;
+  min-width: 0;
+  font-size: 10px;
+}
+.tag-add button {
+  border: 1px dashed var(--light-jade);
+  background: transparent;
+  color: var(--light-jade);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tournament-switch.off i {
+  background: #3b5a54;
+}
+.tournament-switch.off i::after {
+  right: auto;
+  left: 3px;
+}
+.cover-preview {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.cover-status-empty {
+  background: #123e38;
+  color: var(--mist);
+}
+.cover-pick {
+  justify-content: center;
+  cursor: pointer;
+  font-size: 9px;
+}
+.cover-pick input {
+  display: none;
+}
+.cover-pick.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  border: 1px solid;
+}
+.form-alert > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.form-alert b {
+  color: var(--cream);
+  font-size: 11px;
+}
+.form-alert span {
+  color: var(--mist);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.form-alert-ok {
+  border-color: var(--light-jade);
+  background: #092d29;
+  color: var(--light-jade);
+}
+.form-alert-error {
+  border-color: var(--orange);
+  background: #2a1610;
+  color: var(--orange);
+}
+
 /* Payment and wallet */
 .payment-header {
   grid-template-columns: 0.8fr 1.4fr 0.8fr;

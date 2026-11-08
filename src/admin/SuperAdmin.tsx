@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { clearSessionToken, saveSessionToken } from "../api/client";
 
 export type SuperAdminTab = "SA1" | "SA2" | "SA3" | "SA4" | "SA5";
 
@@ -129,6 +130,8 @@ export function WebLogin({
       });
       if (res.ok) {
         const data = await res.json();
+        // HU-03: conserva el JWT para que W4, W6 y SA1–SA5 llamen a la API con sesión real.
+        if (typeof data.access_token === "string") saveSessionToken(data.access_token);
         const role = (data.role || data.user?.role || "MANGALA") as
           | "SUPERADMIN"
           | "MANGALA"
@@ -152,6 +155,8 @@ export function WebLogin({
       // Continúa con validación local sincronizada con las cuentas semilla de PostgreSQL
     }
 
+    // Sin respuesta válida del backend: no reutilizar el token de una sesión anterior.
+    clearSessionToken();
     setLoading(false);
     if (
       (cleanId === "admin" || cleanId === "admin@mangala.lat") &&

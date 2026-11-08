@@ -9,9 +9,18 @@
  * - W6: Centro Financiero del Mangala (Tokens 70%, Propinas 90%, Balam Escrow y Retiros)
  * - W7: Contratos Smart Split de Dupla Creativa, Glosario sin Spoilers y Pausa Ética
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
 import type { SuperAdminTab } from "../admin/SuperAdmin";
+import {
+  ApiError,
+  createWork,
+  fetchWorks,
+  type AgeRating,
+  type CreatedWork,
+  type ReadingDirection,
+  type WorkFormat,
+} from "../api/client";
 
 export type WebView = "W1" | "W2" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
 
@@ -343,121 +352,481 @@ function W2({ go }: { go: (v: WebView) => void }) {
   );
 }
 
-function WorkForm() {
-  const [format, setFormat] = useState("Manga / Cómic");
-  const [direction, setDirection] = useState("Oriental RTL");
-  const [rating, setRating] = useState("+16 Seinen");
-  const [tags, setTags] = useState(["#MitologíaMaya", "#Nahual", "#Copán", "#Acción"]);
-  const allTags = [
-    "#MitologíaMaya",
-    "#Nahual",
-    "#Copán",
-    "#Acción",
-    "#FantasíaÉpica",
-    "#FolkloreHN",
-  ];
+// ---------------------------------------------------------------------------
+// W4 · HU-12 (Ficha de obra, formato y sentido de lectura) y
+//      HU-13 (Clasificación +18 prohibida, categoría, #Tags y torneo)
+// ---------------------------------------------------------------------------
+
+const FORMAT_OPTIONS: { value: WorkFormat; label: string }[] = [
+  { value: "MANGA_COMIC", label: "Manga / Cómic" },
+  { value: "WEBTOON_VERTICAL", label: "Webtoon Vertical" },
+  { value: "NOVELA_LIGERA", label: "Novela Ligera" },
+];
+
+const DIRECTION_OPTIONS: { value: ReadingDirection; label: string }[] = [
+  { value: "RTL", label: "Oriental RTL" },
+  { value: "LTR", label: "Occidental LTR" },
+];
+
+const RATING_OPTIONS: { value: AgeRating; label: string }[] = [
+  { value: "ATP", label: "ATP" },
+  { value: "PLUS_13", label: "+13" },
+  { value: "PLUS_16", label: "+16 Seinen" },
+];
+
+// Categorías y #Tags sembrados en backend/app/database.py. Se completan con los
+// que lleguen de GET /api/works por si el SuperAdmin creó nuevos en SA2.
+const DEFAULT_CATEGORIES = [
+  { slug: "fantasia-mesoamericana", name: "Fantasía Mesoamericana / Acción" },
+  { slug: "fantasia-historica", name: "Fantasía Histórica / Misterio" },
+  { slug: "accion-sobrenatural", name: "Acción / Sobrenatural" },
+  { slug: "cyberpunk-centroamericano", name: "Cyberpunk Centroamericano" },
+  { slug: "terror-folclorico", name: "Terror Folclórico Regional" },
+  { slug: "novela-ligera-regional", name: "Novela Ligera / Narrativa Ilustrada" },
+];
+
+const DEFAULT_TAGS = [
+  "#MitologíaMaya",
+  "#Nahual",
+  "#Acción",
+  "#FantasíaOscura",
+  "#Honduras",
+  "#CyberpunkCA",
+  "#NovelaLigera",
+  "#FolcloreCA",
+  "#Seinen",
+  "#Misterio",
+];
+
+const TITLE_MIN = 3;
+const TITLE_MAX = 120;
+const SYNOPSIS_MIN = 20;
+const SYNOPSIS_MAX = 1000;
+const MAX_TAGS = 10;
+const COVER_MAX_BYTES = 8 * 1024 * 1024;
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** "mitología maya" → "#MitologíaMaya". Devuelve "" si no queda nada válido. */
+function normalizeTag(raw: string) {
+  const words = raw
+    .replace(/#/g, " ")
+    .split(/\s+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean);
+  if (!words.length) return "";
+  const joined = words
+    .map((word, i) =>
+      i === 0 && raw.trim().split(/\s+/).length === 1
+        ? word
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join("");
+  return `#${joined.slice(0, 30)}`;
+}
+
+function sameTag(a: string, b: string) {
+  return a.toLocaleLowerCase("es") === b.toLocaleLowerCase("es");
+}
+
+interface WorkDraft {
+  title: string;
+  synopsis: string;
+  format: WorkFormat;
+  readingDir: ReadingDirection;
+  ageRating: AgeRating;
+  categorySlug: string;
+  tags: string[];
+  enrollTournament: boolean;
+}
+
+type DraftErrors = Partial<Record<"title" | "synopsis" | "tags" | "categorySlug", string>>;
+
+const EMPTY_DRAFT: WorkDraft = {
+  title: "",
+  synopsis: "",
+  format: "MANGA_COMIC",
+  readingDir: "RTL",
+  ageRating: "ATP",
+  categorySlug: DEFAULT_CATEGORIES[0].slug,
+  tags: [],
+  enrollTournament: true,
+};
+
+function validateDraft(draft: WorkDraft): DraftErrors {
+  const errors: DraftErrors = {};
+  const title = draft.title.trim();
+  const synopsis = draft.synopsis.trim();
+  if (title.length < TITLE_MIN) errors.title = `Escribe un título de al menos ${TITLE_MIN} caracteres.`;
+  else if (title.length > TITLE_MAX) errors.title = `El título no puede pasar de ${TITLE_MAX} caracteres.`;
+  if (synopsis.length < SYNOPSIS_MIN)
+    errors.synopsis = `La sinopsis necesita al menos ${SYNOPSIS_MIN} caracteres para atraer lectores.`;
+  else if (synopsis.length > SYNOPSIS_MAX)
+    errors.synopsis = `La sinopsis no puede pasar de ${SYNOPSIS_MAX} caracteres.`;
+  if (!draft.tags.length) errors.tags = "Elige al menos un #Tag para que los lectores encuentren tu obra.";
+  if (!draft.categorySlug) errors.categorySlug = "Elige la categoría principal.";
+  return errors;
+}
+
+function describeApiError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403)
+      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+    if (error.status >= 500)
+      return `El servidor no pudo crear la obra (HTTP ${error.status}). Si ya tienes una obra con este mismo título, prueba con uno distinto.`;
+    return error.message;
+  }
+  return "Ocurrió un error inesperado al guardar la obra.";
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
   return (
-    <div className="work-form">
-      <Field label="Título de la obra" value="El Último Nahual" />
+    <small className="field-error" role="alert">
+      <Icon name="alert-triangle" size={11} /> {message}
+    </small>
+  );
+}
+
+function WorkForm({
+  draft,
+  update,
+  errors,
+  categories,
+  tagOptions,
+  locked,
+}: {
+  draft: WorkDraft;
+  update: (patch: Partial<WorkDraft>) => void;
+  errors: DraftErrors;
+  categories: { slug: string; name: string }[];
+  tagOptions: string[];
+  locked: boolean;
+}) {
+  const [newTag, setNewTag] = useState("");
+  const [tagNotice, setTagNotice] = useState("");
+  const isManga = draft.format === "MANGA_COMIC";
+
+  const setFormat = (format: WorkFormat) =>
+    // El backend guarda Webtoon y Novela Ligera siempre en LTR (works_router.py).
+    update({ format, readingDir: format === "MANGA_COMIC" ? draft.readingDir : "LTR" });
+
+  const toggleTag = (tag: string) => {
+    setTagNotice("");
+    if (draft.tags.some((t) => sameTag(t, tag))) {
+      update({ tags: draft.tags.filter((t) => !sameTag(t, tag)) });
+    } else if (draft.tags.length >= MAX_TAGS) {
+      setTagNotice(`Máximo ${MAX_TAGS} #Tags por obra.`);
+    } else {
+      update({ tags: [...draft.tags, tag] });
+    }
+  };
+
+  const addCustomTag = () => {
+    const tag = normalizeTag(newTag);
+    if (!tag) {
+      setTagNotice("Escribe una palabra para el #Tag (solo letras y números).");
+      return;
+    }
+    if (draft.tags.some((t) => sameTag(t, tag))) {
+      setTagNotice(`${tag} ya está seleccionado.`);
+      setNewTag("");
+      return;
+    }
+    if (draft.tags.length >= MAX_TAGS) {
+      setTagNotice(`Máximo ${MAX_TAGS} #Tags por obra.`);
+      return;
+    }
+    update({ tags: [...draft.tags, tag] });
+    setNewTag("");
+    setTagNotice("");
+  };
+
+  const visibleTags = [
+    ...tagOptions,
+    ...draft.tags.filter((t) => !tagOptions.some((o) => sameTag(o, t))),
+  ];
+
+  return (
+    <fieldset className="work-form" disabled={locked}>
+      <label className="web-field">
+        <span>Título de la obra *</span>
+        <input
+          value={draft.title}
+          maxLength={TITLE_MAX}
+          placeholder="Ej. El Último Nahual"
+          aria-invalid={Boolean(errors.title)}
+          onChange={(e) => update({ title: e.target.value })}
+        />
+        <FieldError message={errors.title} />
+      </label>
+
       <label className="segment-label">FORMATO</label>
-      <div className="segments">
-        {["Manga / Cómic", "Webtoon Vertical", "Novela Ligera"].map((value) => (
+      <div className="segments" role="radiogroup" aria-label="Formato">
+        {FORMAT_OPTIONS.map((option) => (
           <button
-            key={value}
-            className={format === value ? "active" : ""}
-            onClick={() => setFormat(value)}
+            type="button"
+            key={option.value}
+            role="radio"
+            aria-checked={draft.format === option.value}
+            className={draft.format === option.value ? "active" : ""}
+            onClick={() => setFormat(option.value)}
           >
-            {value}
+            {option.label}
           </button>
         ))}
       </div>
+
       <div className="form-row">
         <div>
           <label className="segment-label">SENTIDO DE LECTURA</label>
-          <div className="segments">
-            {["Oriental RTL", "Occidental LTR"].map((value) => (
+          <div className="segments" role="radiogroup" aria-label="Sentido de lectura">
+            {DIRECTION_OPTIONS.map((option) => (
               <button
-                key={value}
-                className={direction === value ? "active" : ""}
-                onClick={() => setDirection(value)}
+                type="button"
+                key={option.value}
+                role="radio"
+                aria-checked={draft.readingDir === option.value}
+                className={draft.readingDir === option.value ? "active" : ""}
+                disabled={!isManga && option.value === "RTL"}
+                onClick={() => update({ readingDir: option.value })}
               >
-                {value}
+                {option.label}
               </button>
             ))}
           </div>
+          {!isManga && (
+            <small className="form-hint">Webtoon y Novela Ligera se leen siempre de izquierda a derecha.</small>
+          )}
         </div>
         <div>
           <label className="segment-label">CLASIFICACIÓN</label>
-          <div className="segments">
-            {["ATP", "+13", "+16 Seinen"].map((value) => (
+          <div className="segments" role="radiogroup" aria-label="Clasificación de edad">
+            {RATING_OPTIONS.map((option) => (
               <button
-                key={value}
-                className={rating === value ? "active" : ""}
-                onClick={() => setRating(value)}
+                type="button"
+                key={option.value}
+                role="radio"
+                aria-checked={draft.ageRating === option.value}
+                className={draft.ageRating === option.value ? "active" : ""}
+                onClick={() => update({ ageRating: option.value })}
               >
-                {value}
+                {option.label}
               </button>
             ))}
+            <button type="button" className="rating-banned" disabled title="Contenido +18 prohibido en MangaLa">
+              <Icon name="ban" size={11} /> +18
+            </button>
           </div>
-          <small className="warning">Contenido +18 NSFW no permitido</small>
+          <small className="warning">Contenido +18 / NSFW prohibido en toda la plataforma</small>
         </div>
       </div>
-      <Field
-        label="Género principal"
-        value="Fantasía Mesoamericana / Seinen +16"
-        note="Se congela 7 días antes del cierre del torneo"
-      />
+
+      <label className="web-field">
+        <span>Categoría principal *</span>
+        <select
+          value={draft.categorySlug}
+          aria-invalid={Boolean(errors.categorySlug)}
+          onChange={(e) => update({ categorySlug: e.target.value })}
+        >
+          {categories.map((category) => (
+            <option key={category.slug} value={category.slug}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        <small>Se congela 7 días antes del cierre del torneo</small>
+        <FieldError message={errors.categorySlug} />
+      </label>
+
       <div className="tag-editor">
         <label>
-          <Icon name="tag" size={16} /> Etiquetas temáticas (#Tags de búsqueda)
+          <Icon name="tag" size={16} /> Etiquetas temáticas (#Tags de búsqueda) *
+          <em className="tag-count">
+            {draft.tags.length}/{MAX_TAGS}
+          </em>
         </label>
         <div className="tag-row">
-          {allTags.map((tag) => (
-            <button
-              key={tag}
-              className={tags.includes(tag) ? "active" : ""}
-              onClick={() =>
-                setTags((current) =>
-                  current.includes(tag)
-                    ? current.filter((item) => item !== tag)
-                    : [...current, tag],
-                )
+          {visibleTags.map((tag) => {
+            const active = draft.tags.some((t) => sameTag(t, tag));
+            return (
+              <button
+                type="button"
+                key={tag}
+                aria-pressed={active}
+                className={active ? "active" : ""}
+                onClick={() => toggleTag(tag)}
+              >
+                <Icon name={active ? "check" : "tag"} size={12} />
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+        <div className="tag-add">
+          <input
+            value={newTag}
+            maxLength={40}
+            placeholder="Nuevo #Tag, ej. LeyendasCA"
+            aria-label="Nuevo #Tag"
+            onChange={(e) => setNewTag(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addCustomTag();
               }
-            >
-              <Icon name="tag" size={12} />
-              {tag}
-            </button>
-          ))}
-          <button
-            onClick={() =>
-              setTags((current) =>
-                current.includes("#LeyendasCA") ? current : [...current, "#LeyendasCA"],
-              )
-            }
-          >
-            + Añadir #Tag
+            }}
+          />
+          <button type="button" onClick={addCustomTag}>
+            <Icon name="plus" size={12} /> Añadir #Tag
           </button>
         </div>
+        {tagNotice && <small className="form-hint">{tagNotice}</small>}
+        <FieldError message={errors.tags} />
       </div>
+
       <label className="web-field">
-        <span>Sinopsis</span>
+        <span>
+          Sinopsis *{" "}
+          <em className="char-count">
+            {draft.synopsis.trim().length}/{SYNOPSIS_MAX}
+          </em>
+        </span>
         <textarea
-          readOnly
-          value="En las ruinas de Copán, un joven descubre que el último guardián nahual vive en su sombra. Despertarlo puede salvar su pueblo o liberar un poder ancestral."
+          value={draft.synopsis}
+          maxLength={SYNOPSIS_MAX}
+          placeholder="¿De qué trata tu obra? Cuéntalo en pocas líneas, sin spoilers."
+          aria-invalid={Boolean(errors.synopsis)}
+          onChange={(e) => update({ synopsis: e.target.value })}
         />
+        <FieldError message={errors.synopsis} />
       </label>
-      <label className="tournament-switch">
-        <input type="checkbox" defaultChecked />
+
+      <label className={`tournament-switch ${draft.enrollTournament ? "" : "off"}`}>
+        <input
+          type="checkbox"
+          checked={draft.enrollTournament}
+          onChange={(e) => update({ enrollTournament: e.target.checked })}
+        />
         <i />
         <span>
-          <b>Inscribir obra automáticamente en el Torneo Mensual</b>Liga Novatos · Octubre
+          <b>Inscribir obra automáticamente en el Torneo Mensual</b>Liga Novatos · al ser publicada
         </span>
       </label>
-    </div>
+    </fieldset>
   );
 }
 
 function W4({ go }: { go: (v: WebView) => void }) {
+  const [draft, setDraft] = useState<WorkDraft>(EMPTY_DRAFT);
+  const [showErrors, setShowErrors] = useState(false);
+  const [saving, setSaving] = useState<"draft" | "review" | null>(null);
+  const [apiError, setApiError] = useState("");
+  const [created, setCreated] = useState<{ work: CreatedWork; savedAt: string } | null>(null);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [tagOptions, setTagOptions] = useState(DEFAULT_TAGS);
+  const [cover, setCover] = useState<{ url: string; name: string } | null>(null);
+  const [coverError, setCoverError] = useState("");
+
+  // Completa categorías y #Tags con los que existan en el catálogo real.
+  useEffect(() => {
+    let cancelled = false;
+    fetchWorks("ALL")
+      .then((entries) => {
+        if (cancelled || !Array.isArray(entries)) return;
+        setCategories((current) => {
+          const merged = [...current];
+          entries.forEach(({ category }) => {
+            if (category?.slug && !merged.some((c) => c.slug === category.slug))
+              merged.push({ slug: category.slug, name: category.name });
+          });
+          return merged;
+        });
+        setTagOptions((current) => {
+          const merged = [...current];
+          entries.forEach(({ tags }) =>
+            (tags || []).forEach((tag) => {
+              if (tag && !merged.some((t) => sameTag(t, tag))) merged.push(tag);
+            }),
+          );
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Sin conexión: se usan las categorías y #Tags sembrados.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (cover) URL.revokeObjectURL(cover.url);
+  }, [cover]);
+
+  const errors = showErrors ? validateDraft(draft) : {};
+  const locked = Boolean(created) || saving !== null;
+
+  const update = (patch: Partial<WorkDraft>) => {
+    setApiError("");
+    setDraft((current) => ({ ...current, ...patch }));
+  };
+
+  const pickCover = (file: File | undefined) => {
+    setCoverError("");
+    if (!file) return;
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      setCoverError("PDF bloqueado: la portada debe ser una imagen JPG, PNG o WebP.");
+      return;
+    }
+    if (!COVER_TYPES.includes(file.type)) {
+      setCoverError("Formato no válido: usa una imagen JPG, PNG o WebP.");
+      return;
+    }
+    if (file.size > COVER_MAX_BYTES) {
+      setCoverError("La portada pesa más de 8 MB. Comprímela e inténtalo de nuevo.");
+      return;
+    }
+    setCover({ url: URL.createObjectURL(file), name: file.name });
+  };
+
+  const submit = async (toReview: boolean) => {
+    setShowErrors(true);
+    setApiError("");
+    if (Object.keys(validateDraft(draft)).length) return;
+    setSaving(toReview ? "review" : "draft");
+    try {
+      const response = await createWork({
+        title: draft.title.trim(),
+        synopsis: draft.synopsis.trim(),
+        format: draft.format,
+        reading_dir: draft.format === "MANGA_COMIC" ? draft.readingDir : "LTR",
+        age_rating: draft.ageRating,
+        category_slug: draft.categorySlug,
+        tags: draft.tags,
+        submit_to_review: toReview,
+      });
+      setCreated({
+        work: response.work,
+        savedAt: new Date().toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }),
+      });
+    } catch (error) {
+      setApiError(describeApiError(error));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const startAnother = () => {
+    setDraft(EMPTY_DRAFT);
+    setCreated(null);
+    setShowErrors(false);
+    setApiError("");
+    setCover(null);
+    setCoverError("");
+  };
+
+  const inReview = created?.work.moderation_status === "IN_REVIEW";
+
   return (
     <div className="web-page studio-layout">
       <StudioSidebar active="works" go={go} />
@@ -468,30 +837,102 @@ function W4({ go }: { go: (v: WebView) => void }) {
             <h1>Crear Ficha de Obra Original</h1>
             <Badge>Propiedad Intelectual 100% del Mangala</Badge>
           </div>
-          <Button disabled>+ Nuevo Capítulo</Button>
+          <Button disabled={!created} onClick={() => go("W5A")}>
+            + Nuevo Capítulo
+          </Button>
         </header>
+
+        {created && (
+          <div className="form-alert form-alert-ok" role="status">
+            <Icon name="check" size={18} />
+            <div>
+              <b>
+                «{created.work.title}» {inReview ? "se envió a revisión" : "se guardó como borrador"}
+              </b>
+              <span>
+                {inReview
+                  ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la publicará desde SA2; mientras tanto ya puedes subir tu primer capítulo."
+                  : "Estado: Borrador (DRAFT). Solo tú la ves hasta que la envíes a revisión."}
+              </span>
+            </div>
+          </div>
+        )}
+        {apiError && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>No se pudo guardar la obra</b>
+              <span>{apiError}</span>
+            </div>
+          </div>
+        )}
+
         <section className="card work-editor">
           <div className="cover-column">
             <div className="editor-cover">
-              <Cover />
-              <div className="cover-status">
-                <Icon name="check" />
-                WebP Optimizado · Ratio 2:3 OK
+              {cover ? (
+                <img className="cover-preview" src={cover.url} alt={`Portada de ${draft.title || "tu obra"}`} />
+              ) : (
+                <Cover title={draft.title.trim() || "Tu obra"} />
+              )}
+              <div className={`cover-status ${cover ? "" : "cover-status-empty"}`}>
+                <Icon name={cover ? "check" : "upload"} />
+                {cover ? cover.name : "Sin portada · Vista previa"}
               </div>
             </div>
-            <Button>
-              <Icon name="upload" /> Reemplazar portada
-            </Button>
-            <small>Recomendado: 1600 × 2400 px · Máx. 8 MB</small>
+            <label className={`btn btn-secondary cover-pick ${locked ? "is-disabled" : ""}`}>
+              <Icon name="upload" /> {cover ? "Reemplazar portada" : "Elegir portada"}
+              <input
+                type="file"
+                accept={COVER_TYPES.join(",")}
+                disabled={locked}
+                onChange={(e) => {
+                  pickCover(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {coverError ? (
+              <FieldError message={coverError} />
+            ) : (
+              <small>JPG, PNG o WebP · 1600 × 2400 px · Máx. 8 MB</small>
+            )}
           </div>
-          <WorkForm />
+          <WorkForm
+            draft={draft}
+            update={update}
+            errors={errors}
+            categories={categories}
+            tagOptions={tagOptions}
+            locked={locked}
+          />
         </section>
+
         <div className="workspace-actions">
-          <span>Último guardado: Hoy, 10:42 AM</span>
-          <Button>Guardar Borrador</Button>
-          <Button primary onClick={() => go("W5A")}>
-            Guardar Ficha y Subir Capítulo →
-          </Button>
+          <span>
+            {created
+              ? `Guardado hoy a las ${created.savedAt}`
+              : saving
+                ? "Guardando…"
+                : "Los campos con * son obligatorios"}
+          </span>
+          {created ? (
+            <>
+              <Button onClick={startAnother}>Crear otra obra</Button>
+              <Button primary onClick={() => go("W5A")}>
+                Subir Capítulo →
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button disabled={saving !== null} onClick={() => submit(false)}>
+                {saving === "draft" ? "Guardando…" : "Guardar Borrador"}
+              </Button>
+              <Button primary disabled={saving !== null} onClick={() => submit(true)}>
+                {saving === "review" ? "Enviando…" : "Enviar a Revisión y Subir Capítulo →"}
+              </Button>
+            </>
+          )}
         </div>
       </main>
     </div>
