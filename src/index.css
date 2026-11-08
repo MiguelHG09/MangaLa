@@ -1631,13 +1631,13 @@ textarea:focus {
 }
 .qr-card span {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11px;
   display: flex;
   flex-direction: column;
 }
 .qr-card b {
   color: var(--cream);
-  font-size: 9px;
+  font-size: 12px;
   text-transform: uppercase;
 }
 .trust-row {
@@ -4847,4 +4847,82 @@ fieldset.work-form {
 }
 .login-action .btn {
   min-width: 0;
+}
+
+/* W1 (landing) en pantallas angostas: la portada pública también se abre
+   desde el celular, así que el header y el hero se apilan en una columna. */
+@media (max-width: 860px) {
+  .web-nav {
+    height: auto;
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .web-nav > div:last-child {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .web-nav .btn {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 16px;
+    gap: 28px;
+  }
+  .hero-copy .badge {
+    white-space: normal;
+    line-height: 1.4;
+  }
+  .hero-copy h1 {
+    font-size: clamp(30px, 8.5vw, 38px);
+  }
+  .reader-conversion > .btn {
+    min-width: 0;
+    width: 100%;
+  }
+  .qr-card {
+    max-width: none;
+    width: 100%;
+  }
+  .trust-row {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .live-showcase {
+    box-shadow: none;
+    padding: 16px;
+  }
+  .live-showcase::before {
+    display: none;
+  }
+  .featured-work .cover {
+    width: 120px;
+    flex: 0 0 auto;
+  }
+  .featured-work > div {
+    min-width: 0;
+  }
+  .creator-section {
+    margin: 0 16px 24px;
+    padding: 20px 16px;
+  }
+  .benefit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .web-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .featured-work {
+    flex-direction: column;
+  }
+  .featured-work .cover {
+    width: 160px;
+  }
 }
