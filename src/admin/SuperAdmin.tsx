@@ -336,7 +336,10 @@ export function WebLogin({
                   ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
                   : "Entrar al Mangala Web Studio →"}
             </Button>
-            <small className="block-muted" style={{ marginTop: 12 }}>
+            <small
+              className="block-muted"
+              style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 6 }}
+            >
               <Icon name="lock" size={13} /> Cada inicio de sesión queda auditado en{" "}
               <code>security_audit_logs</code>.
             </small>
