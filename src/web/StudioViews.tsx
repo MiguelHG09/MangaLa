@@ -9,9 +9,9 @@
  * - W6: Centro Financiero del Mangala (Tokens 70%, Propinas 90%, Balam Escrow y Retiros)
  * - W7: Contratos Smart Split de Dupla Creativa, Glosario sin Spoilers y Pausa Ética
  */
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
-import type { SuperAdminTab } from "../admin/SuperAdmin";
+import type { SessionUser, SuperAdminTab } from "../admin/SuperAdmin";
 import {
   ApiError,
   createWork,
@@ -24,6 +24,17 @@ import {
 
 export type WebView = "W1" | "W2" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
 
+/** Sesión iniciada en W2, compartida con la barra lateral del Estudio. */
+export const StudioSession = createContext<{ user: SessionUser | null; logout: () => void }>({
+  user: null,
+  logout: () => {},
+});
+
+function initials(name: string) {
+  const parts = name.replace(/^@/, "").split(/[\s_.-]+/).filter(Boolean);
+  return (parts[0]?.[0] ?? "M").concat(parts[1]?.[0] ?? "").toUpperCase();
+}
+
 function StudioSidebar({
   active,
   go,
@@ -31,6 +42,9 @@ function StudioSidebar({
   active: "analytics" | "works" | "upload" | "finance" | "collab";
   go: (v: WebView) => void;
 }) {
+  const { user, logout } = useContext(StudioSession);
+  const handle = user?.penName || (user ? `@${user.username}` : "@mangala");
+  const isAdmin = user?.role === "SUPERADMIN";
   return (
     <aside className="studio-sidebar">
       <div className="studio-brand">
@@ -41,11 +55,13 @@ function StudioSidebar({
         </div>
       </div>
       <div className="author-mini">
-        <span>CH</span>
+        <span>{initials(handle)}</span>
         <div>
-          <b>@carlos_hn [HN]</b>
+          <b>
+            {handle} [{user?.countryCode || "HN"}]
+          </b>
           <small>
-            <Icon name="check" size={12} /> Mangala Verificado
+            <Icon name="check" size={12} /> {isAdmin ? "SuperAdmin en el Estudio" : "Mangala Verificado"}
           </small>
         </div>
       </div>
@@ -61,7 +77,7 @@ function StudioSidebar({
         <button className={active === "upload" ? "active" : ""} onClick={() => go("W5A")}>
           <Icon name="upload" />
           <span>
-            Subir Capítulo
+            Subir Capítulo{" "}
             <br />y Simulador
           </span>
         </button>
@@ -75,11 +91,16 @@ function StudioSidebar({
         </button>
       </nav>
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
-        <button className="back-web" onClick={() => go("SA1")}>
-          <Icon name="shield" size={14} /> Consola SuperAdmin (SA1)
-        </button>
+        {isAdmin && (
+          <button className="back-web" onClick={() => go("SA1")}>
+            <Icon name="shield" size={14} /> Consola SuperAdmin (SA1)
+          </button>
+        )}
         <button className="back-web" onClick={() => go("W1")}>
           ← Volver a la Web Principal
+        </button>
+        <button className="back-web" onClick={logout}>
+          <Icon name="log-out" size={14} /> Cerrar sesión
         </button>
       </div>
     </aside>
@@ -553,7 +574,7 @@ function WorkForm({
         <input
           value={draft.title}
           maxLength={TITLE_MAX}
-          placeholder="Ej. El Último Nahual"
+          placeholder="Ej. El Último Nahual…"
           aria-invalid={Boolean(errors.title)}
           onChange={(e) => update({ title: e.target.value })}
         />
@@ -666,8 +687,9 @@ function WorkForm({
           <input
             value={newTag}
             maxLength={40}
-            placeholder="Nuevo #Tag, ej. LeyendasCA"
+            placeholder="Nuevo #Tag, ej. LeyendasCA…"
             aria-label="Nuevo #Tag"
+            aria-invalid={Boolean(errors.tags)}
             onChange={(e) => setNewTag(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -694,7 +716,7 @@ function WorkForm({
         <textarea
           value={draft.synopsis}
           maxLength={SYNOPSIS_MAX}
-          placeholder="¿De qué trata tu obra? Cuéntalo en pocas líneas, sin spoilers."
+          placeholder="¿De qué trata tu obra? Cuéntalo en pocas líneas, sin spoilers…"
           aria-invalid={Boolean(errors.synopsis)}
           onChange={(e) => update({ synopsis: e.target.value })}
         />
@@ -726,6 +748,12 @@ function W4({ go }: { go: (v: WebView) => void }) {
   const [tagOptions, setTagOptions] = useState(DEFAULT_TAGS);
   const [cover, setCover] = useState<{ url: string; name: string } | null>(null);
   const [coverError, setCoverError] = useState("");
+  const alertRef = useRef<HTMLDivElement>(null);
+
+  // Lleva la vista al aviso (éxito o error de la API) para que no quede fuera de pantalla.
+  useEffect(() => {
+    if (apiError || created) alertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [apiError, created]);
 
   // Completa categorías y #Tags con los que existan en el catálogo real.
   useEffect(() => {
@@ -792,7 +820,15 @@ function W4({ go }: { go: (v: WebView) => void }) {
   const submit = async (toReview: boolean) => {
     setShowErrors(true);
     setApiError("");
-    if (Object.keys(validateDraft(draft)).length) return;
+    if (Object.keys(validateDraft(draft)).length) {
+      // Enfoca el primer campo con error después de pintar los mensajes.
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>('.work-form [aria-invalid="true"]');
+        first?.focus();
+        first?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return;
+    }
     setSaving(toReview ? "review" : "draft");
     try {
       const response = await createWork({
@@ -837,11 +873,15 @@ function W4({ go }: { go: (v: WebView) => void }) {
             <h1>Crear Ficha de Obra Original</h1>
             <Badge>Propiedad Intelectual 100% del Mangala</Badge>
           </div>
-          <Button disabled={!created} onClick={() => go("W5A")}>
-            + Nuevo Capítulo
-          </Button>
+          <div className="head-actions">
+            <Button disabled={!created} onClick={() => go("W5A")}>
+              + Nuevo Capítulo
+            </Button>
+            {!created && <small>Guarda la ficha para añadir capítulos</small>}
+          </div>
         </header>
 
+        <div ref={alertRef} aria-live="polite">
         {created && (
           <div className="form-alert form-alert-ok" role="status">
             <Icon name="check" size={18} />
@@ -866,6 +906,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
             </div>
           </div>
         )}
+        </div>
 
         <section className="card work-editor">
           <div className="cover-column">
@@ -1157,14 +1198,16 @@ function W3({ go }: { go: (v: WebView) => void }) {
               </div>
               <Badge>89.2% PROMEDIO</Badge>
             </div>
-            <div className="retention-chart">
-              {retention.map((value, i) => (
-                <div key={i} className={i === 8 ? "drop" : ""}>
-                  <span>{value}%</span>
-                  <i style={{ height: `${value}%` }} />
-                  <small>{String(i + 1).padStart(2, "0")}</small>
-                </div>
-              ))}
+            <div className="chart-scroll">
+              <div className="retention-chart">
+                {retention.map((value, i) => (
+                  <div key={i} className={i === 8 ? "drop" : ""}>
+                    <span>{value}%</span>
+                    <i style={{ height: `${value}%` }} />
+                    <small>{String(i + 1).padStart(2, "0")}</small>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="drop-alert">
               <Icon name="alert-triangle" />

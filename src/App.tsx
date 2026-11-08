@@ -15,7 +15,18 @@ import {
   type SessionUser,
   type SuperAdminTab,
 } from "./admin/SuperAdmin";
-import { QR, W1, W3, W4, W5, W6, W7, type WebView } from "./web/StudioViews";
+import {
+  QR,
+  StudioSession,
+  W1,
+  W3,
+  W4,
+  W5,
+  W6,
+  W7,
+  type WebView,
+} from "./web/StudioViews";
+import { clearSessionToken } from "./api/client";
 import {
   M1,
   M2,
@@ -33,13 +44,8 @@ import {
 
 export default function App() {
   const [webView, setWebView] = useState<WebView>("W1");
-  const [sessionUser, setSessionUser] = useState<SessionUser>({
-    username: "admin",
-    email: "admin@mangala.lat",
-    fullName: "SuperAdmin Editorial MangaLa",
-    role: "SUPERADMIN",
-    countryCode: "HN",
-  });
+  // Sin sesión hasta iniciarla en W2: la Consola y el Estudio la exigen.
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [mobilePreviewModal, setMobilePreviewModal] = useState<MobileView | null>(null);
   const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
   const [toast] = useState("");
@@ -61,46 +67,71 @@ export default function App() {
     setMobilePreviewModal("M10");
   };
 
+  const logout = () => {
+    clearSessionToken();
+    setSessionUser(null);
+    goWeb("W1");
+  };
+
   const isSuperAdminView =
     webView === "SA1" ||
     webView === "SA2" ||
     webView === "SA3" ||
     webView === "SA4" ||
     webView === "SA5";
+  const isStudioView = ["W3", "W4", "W5A", "W6", "W7"].includes(webView);
+  // Guardia de rol: SA1–SA5 solo para SUPERADMIN y el Estudio solo con sesión.
+  // (El backend vuelve a validar el JWT con get_current_superadmin.)
+  const needsLogin =
+    (isSuperAdminView && sessionUser?.role !== "SUPERADMIN") ||
+    (isStudioView && !sessionUser);
+  const view: WebView = needsLogin ? "W2" : webView;
 
   return (
     <div className="app-root web-only-root">
       <div className="web-shell">
-        {webView === "W1" && (
+        {view === "W1" && (
           <W1 goMobile={() => setShowDownloadAppModal(true)} go={goWeb} />
         )}
-        {webView === "W2" && (
+        {view === "W2" && (
           <WebLogin
             onBack={() => goWeb("W1")}
+            notice={
+              needsLogin && isSuperAdminView
+                ? sessionUser
+                  ? `La Consola SuperAdmin es solo para administradores. @${sessionUser.username} no tiene ese rol.`
+                  : "Inicia sesión con una cuenta SuperAdmin para abrir la Consola."
+                : needsLogin
+                  ? "Inicia sesión para entrar al Mangala Web Studio."
+                  : undefined
+            }
             onLoginSuccess={(user, target) => {
               setSessionUser(user);
-              goWeb(target);
+              // Un Mangala que pidió la Consola entra a su Estudio.
+              goWeb(target === "SA1" && user.role !== "SUPERADMIN" ? "W3" : target);
             }}
           />
         )}
-        {isSuperAdminView && (
+        {isSuperAdminView && sessionUser && view !== "W2" && (
           <SuperAdminConsole
             activeTab={webView as SuperAdminTab}
             setActiveTab={(tab) => goWeb(tab)}
             sessionUser={sessionUser}
-            onLogout={() => goWeb("W1")}
+            onLogout={logout}
             onOpenStudio={() => goWeb("W3")}
           />
         )}
-        {webView === "W3" && <W3 go={goWeb} />}
-        {webView === "W4" && <W4 go={goWeb} />}
-        {webView === "W5A" && (
+        <StudioSession.Provider value={{ user: sessionUser, logout }}>
+        {view === "W3" && <W3 go={goWeb} />}
+        {view === "W4" && <W4 go={goWeb} />}
+        {view === "W5A" && (
           <W5 go={goWeb} goMobile={() => goMobilePreview("M4")} />
         )}
-        {webView === "W6" && <W6 go={goWeb} />}
-        {webView === "W7" && (
+        {view === "W6" && <W6 go={goWeb} />}
+        {view === "W7" && (
           <W7 go={goWeb} goMobile={() => goMobilePreview("M9")} />
         )}
+        </StudioSession.Provider>
       </div>
 
       {showDownloadAppModal && (

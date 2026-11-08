@@ -95,12 +95,15 @@ interface AuditLogRow {
 export function WebLogin({
   onBack,
   onLoginSuccess,
+  notice,
 }: {
   onBack: () => void;
+  /** Motivo por el que se pidió iniciar sesión (p. ej. acceso a la Consola sin rol). */
+  notice?: string;
   onLoginSuccess: (user: SessionUser, target: "SA1" | "W3" | "W4") => void;
 }) {
-  const [identifier, setIdentifier] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -225,6 +228,16 @@ export function WebLogin({
           </p>
         </div>
 
+        {notice && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="lock" size={18} />
+            <div>
+              <b>Acceso restringido</b>
+              <span>{notice}</span>
+            </div>
+          </div>
+        )}
+
         <section
           className="card"
           style={{
@@ -246,8 +259,8 @@ export function WebLogin({
                 Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
               </strong>
               <small style={{ color: "#a7c4bc" }}>
-                Selecciona un perfil para autocompletar credenciales y entrar en
-                1 clic:
+                Elige un perfil para autocompletar sus credenciales y luego
+                pulsa Entrar.
               </small>
             </div>
           </div>
@@ -392,31 +405,12 @@ export function WebLogin({
             </span>
             <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
               <Button
-                gold
-                onClick={() => {
-                  setIdentifier("admin");
-                  setPassword("admin123");
-                  onLoginSuccess(
-                    {
-                      username: "admin",
-                      email: "admin@mangala.lat",
-                      fullName: "SuperAdmin Editorial MangaLa",
-                      role: "SUPERADMIN",
-                      countryCode: "HN",
-                    },
-                    "SA1",
-                  );
-                }}
-              >
-                <Icon name="shield" size={16} /> Entrar como SuperAdmin (SA1 Ingresos) →
-              </Button>
-              <Button
                 primary
                 disabled={loading}
                 onClick={() => handleLogin()}
               >
                 {loading
-                  ? "Verificando..."
+                  ? "Verificando…"
                   : identifier.trim().toLowerCase() === "admin"
                     ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
                     : "Entrar al Mangala Web Studio →"}
@@ -1290,7 +1284,7 @@ export function SuperAdminConsole({
           >
             <Icon name="bar-chart" />
             <span>
-              SA1 · Dashboard de Ingresos
+              SA1 · Dashboard de Ingresos{" "}
               <br />y Balam Escrow
             </span>
           </button>
@@ -1300,7 +1294,7 @@ export function SuperAdminConsole({
           >
             <Icon name="layers" />
             <span>
-              SA2 · Obras por Autor,
+              SA2 · Obras por Autor,{" "}
               <br />
               Revisión, #Tags y Categorías
             </span>
@@ -1311,7 +1305,7 @@ export function SuperAdminConsole({
           >
             <Icon name="trophy" />
             <span>
-              SA3 · Crear Concursos
+              SA3 · Crear Concursos{" "}
               <br />y Torneos Mensuales
             </span>
           </button>
@@ -1321,7 +1315,7 @@ export function SuperAdminConsole({
           >
             <Icon name="coins" />
             <span>
-              SA4 · Precios de Tokens,
+              SA4 · Precios de Tokens,{" "}
               <br />
               Paquetes y Comisiones
             </span>
@@ -1332,7 +1326,7 @@ export function SuperAdminConsole({
           >
             <Icon name="shield" />
             <span>
-              SA5 · Seguridad, Usuarios
+              SA5 · Seguridad, Usuarios{" "}
               <br />y Bitácora Auditada
             </span>
           </button>
@@ -1849,23 +1843,18 @@ export function SuperAdminConsole({
                   <Icon name="layers" />
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr auto",
-                    gap: "8px",
-                    marginBottom: "14px",
-                  }}
-                >
+                <div className="admin-inline-form">
                   <input
                     className="admin-inline-input"
-                    placeholder="Nueva categoría (ej. Historia Maya)"
+                    aria-label="Nombre de la nueva categoría"
+                    placeholder="Nueva categoría (ej. Historia Maya)…"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                   />
                   <input
                     className="admin-inline-input"
-                    placeholder="Descripción breve..."
+                    aria-label="Descripción de la categoría"
+                    placeholder="Descripción breve…"
                     value={newCategoryDesc}
                     onChange={(e) => setNewCategoryDesc(e.target.value)}
                   />
@@ -1908,17 +1897,11 @@ export function SuperAdminConsole({
                   <Icon name="tag" />
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr auto auto",
-                    gap: "8px",
-                    marginBottom: "14px",
-                  }}
-                >
+                <div className="admin-inline-form">
                   <input
                     className="admin-inline-input"
-                    placeholder="Nuevo #Tag (ej. #LeyendasLencas)"
+                    aria-label="Nuevo #Tag"
+                    placeholder="Nuevo #Tag (ej. #LeyendasLencas)…"
                     value={newTagSlug}
                     onChange={(e) => setNewTagSlug(e.target.value)}
                   />
@@ -2216,7 +2199,7 @@ export function SuperAdminConsole({
                             )
                           }
                         >
-                          <Icon name="award" size={15} /> Certificar Ganador y Abrir Preventa (100 Copias)
+                          <Icon name="award" size={15} /> Certificar Ganador y Abrir Preventa
                         </Button>
                       )}
                     </div>

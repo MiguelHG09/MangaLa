@@ -2232,7 +2232,16 @@ textarea:focus {
 }
 .tournament-switch input,
 .guide-switch input {
-  display: none;
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.tournament-switch:focus-within i,
+.guide-switch:focus-within i {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 .tournament-switch i,
 .guide-switch i {
@@ -4821,6 +4830,7 @@ fieldset.work-form {
 }
 .superadmin-main .btn {
   white-space: nowrap;
+  max-width: 100%;
 }
 .admin-table-money td:not(:first-child) {
   white-space: nowrap;
@@ -4924,5 +4934,204 @@ fieldset.work-form {
   }
   .featured-work .cover {
     width: 160px;
+  }
+}
+
+/* Formularios en línea de SA2: se acomodan sin salirse de la tarjeta. */
+.admin-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.admin-inline-form > :is(input, select) {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.admin-inline-form > .btn {
+  flex: 0 0 auto;
+}
+
+/* Títulos de panel: la insignia baja de línea en vez de invadir el título. */
+.web-shell .panel-title {
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.web-shell .panel-title > div:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+/* Textos que seguían ilegibles en W5A y W7. */
+.web-shell .page-thumb span {
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.web-shell .hiatus-preview span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* W4: aviso junto al botón deshabilitado de "+ Nuevo Capítulo". */
+.head-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.head-actions small {
+  color: var(--mist);
+  font-size: 11.5px;
+}
+
+/* Estudio (W3–W7), Consola (SA1–SA5) y login (W2) en pantallas angostas. */
+@media (max-width: 860px) {
+  .studio-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-sidebar {
+    min-height: 0;
+    padding: 12px 16px;
+    border-right: 0;
+    border-bottom: 1px solid #2a625a;
+  }
+  .studio-brand {
+    padding-bottom: 10px;
+  }
+  .author-mini {
+    margin: 10px 0;
+  }
+  .studio-sidebar nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+  .studio-sidebar nav button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+  }
+  .studio-sidebar nav button.active {
+    border-bottom-color: var(--light-jade);
+  }
+  .studio-sidebar nav button br {
+    display: none;
+  }
+  .studio-sidebar > div:last-child {
+    margin-top: 10px !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+  }
+  .studio-sidebar .back-web {
+    flex: 1 1 140px;
+  }
+  .studio-main {
+    padding: 20px 16px;
+  }
+  .workspace-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .workspace-head h1 {
+    font-size: 24px;
+  }
+  .workspace-head > div:not(:first-child) {
+    flex-wrap: wrap;
+  }
+  .workspace-head .btn,
+  .superadmin-main .btn {
+    white-space: normal;
+  }
+  .head-actions {
+    align-items: flex-start;
+  }
+  :is(.kpi-grid, .finance-kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :is(
+      .analytics-grid,
+      .superadmin-main .analytics-grid,
+      .finance-grid,
+      .collab-grid,
+      .upload-grid,
+      .work-editor,
+      .form-row,
+      .login-card,
+      .two-fields
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .analytics-grid {
+    min-height: 0;
+  }
+  .workspace-actions {
+    flex-wrap: wrap;
+  }
+  .workspace-actions .btn,
+  .workspace-actions .btn-primary {
+    min-width: 0;
+    flex: 1 1 220px;
+  }
+  .page-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-subhead {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding: 12px 16px;
+    gap: 10px;
+    justify-items: start;
+  }
+  .studio-subhead .btn {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 480px) {
+  :is(.kpi-grid, .finance-kpis) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  .studio-main.superadmin-main {
+    padding: 20px 16px;
+  }
+  .web-shell .badge {
+    white-space: normal;
+    max-width: 100%;
+  }
+  /* Rejillas con estilo en línea de la Consola: una sola columna. */
+  .superadmin-main [style*="grid-template-columns"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .chart-scroll {
+    overflow-x: auto;
+  }
+  .chart-scroll .retention-chart {
+    min-width: 560px;
+  }
+}
+@media (max-width: 860px) {
+  .login-main {
+    padding: 24px 16px;
+  }
+  .login-card {
+    padding: 20px 16px;
+  }
+  .login-column + .login-column {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid #3a776e;
+    padding-top: 18px;
+    margin-top: 10px;
+  }
+}
+@media (min-width: 861px) {
+  .superadmin-main .badge {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
