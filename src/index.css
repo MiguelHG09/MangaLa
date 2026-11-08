@@ -5215,3 +5215,215 @@ fieldset.work-form {
   color: var(--mist);
   font-size: 15px;
 }
+
+/* W2 · HU-04: activación del perfil Mangala. */
+.activation-card .activation-head,
+.activation-card .activation-alert {
+  grid-column: 1 / -1;
+}
+.activation-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #3a776e;
+}
+.activation-head small {
+  color: var(--light-jade);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.activation-head h2 {
+  margin: 4px 0 6px;
+  font-size: 24px;
+}
+.activation-head p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--mist);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.prefix-input {
+  display: flex;
+  align-items: stretch;
+}
+.prefix-input > b {
+  display: grid;
+  place-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: var(--night);
+  color: var(--light-jade);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.prefix-input > input {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  min-width: 0;
+}
+.role-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.role-picker legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.role-picker [role="radiogroup"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.role-picker label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--night);
+  cursor: pointer;
+}
+.role-picker label input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.role-picker label b {
+  color: var(--cream);
+  font-size: 14px;
+}
+.role-picker label small {
+  color: var(--mist);
+  font-size: 12px;
+  font-weight: 500;
+}
+.role-picker label.selected {
+  border-color: var(--light-jade);
+  background: rgba(92, 196, 164, 0.14);
+}
+.role-picker label:has(input:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.activation-steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  display: grid;
+  gap: 12px;
+  color: var(--mist);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.activation-steps b {
+  color: var(--cream);
+}
+@media (max-width: 760px) {
+  .activation-head {
+    flex-direction: column;
+  }
+  .role-picker [role="radiogroup"] {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* W5A · HU-14/15: páginas reales seleccionadas por el autor. */
+.chapter-meta {
+  margin-bottom: 4px;
+}
+.dropzone.dragging {
+  border-color: var(--light-jade);
+  background: rgba(92, 196, 164, 0.12);
+}
+.pdf-warning ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pdf-warning-active {
+  border-color: var(--orange);
+  background: rgba(232, 86, 30, 0.14);
+}
+.page-grid-real {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.page-grid-real > li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.page-grid-real b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-grid-real .page-thumb {
+  background-size: cover;
+  background-position: center;
+  background-color: var(--night);
+}
+.page-grid-real .page-thumb::before,
+.page-grid-real .page-thumb::after {
+  display: none;
+}
+.page-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.page-actions button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--night);
+  color: var(--cream);
+  cursor: pointer;
+  font-size: 13px;
+}
+.page-actions button:hover:not(:disabled) {
+  border-color: var(--light-jade);
+}
+.page-actions button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.preview-real {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.preview-real img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.preview-real.with-guide::after {
+  content: "";
+  position: absolute;
+  inset: 8% 10%;
+  border: 1px dashed rgba(240, 184, 73, 0.7);
+  border-radius: 6px;
+  pointer-events: none;
+}
+.hash code.mono {
+  word-break: break-all;
+}

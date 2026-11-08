@@ -127,9 +127,13 @@ export default function App() {
   const isStudioView = ["W3", "W4", "W5A", "W6", "W7"].includes(webView);
   // Guardia de rol: SA1–SA5 solo para SUPERADMIN y el Estudio solo con sesión.
   // (El backend vuelve a validar el JWT con get_current_superadmin.)
+  // HU-04: con sesión pero sin perfil Mangala, el Estudio pide activarlo en W2.
+  const needsActivation =
+    isStudioView && !!sessionUser && sessionUser.role !== "SUPERADMIN" && !sessionUser.penName;
   const needsLogin =
     (isSuperAdminView && sessionUser?.role !== "SUPERADMIN") ||
-    (isStudioView && !sessionUser);
+    (isStudioView && !sessionUser) ||
+    needsActivation;
   const view: WebView = needsLogin ? "W2" : webView;
 
   if (needsLogin && restoringSession) {
@@ -150,13 +154,16 @@ export default function App() {
         )}
         {view === "W2" && (
           <WebLogin
+            key={needsActivation ? "activate" : "login"}
             onBack={() => goWeb("W1")}
+            activationUser={needsActivation ? sessionUser : null}
+            onCancelActivation={() => goWeb("W1")}
             notice={
               needsLogin && isSuperAdminView
                 ? sessionUser
                   ? `La Consola SuperAdmin es solo para administradores. @${sessionUser.username} no tiene ese rol.`
                   : "Inicia sesión con una cuenta SuperAdmin para abrir la Consola."
-                : needsLogin
+                : needsLogin && !needsActivation
                   ? "Inicia sesión para entrar al Mangala Web Studio."
                   : undefined
             }

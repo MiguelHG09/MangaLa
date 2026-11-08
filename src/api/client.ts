@@ -229,3 +229,63 @@ export interface MeResponse {
 export function fetchCurrentUser() {
   return apiRequest<MeResponse>("/api/auth/me");
 }
+
+export interface ActivateMangalaPayload {
+  pen_name: string;
+  display_name: string;
+  creator_role: "INTEGRAL" | "ILUSTRADOR" | "ESCRITOR";
+  phone_sms_verified: string;
+  bank_name: string;
+  bank_account_masked: string;
+  bank_currency: string;
+  bio?: string;
+  sworn_originality: boolean;
+}
+
+/** HU-04 · W2: POST /api/auth/activate-mangala (crea o actualiza el perfil y promueve el rol a MANGALA). */
+export function activateMangala(payload: ActivateMangalaPayload) {
+  return apiRequest<{ status: string; mangala_profile: { pen_name: string; display_name: string } }>(
+    "/api/auth/activate-mangala",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Subida de capítulos (works_router.py) — W5A
+// ---------------------------------------------------------------------------
+
+export interface StudioWorkEntry {
+  work: {
+    id: number;
+    title: string;
+    format: WorkFormat;
+    reading_dir: ReadingDirection;
+    moderation_status: string;
+  };
+  author: { pen_name: string } | null;
+  chapters: { id: number; chapter_number: number; title: string }[];
+}
+
+/**
+ * Obras del autor en sesión. El backend aún no tiene un endpoint "mis obras",
+ * así que se filtra GET /api/works?moderation_status=ALL por pseudónimo.
+ */
+export async function fetchMyWorks(penName: string | undefined, includeAll = false) {
+  const all = await apiRequest<StudioWorkEntry[]>("/api/works?moderation_status=ALL");
+  return includeAll ? all : all.filter((entry) => entry.author?.pen_name === penName);
+}
+
+export interface UploadChapterResult {
+  status: string;
+  sha256_authorship_seal: string;
+  webp_pages_count: number;
+  chapter: { id: number; chapter_number: number; title: string };
+}
+
+/** HU-14 / HU-15 · W5A: POST /api/works/{work_id}/chapters (multipart; el servidor rechaza PDF con HTTP 400). */
+export function uploadChapter(workId: number, form: FormData) {
+  return apiRequest<UploadChapterResult>(`/api/works/${workId}/chapters`, {
+    method: "POST",
+    body: form,
+  });
+}

@@ -15,7 +15,11 @@ import type { SessionUser, SuperAdminTab } from "../admin/SuperAdmin";
 import {
   ApiError,
   createWork,
+  fetchMyWorks,
   fetchStudioFinance,
+  uploadChapter,
+  type StudioWorkEntry,
+  type UploadChapterResult,
   fetchWorks,
   requestWithdrawal,
   type StudioFinance,
@@ -802,11 +806,16 @@ function W4({ go }: { go: (v: WebView) => void }) {
     setDraft((current) => ({ ...current, ...patch }));
   };
 
-  const pickCover = (file: File | undefined) => {
+  const pickCover = async (file: File | undefined) => {
     setCoverError("");
     if (!file) return;
     if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
       setCoverError("PDF bloqueado: la portada debe ser una imagen JPG, PNG o WebP.");
+      return;
+    }
+    // Un PDF renombrado a .png conserva su contenido "%PDF-": también se bloquea.
+    if (await looksLikePdf(file)) {
+      setCoverError("PDF bloqueado: el archivo es un PDF con otra extensión.");
       return;
     }
     if (!COVER_TYPES.includes(file.type)) {
@@ -817,7 +826,15 @@ function W4({ go }: { go: (v: WebView) => void }) {
       setCoverError("La portada pesa más de 8 MB. Comprímela e inténtalo de nuevo.");
       return;
     }
-    setCover({ url: URL.createObjectURL(file), name: file.name });
+    const url = URL.createObjectURL(file);
+    try {
+      await readImageSize(url);
+    } catch {
+      URL.revokeObjectURL(url);
+      setCoverError("La imagen está dañada o no se puede leer. Prueba con otro archivo.");
+      return;
+    }
+    setCover({ url, name: file.name });
   };
 
   const submit = async (toReview: boolean) => {
@@ -983,57 +1000,209 @@ function W4({ go }: { go: (v: WebView) => void }) {
   );
 }
 
-function UploadMode({ mode }: { mode: "manga" | "novel" }) {
-  if (mode === "novel")
-    return (
-      <div className="novel-editor">
-        <div className="editor-tools">
-          H1 &nbsp; H2 &nbsp; <b>B</b> &nbsp; <i>I</i> &nbsp; “ Cita ”
-        </div>
-        <textarea
-          defaultValue={
-            "La noche había caído sobre Copán, pero las piedras no dormían.\n\nCarlos apoyó la palma sobre el glifo. Un pulso tibio atravesó el jade...\n\n—El jade ancestral aún late bajo las piedras de Copán."
-          }
-        />
-        <small>682 palabras · 4 min de lectura estimada</small>
-      </div>
-    );
-  const pages = ["Portada", "Templo", "Invocación", "Nahual"];
-  return (
-    <>
-      <div className="dropzone">
-        <Icon name="upload" size={32} />
-        <h3>Arrastra aquí tus páginas</h3>
-        <p>JPG, PNG o WebP · Hasta 60 páginas por capítulo</p>
-        <Button>Seleccionar archivos</Button>
-      </div>
-      <div className="pdf-warning">
-        <Icon name="alert-triangle" size={18} />
-        <strong>PDF BLOQUEADO</strong>
-        <span>
-          Garantizamos lectura móvil fluida, compresión WebP y telemetría página por página.
-        </span>
-      </div>
-      <div className="page-grid">
-        {pages.map((p, i) => (
-          <div key={p}>
-            <div className={`page-thumb art-${i}`}>
-              <span>{String(i + 1).padStart(2, "0")}</span>
-            </div>
-            <b>
-              #{String(i + 1).padStart(2, "0")} {p}
-            </b>
-            <small>WebP OK · {(1.2 + i / 10).toFixed(1)} MB</small>
-          </div>
-        ))}
-      </div>
-    </>
-  );
+const ALLOWED_PAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_PAGES = 60;
+const FREE_CHAPTERS = 3;
+
+interface PageFile {
+  id: string;
+  file: File;
+  url: string;
+  width: number;
+  height: number;
+}
+
+/** Lee los primeros bytes: un PDF siempre empieza con "%PDF-" aunque lo renombren a .png. */
+async function looksLikePdf(file: File) {
+  const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+  return String.fromCharCode(...head) === "%PDF-";
+}
+
+function readImageSize(url: string) {
+  return new Promise<{ width: number; height: number }>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => reject(new Error("No es una imagen válida"));
+    img.src = url;
+  });
+}
+
+function formatKb(bytes: number) {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function describeUploadError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 0) return error.message;
+    if (error.status === 401 || error.status === 403)
+      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+    if (error.status === 400) return `El servidor rechazó el capítulo: ${error.message}`;
+    if (error.status >= 500)
+      return `El servidor no pudo procesar el capítulo (HTTP ${error.status}). Si ya existe un capítulo con ese número, usa otro.`;
+    return error.message;
+  }
+  return "Ocurrió un error inesperado al subir el capítulo.";
 }
 
 function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }) {
-  const [mode, setMode] = useState<"manga" | "novel">("manga");
-  const [published, setPublished] = useState(false);
+  const { user } = useContext(StudioSession);
+  const [works, setWorks] = useState<StudioWorkEntry[]>([]);
+  const [worksState, setWorksState] = useState<"loading" | "ready" | "error">("loading");
+  const [worksError, setWorksError] = useState("");
+  const [workId, setWorkId] = useState<number | null>(null);
+  const [chapterNumber, setChapterNumber] = useState(1);
+  const [title, setTitle] = useState("");
+  const [novelText, setNovelText] = useState("");
+  const [authorNote, setAuthorNote] = useState("");
+  const [pages, setPages] = useState<PageFile[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [guide, setGuide] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [result, setResult] = useState<UploadChapterResult | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const selected = works.find((w) => w.work.id === workId) ?? null;
+  const isNovel = selected?.work.format === "NOVELA_LIGERA";
+  const requiresTokens = chapterNumber > FREE_CHAPTERS;
+  const usedNumbers = new Set(selected?.chapters.map((c) => c.chapter_number) ?? []);
+
+  const pickWork = (entry: StudioWorkEntry | undefined) => {
+    if (!entry) return;
+    setWorkId(entry.work.id);
+    const next = Math.max(0, ...entry.chapters.map((c) => c.chapter_number)) + 1;
+    setChapterNumber(next);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyWorks(user?.penName, user?.role === "SUPERADMIN")
+      .then((list) => {
+        if (cancelled) return;
+        setWorks(list);
+        setWorksState("ready");
+        pickWork(list[0]);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setWorksError(describeUploadError(error));
+        setWorksState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.penName, user?.role]);
+
+  // Libera las vistas previas al salir.
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  useEffect(() => () => pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+
+  const addFiles = async (list: FileList | File[]) => {
+    const problems: string[] = [];
+    const accepted: PageFile[] = [];
+    for (const file of Array.from(list)) {
+      const lower = file.name.toLowerCase();
+      if (file.type === "application/pdf" || lower.endsWith(".pdf")) {
+        problems.push(`${file.name}: PDF bloqueado. Sube cada página como JPG, PNG o WebP.`);
+        continue;
+      }
+      if (await looksLikePdf(file)) {
+        problems.push(`${file.name}: es un PDF con otra extensión. PDF bloqueado.`);
+        continue;
+      }
+      if (!ALLOWED_PAGE_TYPES.includes(file.type)) {
+        problems.push(`${file.name}: formato no permitido (${file.type || "desconocido"}).`);
+        continue;
+      }
+      const url = URL.createObjectURL(file);
+      try {
+        const size = await readImageSize(url);
+        accepted.push({ id: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`, file, url, ...size });
+      } catch {
+        URL.revokeObjectURL(url);
+        problems.push(`${file.name}: la imagen está dañada o no se puede leer.`);
+      }
+    }
+    setPages((prev) => {
+      const room = MAX_PAGES - prev.length;
+      if (accepted.length > room) {
+        problems.push(`Máximo ${MAX_PAGES} páginas por capítulo: se omitieron ${accepted.length - room}.`);
+        accepted.slice(room).forEach((p) => URL.revokeObjectURL(p.url));
+      }
+      return [...prev, ...accepted.slice(0, Math.max(0, room))];
+    });
+    setRejected(problems);
+    setUploadError("");
+  };
+
+  const movePage = (index: number, delta: number) =>
+    setPages((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+
+  const removePage = (index: number) =>
+    setPages((prev) => {
+      URL.revokeObjectURL(prev[index].url);
+      return prev.filter((_, i) => i !== index);
+    });
+
+  const problems: string[] = [];
+  if (!selected) problems.push("Elige la obra del capítulo.");
+  if (!title.trim()) problems.push("Escribe el título del capítulo.");
+  if (usedNumbers.has(chapterNumber)) problems.push(`El capítulo ${chapterNumber} ya existe en esta obra.`);
+  if (chapterNumber < 1) problems.push("El número de capítulo debe ser 1 o mayor.");
+  if (isNovel ? !novelText.trim() : pages.length === 0)
+    problems.push(isNovel ? "Escribe el texto del capítulo." : "Agrega al menos una página.");
+
+  const publish = async () => {
+    if (problems.length || submitting || !selected) return;
+    setSubmitting(true);
+    setUploadError("");
+    const form = new FormData();
+    form.append("chapter_number", String(chapterNumber));
+    form.append("title", title.trim());
+    form.append("requires_tokens", String(requiresTokens));
+    form.append("token_cost", requiresTokens ? "15" : "0");
+    const note = authorNote.trim() ? `\n\n---\n\n*Nota del Mangala:* ${authorNote.trim()}` : "";
+    form.append("novel_content_md", isNovel ? `${novelText.trim()}${note}` : note.trim());
+    if (!isNovel) pages.forEach((p) => form.append("files", p.file, p.file.name));
+    try {
+      const res = await uploadChapter(selected.work.id, form);
+      setResult(res);
+      setWorks((prev) =>
+        prev.map((w) =>
+          w.work.id === selected.work.id
+            ? { ...w, chapters: [...w.chapters, { id: res.chapter.id, chapter_number: res.chapter.chapter_number, title: res.chapter.title }] }
+            : w,
+        ),
+      );
+    } catch (error) {
+      setUploadError(describeUploadError(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resetAfterPublish = () => {
+    pages.forEach((p) => URL.revokeObjectURL(p.url));
+    setPages([]);
+    setTitle("");
+    setNovelText("");
+    setAuthorNote("");
+    setResult(null);
+    setChapterNumber((n) => n + 1);
+  };
+
+  const words = novelText.trim() ? novelText.trim().split(/\s+/).length : 0;
+  const cover = pages[0];
+
   return (
     <div className="web-page studio-layout">
       <StudioSidebar active="upload" go={go} />
@@ -1041,36 +1210,196 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
         <header className="workspace-head upload-head">
           <div>
             <button onClick={() => go("W4")}>← Volver a Ficha de Obra</button>
-            <h1>Subida del Capítulo 4</h1>
-            <p>El Último Nahual · El Despertar del Jaguar</p>
+            <h1>{selected ? `Subida del Capítulo ${chapterNumber}` : "Subir capítulo"}</h1>
+            <p>{selected ? `${selected.work.title}${title.trim() ? ` · ${title.trim()}` : ""}` : "Elige una de tus obras"}</p>
           </div>
           <div className="upload-head-controls">
-            <div className="segments">
-              <button className={mode === "manga" ? "active" : ""} onClick={() => setMode("manga")}>
-                Modo Manga · Lote WebP
-              </button>
-              <button className={mode === "novel" ? "active" : ""} onClick={() => setMode("novel")}>
-                Novela Ligera · Texto
-              </button>
-            </div>
-            <Badge>✓ Sello SHA-256 de Autoría Generado</Badge>
+            <Badge tone={requiresTokens ? "gold" : "jade"}>
+              {requiresTokens ? "Estreno · 15 Tokens" : `Gratis (caps. 1–${FREE_CHAPTERS})`}
+            </Badge>
+            <Badge>{isNovel ? "Novela Ligera · Texto" : "Manga / Webtoon · Lote WebP"}</Badge>
           </div>
         </header>
+
+        {worksState === "error" && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>No pudimos cargar tus obras</b>
+              <span>{worksError}</span>
+            </div>
+          </div>
+        )}
+        {worksState === "ready" && works.length === 0 && (
+          <div className="form-alert form-alert-error" role="status">
+            <Icon name="book" size={18} />
+            <div>
+              <b>Aún no tienes obras</b>
+              <span>Crea la ficha de tu obra en W4 y después sube su primer capítulo aquí.</span>
+            </div>
+            <button type="button" className="sync-retry" onClick={() => go("W4")}>
+              Crear obra
+            </button>
+          </div>
+        )}
+
         <div className="upload-grid">
           <section className="card upload-panel">
             <div className="panel-title">
               <div>
                 <small>CONTENIDO DEL CAPÍTULO</small>
-                <h2>
-                  {mode === "manga" ? "Páginas y orden de lectura" : "Editor de novela ligera"}
-                </h2>
+                <h2>{isNovel ? "Editor de novela ligera" : "Páginas y orden de lectura"}</h2>
               </div>
-              <span>{mode === "manga" ? "4 / 60 páginas" : "Borrador activo"}</span>
+              <span>{isNovel ? `${words} palabras` : `${pages.length} / ${MAX_PAGES} páginas`}</span>
             </div>
-            <UploadMode mode={mode} />
+
+            <div className="two-fields chapter-meta">
+              <label className="web-field">
+                <span>Obra</span>
+                <select
+                  value={workId ?? ""}
+                  disabled={worksState !== "ready" || works.length === 0}
+                  onChange={(e) => pickWork(works.find((w) => w.work.id === Number(e.target.value)))}
+                >
+                  {worksState === "loading" && <option value="">Cargando obras…</option>}
+                  {works.map((w) => (
+                    <option key={w.work.id} value={w.work.id}>
+                      {w.work.title}
+                      {user?.role === "SUPERADMIN" && w.author ? ` (${w.author.pen_name})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="web-field">
+                <span>Número de capítulo</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={chapterNumber}
+                  onChange={(e) => setChapterNumber(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                  aria-invalid={usedNumbers.has(chapterNumber)}
+                />
+                <small>
+                  {usedNumbers.has(chapterNumber)
+                    ? "Ese número ya está publicado."
+                    : requiresTokens
+                      ? "Capítulo de estreno: se desbloquea con 15 Tokens."
+                      : "Los capítulos 1 a 3 siempre son gratuitos."}
+                </small>
+              </label>
+            </div>
+            <label className="web-field">
+              <span>Título del capítulo</span>
+              <input
+                value={title}
+                maxLength={120}
+                placeholder="Ej. El Despertar del Jaguar"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+
+            {isNovel ? (
+              <div className="novel-editor">
+                <div className="editor-tools">Markdown: # Título · **negrita** · *cursiva* · &gt; cita</div>
+                <textarea
+                  value={novelText}
+                  onChange={(e) => setNovelText(e.target.value)}
+                  placeholder="La noche había caído sobre Copán, pero las piedras no dormían…"
+                />
+                <small>
+                  {words} palabras · {Math.max(1, Math.round(words / 200))} min de lectura estimada
+                </small>
+              </div>
+            ) : (
+              <>
+                <div
+                  className={`dropzone${dragging ? " dragging" : ""}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    void addFiles(e.dataTransfer.files);
+                  }}
+                >
+                  <Icon name="upload" size={32} />
+                  <h3>Arrastra aquí tus páginas</h3>
+                  <p>JPG, PNG o WebP · Hasta {MAX_PAGES} páginas por capítulo</p>
+                  <Button onClick={() => fileInput.current?.click()}>Seleccionar archivos</Button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    multiple
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    hidden
+                    onChange={(e) => {
+                      if (e.target.files) void addFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+                <div className={`pdf-warning${rejected.length ? " pdf-warning-active" : ""}`} role={rejected.length ? "alert" : undefined}>
+                  <Icon name="alert-triangle" size={18} />
+                  <strong>PDF BLOQUEADO</strong>
+                  {rejected.length ? (
+                    <ul>
+                      {rejected.map((msg) => (
+                        <li key={msg}>{msg}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span>
+                      Garantizamos lectura móvil fluida, compresión WebP y telemetría página por página.
+                    </span>
+                  )}
+                </div>
+                {pages.length > 0 && (
+                  <ol className="page-grid page-grid-real">
+                    {pages.map((p, i) => (
+                      <li key={p.id}>
+                        <div className="page-thumb" style={{ backgroundImage: `url(${p.url})` }}>
+                          <span>{String(i + 1).padStart(2, "0")}</span>
+                        </div>
+                        <b title={p.file.name}>
+                          #{String(i + 1).padStart(2, "0")} {p.file.name}
+                        </b>
+                        <small>
+                          {p.width}×{p.height} · {formatKb(p.file.size)}
+                          {p.width > p.height ? " · Doble página" : ""}
+                        </small>
+                        <div className="page-actions">
+                          <button type="button" aria-label={`Subir página ${i + 1}`} disabled={i === 0} onClick={() => movePage(i, -1)}>
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Bajar página ${i + 1}`}
+                            disabled={i === pages.length - 1}
+                            onClick={() => movePage(i, 1)}
+                          >
+                            ↓
+                          </button>
+                          <button type="button" aria-label={`Quitar página ${i + 1}`} onClick={() => removePage(i)}>
+                            <Icon name="trash" size={13} />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </>
+            )}
             <label className="web-field note-field">
-              <span>Nota del Mangala al final del capítulo</span>
-              <input value="Gracias por leer. El jade apenas empieza a despertar." readOnly />
+              <span>Nota del Mangala al final del capítulo (opcional)</span>
+              <input
+                value={authorNote}
+                maxLength={200}
+                placeholder="Gracias por leer. El jade apenas empieza a despertar."
+                onChange={(e) => setAuthorNote(e.target.value)}
+              />
             </label>
           </section>
           <section className="card simulator-panel">
@@ -1084,67 +1413,77 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             <div className="phone-preview">
               <div className="phone-speaker" />
               <div className="preview-top">
-                El Último Nahual <span>18/18</span>
+                {selected?.work.title ?? "Tu obra"} <span>{isNovel ? "Cap." : `1/${Math.max(1, pages.length)}`}</span>
               </div>
-              {mode === "manga" ? (
+              {isNovel ? (
+                <div className="preview-novel">
+                  <small>CAPÍTULO {chapterNumber}</small>
+                  <h3>{title.trim() || "Título del capítulo"}</h3>
+                  <p>{novelText.trim().slice(0, 220) || "Tu texto aparecerá aquí mientras escribes…"}</p>
+                </div>
+              ) : cover ? (
+                <div className={`preview-art preview-real${guide ? " with-guide" : ""}`}>
+                  <img src={cover.url} alt={`Vista previa de la página 1: ${cover.file.name}`} />
+                </div>
+              ) : (
                 <div className="preview-art">
                   <div className="preview-moon" />
                   <div className="preview-jaguar" />
-                  <p>¡El jade ancestral aún late!</p>
-                </div>
-              ) : (
-                <div className="preview-novel">
-                  <small>CAPÍTULO CUATRO</small>
-                  <h3>El despertar del jaguar</h3>
-                  <p>La noche había caído sobre Copán, pero las piedras no dormían...</p>
+                  <p>Agrega páginas para previsualizarlas</p>
                 </div>
               )}
-              <div className="preview-bottom">100% recorrido</div>
+              <div className="preview-bottom">{selected?.work.reading_dir === "RTL" ? "Lectura RTL" : "Lectura vertical"}</div>
             </div>
             <label className="guide-switch">
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
               <i />
-              <span>Guía de Legibilidad de Globos</span>
+              <span>Guía de legibilidad de globos</span>
             </label>
-            <div className="segments">
-              <button className="active">Vertical Webtoon</button>
-              <button>Paginado RTL</button>
-            </div>
+            <Button onClick={goMobile}>
+              <Icon name="phone" size={15} /> Ver en App Móvil
+            </Button>
           </section>
         </div>
+
+        {uploadError && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>No se publicó el capítulo</b>
+              <span>{uploadError}</span>
+            </div>
+          </div>
+        )}
+
         <div className="workspace-actions">
           <span>
-            <Icon name="shield" /> Timestamp y hash listos para publicación
+            <Icon name="shield" />{" "}
+            {problems.length ? problems[0] : "Listo: el servidor convertirá las páginas a WebP y generará el sello SHA-256."}
           </span>
-          <Button>Guardar Borrador con Timestamp</Button>
-          <Button primary onClick={() => setPublished(true)}>
-            Publicar Capítulo en la App Móvil →
+          <Button primary disabled={problems.length > 0 || submitting} onClick={() => void publish()}>
+            {submitting ? "Subiendo y certificando…" : "Publicar Capítulo en la App Móvil →"}
           </Button>
         </div>
-        {published && (
-          <div className="modal-backdrop">
+        {result && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="publish-title">
             <div className="publish-modal">
               <div className="success-ring">
                 <Icon name="check" size={40} />
               </div>
               <Badge>PUBLICACIÓN CERTIFICADA</Badge>
-              <h2>¡Capítulo 4 publicado con éxito!</h2>
+              <h2 id="publish-title">¡Capítulo {result.chapter.chapter_number} publicado con éxito!</h2>
               <p>
-                Tu capítulo ya está disponible para lectores. El sello SHA-256 de autoría fue
-                generado y guardado.
+                {isNovel
+                  ? "El texto quedó guardado y disponible para lectores."
+                  : `${result.webp_pages_count} páginas convertidas a WebP y guardadas en orden.`}{" "}
+                El sello SHA-256 de autoría quedó registrado.
               </p>
               <div className="hash">
-                <span>SELLO DE AUTORÍA</span>
-                <code>9f86d081...b0f00a08</code>
+                <span>SELLO DE AUTORÍA SHA-256</span>
+                <code className="mono">{result.sha256_authorship_seal}</code>
               </div>
-              <Button
-                className="full"
-                onClick={() => {
-                  setPublished(false);
-                  go("W4");
-                }}
-              >
-                Ir a Mis Obras y Ficha →
+              <Button className="full" onClick={resetAfterPublish}>
+                Subir otro capítulo
               </Button>
               <Button className="full" onClick={goMobile}>
                 Ver en App Móvil →

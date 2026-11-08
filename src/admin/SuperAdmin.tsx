@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { MangalaActivation } from "../web/MangalaActivation";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
 import {
   type AdminCategoryRow,
@@ -46,8 +47,13 @@ export function WebLogin({
   onBack,
   onLoginSuccess,
   notice,
+  activationUser,
+  onCancelActivation,
 }: {
   onBack: () => void;
+  /** Usuario con sesión pero sin perfil Mangala: abre directamente el paso de activación (HU-04). */
+  activationUser?: SessionUser | null;
+  onCancelActivation?: () => void;
   /** Motivo por el que se pidió iniciar sesión (p. ej. acceso a la Consola sin rol). */
   notice?: string;
   onLoginSuccess: (user: SessionUser, target: "SA1" | "W3" | "W4") => void;
@@ -57,6 +63,7 @@ export function WebLogin({
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
 
   const fillSuperAdmin = () => {
     setIdentifier("admin");
@@ -95,10 +102,15 @@ export function WebLogin({
         email: data.user?.email || `${cleanId}@mangala.lat`,
         fullName: data.user?.full_name || "Usuario MangaLa",
         role,
-        penName: data.mangala_profile?.pen_name || `@${cleanId}_hn`,
+        penName: data.mangala_profile?.pen_name || undefined,
         countryCode: data.user?.country_code || "HN",
       };
       setLoading(false);
+      // HU-04: una cuenta sin perfil Mangala completa la activación antes de entrar al Estudio.
+      if (role !== "SUPERADMIN" && !data.mangala_profile) {
+        setPendingUser(sessionUser);
+        return;
+      }
       onLoginSuccess(
         sessionUser,
         targetOverride || (role === "SUPERADMIN" ? "SA1" : "W3"),
@@ -176,11 +188,20 @@ export function WebLogin({
       <main className="login-main">
         <div className="login-heading">
           <small>PORTAL WEB DE CREADORES Y ADMINISTRACIÓN</small>
-          <h1>Inicia sesión o activa tu Estudio Mangala</h1>
+          <h1>{pendingUser ? "Un paso más para tu Estudio" : "Inicia sesión o activa tu Estudio Mangala"}</h1>
           <p>
-            Si ingresas con credenciales de <b>SuperAdmin</b>, accederás
-            directamente al <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si
-            ingresas como <b>Mangala</b>, abrirás tu Estudio Creativo.
+            {pendingUser ? (
+              <>
+                Completa tu perfil de creador para publicar obras, inscribirte al Torneo y recibir
+                regalías.
+              </>
+            ) : (
+              <>
+                Si ingresas con credenciales de <b>SuperAdmin</b>, accederás directamente al{" "}
+                <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si ingresas como <b>Mangala</b>,
+                abrirás tu Estudio Creativo.
+              </>
+            )}
           </p>
         </div>
 
@@ -194,6 +215,7 @@ export function WebLogin({
           </div>
         )}
 
+        {!pendingUser && (
         <section
           className="card"
           style={{
@@ -229,9 +251,29 @@ export function WebLogin({
             </Button>
           </div>
         </section>
+        )}
 
+        {pendingUser ? (
+          <MangalaActivation
+            user={pendingUser}
+            onActivated={(user) => onLoginSuccess(user, "W3")}
+            onCancel={() => {
+              setPendingUser(null);
+              onCancelActivation?.();
+            }}
+          />
+        ) : (
         <section className="card login-card">
-          <div className="login-column">
+          <form
+            className="login-column"
+            onSubmit={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+                e.preventDefault();
+                if (!loading && identifier.trim() && password) void handleLogin();
+              }
+            }}
+          >
             <div className="column-title">
               <span>01</span>
               <div>
@@ -247,6 +289,8 @@ export function WebLogin({
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="admin o prueba@mangala.lat"
+                  autoComplete="username"
+                  spellCheck={false}
                 />
               </span>
             </label>
@@ -259,9 +303,11 @@ export function WebLogin({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   <Icon name={showPassword ? "eye-off" : "eye"} size={17} />
@@ -270,110 +316,60 @@ export function WebLogin({
             </label>
 
             {errorMsg && (
-              <div
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  background: "rgba(229, 72, 77, 0.16)",
-                  border: "1px solid #e5484d",
-                  color: "#ffb4b6",
-                  fontSize: "13px",
-                }}
-              >
-                {errorMsg}
+              <div className="form-alert form-alert-error" role="alert">
+                <Icon name="alert-triangle" size={18} />
+                <div>
+                  <b>No pudimos iniciar sesión</b>
+                  <span>{errorMsg}</span>
+                </div>
               </div>
             )}
 
-            <div className="two-fields">
-              <label className="web-field">
-                <span>Fecha de nacimiento</span>
-                <input value="15 / 03 / 2004" readOnly />
-                <small>Mayor de 16 años · Verificado e inmutable</small>
-              </label>
-              <label className="web-field">
-                <span>País y Moneda</span>
-                <input value="[HN] Honduras · Lempira (HNL)" readOnly />
-              </label>
-            </div>
-            <label className="web-field">
-              <span>Teléfono verificado por SMS / OTP</span>
-              <input value="+504 9900-1122 · Código Verificado ✓" readOnly />
-              <small>Candado antifraude: 1 teléfono = 1 cuenta</small>
-            </label>
-          </div>
+            <Button
+              primary
+              disabled={loading || !identifier.trim() || !password}
+              onClick={() => void handleLogin()}
+            >
+              {loading
+                ? "Verificando…"
+                : identifier.trim().toLowerCase() === "admin"
+                  ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
+                  : "Entrar al Mangala Web Studio →"}
+            </Button>
+            <small className="block-muted" style={{ marginTop: 12 }}>
+              <Icon name="lock" size={13} /> Cada inicio de sesión queda auditado en{" "}
+              <code>security_audit_logs</code>.
+            </small>
+          </form>
 
           <div className="login-column">
             <div className="column-title">
               <span>02</span>
               <div>
-                <h2>Perfil Mangala / Rol Activo</h2>
-                <p>Configuración de regalías y autoría original</p>
+                <h2>¿Primera vez como creador?</h2>
+                <p>Activa tu Estudio Mangala después de entrar</p>
               </div>
             </div>
-            <label className="web-field">
-              <span>Pseudónimo público</span>
-              <input
-                value={identifier === "admin" ? "@superadmin_hn" : "@prueba_hn"}
-                readOnly
-              />
-            </label>
-            <label className="web-field">
-              <span>Rol en la plataforma</span>
-              <select
-                value={identifier === "admin" ? "superadmin" : "integral"}
-                onChange={(e) => {
-                  if (e.target.value === "superadmin") fillSuperAdmin();
-                  else fillPruebaCreator();
-                }}
-              >
-                <option value="superadmin">
-                  SuperAdmin — Dirección Editorial, Finanzas y Seguridad (SA1–SA5)
-                </option>
-                <option value="integral">
-                  Mangala Integral — Guion + Ilustración (W3–W7)
-                </option>
-                <option value="escritor">
-                  Escritor de Novela Ligera (W3–W7)
-                </option>
-              </select>
-            </label>
-            <label className="web-field">
-              <span>Cuenta bancaria liquidación local</span>
-              <input
-                value="Banco Atlántida / BAC Honduras — HNL (L 24.75) / USD"
-                readOnly
-              />
-            </label>
-            <label className="oath">
-              <input type="checkbox" defaultChecked />
-              <span>
-                <b>DECLARACIÓN JURADA DE AUTORÍA ORIGINAL</b>Confirmo bajo
-                juramento que las obras publicadas son 100% originales y cumplen
-                las políticas editoriales de MangaLa.
-              </span>
-            </label>
-          </div>
-
-          <div className="login-action">
-            <span>
-              <Icon name="lock" /> Sesión auditada en{" "}
-              <code>security_audit_logs</code> (PostgreSQL 16).
-            </span>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-              <Button
-                primary
-                disabled={loading}
-                onClick={() => handleLogin()}
-              >
-                {loading
-                  ? "Verificando…"
-                  : identifier.trim().toLowerCase() === "admin"
-                    ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
-                    : "Entrar al Mangala Web Studio →"}
-              </Button>
-            </div>
+            <ol className="activation-steps">
+              <li>
+                <b>Inicia sesión</b> con tu cuenta de lector de la App MangaLa.
+              </li>
+              <li>
+                <b>Completa tu perfil Mangala:</b> pseudónimo, rol creativo, teléfono verificado y
+                cuenta bancaria local para tus regalías.
+              </li>
+              <li>
+                <b>Firma la Declaración Jurada</b> de autoría 100% original. Sin ella no se activa
+                el Estudio.
+              </li>
+            </ol>
+            <p className="block-muted">
+              Si tu cuenta ya es Mangala, entrarás directo a tu Estudio (W3). Las cuentas SuperAdmin
+              abren la Consola (SA1).
+            </p>
           </div>
         </section>
+        )}
       </main>
     </div>
   );
