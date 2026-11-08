@@ -311,7 +311,7 @@ button:disabled {
   gap: 8px;
   align-items: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 /* Cover art */
@@ -486,7 +486,7 @@ button:disabled {
 .social-row .btn {
   flex: 1;
   padding: 8px 6px;
-  font-size: 10px;
+  font-size: 13px;
   border-color: #658a82;
 }
 .social-mark {
@@ -1566,7 +1566,7 @@ textarea:focus {
   padding-top: 4px;
 }
 .hero-copy .badge {
-  font-size: 9px;
+  font-size: 12.5px;
   padding: 7px 12px;
 }
 .hero-copy .overline {
@@ -1604,7 +1604,7 @@ textarea:focus {
   font-size: 15px;
 }
 .reader-conversion > .btn span {
-  font-size: 11px;
+  font-size: 13.5px;
 }
 .qr-card {
   background: var(--raised);
@@ -1645,7 +1645,7 @@ textarea:focus {
   gap: 24px;
   margin-top: 22px;
   color: var(--mist);
-  font-size: 10px;
+  font-size: 13px;
 }
 .trust-row span {
   display: flex;
@@ -1680,7 +1680,7 @@ textarea:focus {
 }
 .showcase-head small {
   color: var(--light-jade);
-  font-size: 8px;
+  font-size: 11.5px;
   letter-spacing: 1.5px;
 }
 .showcase-head h2 {
@@ -1706,7 +1706,7 @@ textarea:focus {
 }
 .featured-work p {
   color: var(--mist);
-  font-size: 10px;
+  font-size: 13px;
 }
 .featured-work p span {
   color: var(--cream);
@@ -1732,7 +1732,7 @@ textarea:focus {
 }
 .metric-row small {
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .show-progress {
   width: 100%;
@@ -1740,11 +1740,11 @@ textarea:focus {
 .show-progress > span {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .show-progress > small {
   color: var(--gold);
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .showcase-foot {
   border-top: 1px solid #2a5d55;
@@ -1754,7 +1754,7 @@ textarea:focus {
   gap: 7px;
   align-items: center;
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .showcase-foot .icon {
   color: var(--light-jade);
@@ -1772,7 +1772,7 @@ textarea:focus {
 }
 .creator-title > small {
   color: var(--light-jade);
-  font-size: 8px;
+  font-size: 11.5px;
   letter-spacing: 1.5px;
 }
 .creator-title h2 {
@@ -1782,7 +1782,7 @@ textarea:focus {
 }
 .creator-title p {
   color: var(--mist);
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.5;
 }
 .benefit-grid {
@@ -1799,21 +1799,21 @@ textarea:focus {
 .benefit-grid article > span {
   color: var(--gold);
   font-family: "RocknRoll One";
-  font-size: 11px;
+  font-size: 13.5px;
 }
 .benefit-grid h3 {
-  font-size: 11px;
+  font-size: 13.5px;
   margin: 5px 0;
   white-space: normal;
 }
 .benefit-grid p {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   line-height: 1.45;
 }
 .creator-section > .btn {
   max-width: 220px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .web-footer {
   min-height: 64px;
@@ -1823,7 +1823,7 @@ textarea:focus {
   justify-content: space-between;
   padding: 0 48px;
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .web-footer div {
   display: flex;
@@ -1849,7 +1849,7 @@ textarea:focus {
 }
 .studio-subhead > .btn {
   justify-self: start;
-  font-size: 10px;
+  font-size: 13px;
   min-height: 34px;
 }
 .studio-subhead > div {
@@ -1859,7 +1859,7 @@ textarea:focus {
 }
 .studio-subhead > div span {
   color: var(--mist);
-  font-size: 12px;
+  font-size: 14px;
   border-left: 1px solid #416d66;
   padding-left: 8px;
 }
@@ -1875,7 +1875,7 @@ textarea:focus {
 }
 .login-heading > small {
   color: var(--light-jade);
-  font-size: 9px;
+  font-size: 12.5px;
   letter-spacing: 2px;
 }
 .login-heading h1 {
@@ -1884,7 +1884,7 @@ textarea:focus {
 }
 .login-heading p {
   color: var(--mist);
-  font-size: 12px;
+  font-size: 14px;
 }
 .login-card {
   max-width: 1160px;
@@ -1919,13 +1919,13 @@ textarea:focus {
 }
 .column-title p {
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .login-column .social-row {
   margin-bottom: 12px;
 }
 .login-column .social-row .btn {
-  font-size: 10px;
+  font-size: 13px;
 }
 .web-field {
   display: flex;
@@ -1959,7 +1959,7 @@ textarea:focus {
   display: flex;
   gap: 10px;
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 .oath input {
@@ -1984,7 +1984,7 @@ textarea:focus {
 }
 .login-action > span {
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
   display: flex;
   gap: 7px;
 }
@@ -2019,7 +2019,7 @@ textarea:focus {
 }
 .studio-brand small {
   color: var(--light-jade);
-  font-size: 7px;
+  font-size: 11px;
   letter-spacing: 2px;
 }
 .author-mini {
@@ -2040,7 +2040,7 @@ textarea:focus {
   display: grid;
   place-items: center;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 13.5px;
 }
 .author-mini > div {
   min-width: 0;
@@ -2048,12 +2048,12 @@ textarea:focus {
   flex-direction: column;
 }
 .author-mini b {
-  font-size: 9px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 .author-mini small {
   color: var(--light-jade);
-  font-size: 7px;
+  font-size: 11px;
   display: flex;
   gap: 3px;
   align-items: center;
@@ -2075,7 +2075,7 @@ textarea:focus {
   align-items: center;
   gap: 10px;
   text-align: left;
-  font-size: 10px;
+  font-size: 13px;
 }
 .studio-sidebar nav button.active {
   background: #164d45;
@@ -2094,7 +2094,7 @@ textarea:focus {
   border: 1px solid #56756f;
   padding: 2px 4px;
   border-radius: 5px;
-  font-size: 6px;
+  font-size: 10px;
   margin-top: 2px;
 }
 .back-web {
@@ -2104,7 +2104,7 @@ textarea:focus {
   border: 1px solid #4f776f;
   background: transparent;
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .studio-main {
   padding: 27px 32px 24px;
@@ -2131,13 +2131,13 @@ textarea:focus {
   background: transparent;
   color: var(--mist);
   padding: 0;
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .workspace-head h1 {
   font-size: 26px;
 }
 .workspace-head > .btn {
-  font-size: 10px;
+  font-size: 13px;
 }
 .work-editor {
   flex: 1;
@@ -2210,7 +2210,7 @@ textarea:focus {
 }
 .warning {
   color: var(--gold);
-  font-size: 7px;
+  font-size: 11px;
   display: block;
   margin-top: -9px;
   margin-bottom: 10px;
@@ -2258,11 +2258,11 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .tournament-switch b {
   color: var(--cream);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .workspace-actions {
   display: flex;
@@ -2274,14 +2274,14 @@ textarea:focus {
 .workspace-actions > span {
   margin-right: auto;
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   display: flex;
   gap: 6px;
   align-items: center;
 }
 .workspace-actions .btn {
   min-width: 170px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .workspace-actions .btn-primary {
   min-width: 270px;
@@ -2303,7 +2303,7 @@ textarea:focus {
 .upload-head p {
   color: var(--mist);
   width: 100%;
-  font-size: 10px;
+  font-size: 13px;
 }
 .upload-head-controls {
   display: flex;
@@ -2359,12 +2359,12 @@ textarea:focus {
 }
 .dropzone p {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   margin: 3px 0 9px;
 }
 .dropzone .btn {
   min-height: 30px;
-  font-size: 8px;
+  font-size: 11.5px;
   padding: 5px 12px;
 }
 .pdf-warning {
@@ -2376,7 +2376,7 @@ textarea:focus {
   margin: 10px 0;
   display: flex;
   gap: 8px;
-  font-size: 7px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .pdf-warning strong {
@@ -2394,12 +2394,12 @@ textarea:focus {
   min-width: 0;
 }
 .page-grid b {
-  font-size: 7px;
+  font-size: 11px;
   margin-top: 3px;
 }
 .page-grid small {
   color: var(--light-jade);
-  font-size: 6px;
+  font-size: 10px;
 }
 .page-thumb {
   aspect-ratio: 2/3;
@@ -2450,7 +2450,7 @@ textarea:focus {
   margin-top: 11px;
 }
 .note-field input {
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .live-dot {
   color: var(--light-jade) !important;
@@ -2565,7 +2565,7 @@ textarea:focus {
 }
 .guide-switch {
   padding: 8px;
-  font-size: 8px;
+  font-size: 11.5px;
   margin-bottom: 9px;
 }
 .guide-switch i {
@@ -2577,7 +2577,7 @@ textarea:focus {
   height: 11px;
 }
 .simulator-panel > .segments button {
-  font-size: 8px;
+  font-size: 11.5px;
   padding: 6px;
 }
 .novel-editor {
@@ -2590,7 +2590,7 @@ textarea:focus {
   background: #163f39;
   padding: 8px;
   color: var(--mist);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .novel-editor textarea {
   width: 100%;
@@ -2600,13 +2600,13 @@ textarea:focus {
   border-radius: 0;
   font-family: Georgia, serif;
   line-height: 1.7;
-  font-size: 12px;
+  font-size: 14px;
 }
 .novel-editor small {
   color: var(--light-jade);
   display: block;
   padding: 7px 10px;
-  font-size: 7px;
+  font-size: 11px;
 }
 .modal-backdrop {
   position: fixed;
@@ -2642,7 +2642,7 @@ textarea:focus {
 }
 .publish-modal > p {
   color: var(--mist);
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.5;
 }
 .hash {
@@ -2656,11 +2656,11 @@ textarea:focus {
 }
 .hash span {
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .hash code {
   color: var(--light-jade);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .publish-modal .btn {
   margin-top: 8px;
@@ -2905,7 +2905,7 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 8px;
+  font-size: 11.5px;
   margin-bottom: 8px;
 }
 
@@ -2927,14 +2927,14 @@ fieldset.work-form {
   align-items: center;
   gap: 4px;
   color: var(--orange) !important;
-  font-size: 9px !important;
+  font-size: 12.5px !important;
   font-weight: 700;
   margin-top: 2px;
 }
 .form-hint {
   display: block;
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   margin: -8px 0 10px;
 }
 .tag-editor .form-hint {
@@ -2970,7 +2970,7 @@ fieldset.work-form {
 .tag-add input {
   flex: 1;
   min-width: 0;
-  font-size: 10px;
+  font-size: 13px;
 }
 .tag-add button {
   border: 1px dashed var(--light-jade);
@@ -2978,7 +2978,7 @@ fieldset.work-form {
   color: var(--light-jade);
   border-radius: 999px;
   padding: 5px 10px;
-  font-size: 9px;
+  font-size: 12.5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -3030,11 +3030,11 @@ fieldset.work-form {
 }
 .form-alert b {
   color: var(--cream);
-  font-size: 11px;
+  font-size: 13.5px;
 }
 .form-alert span {
   color: var(--mist);
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.4;
 }
 .form-alert-ok {
@@ -3585,7 +3585,7 @@ fieldset.work-form {
 .kpi-card small,
 .finance-kpi small {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   max-width: 75%;
 }
 .kpi-card strong,
@@ -3597,7 +3597,7 @@ fieldset.work-form {
 .kpi-card span,
 .finance-kpi span {
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .kpi-1 strong {
   color: var(--light-jade);
@@ -3642,14 +3642,14 @@ fieldset.work-form {
 }
 .retention-chart span {
   color: var(--mist);
-  font-size: 6px;
+  font-size: 10px;
   margin-bottom: 3px;
 }
 .retention-chart small {
   position: absolute;
   top: calc(100% + 5px);
   color: var(--mist);
-  font-size: 6px;
+  font-size: 10px;
 }
 .retention-chart .drop i {
   background: var(--gold);
@@ -3672,14 +3672,14 @@ fieldset.work-form {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   flex: 1;
 }
 .drop-alert b {
   color: var(--gold);
 }
 .drop-alert .btn {
-  font-size: 8px;
+  font-size: 11.5px;
   min-height: 32px;
 }
 .reader-reviews article {
@@ -3694,16 +3694,16 @@ fieldset.work-form {
   gap: 7px;
 }
 .reader-reviews article b {
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .reader-reviews article strong {
   margin-left: auto;
   color: var(--gold);
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .reader-reviews article p {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   line-height: 1.5;
   margin: 10px 0;
 }
@@ -3712,13 +3712,13 @@ fieldset.work-form {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 7px;
+  font-size: 11px;
 }
 .reader-reviews article .btn {
   width: 100%;
   margin-top: 10px;
   min-height: 32px;
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .finance-kpis {
   display: grid;
@@ -3762,11 +3762,11 @@ fieldset.work-form {
   flex: 1;
 }
 .chapter-setting b {
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .chapter-setting small {
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .chapter-setting > i {
   width: 34px;
@@ -3811,7 +3811,7 @@ fieldset.work-form {
   padding: 9px;
   border-radius: 7px;
   margin-bottom: 6px;
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .merch-sales b {
   color: var(--light-jade);
@@ -3831,7 +3831,7 @@ fieldset.work-form {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   line-height: 1.5;
 }
 .ethical-note b {
@@ -3845,7 +3845,7 @@ fieldset.work-form {
 }
 .bank-account > small {
   color: var(--light-jade);
-  font-size: 7px;
+  font-size: 11px;
 }
 .bank-account h3 {
   font-size: 14px;
@@ -3853,7 +3853,7 @@ fieldset.work-form {
 }
 .bank-account p {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   margin-bottom: 9px;
 }
 .withdraw-summary {
@@ -3865,7 +3865,7 @@ fieldset.work-form {
 .withdraw-summary span,
 .withdraw-summary small {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .withdraw-summary strong {
   font-family: "RocknRoll One";
@@ -4404,11 +4404,11 @@ fieldset.work-form {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .collab-summary b {
   color: var(--cream);
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .collab-grid {
   flex: 1;
@@ -4426,7 +4426,7 @@ fieldset.work-form {
 .split-panel > p,
 .hiatus-panel > p {
   color: var(--mist);
-  font-size: 8px;
+  font-size: 11.5px;
   line-height: 1.55;
   margin-bottom: 16px;
 }
@@ -4455,7 +4455,7 @@ fieldset.work-form {
   place-items: center;
   background: var(--orange);
   color: var(--night);
-  font-size: 8px;
+  font-size: 11.5px;
   font-weight: 700;
 }
 .author-avatar-small.guest {
@@ -4467,11 +4467,11 @@ fieldset.work-form {
   flex: 1;
 }
 .split-person b {
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .split-person small {
   color: var(--mist);
-  font-size: 6px;
+  font-size: 10px;
 }
 .split-person strong {
   color: var(--gold);
@@ -4491,7 +4491,7 @@ fieldset.work-form {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .contract-status b {
   color: var(--light-jade);
@@ -4513,27 +4513,27 @@ fieldset.work-form {
   background: var(--raised);
   color: var(--gold);
   font-family: "RocknRoll One";
-  font-size: 9px;
+  font-size: 12.5px;
 }
 .lore-panel article > div {
   flex: 1;
 }
 .lore-panel h3 {
-  font-size: 10px;
+  font-size: 13px;
 }
 .lore-panel p {
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
   line-height: 1.5;
   margin: 4px 0;
 }
 .lore-panel article small {
   color: var(--light-jade);
-  font-size: 6px;
+  font-size: 10px;
 }
 .lore-panel > .btn {
   width: 100%;
-  font-size: 8px;
+  font-size: 11.5px;
   margin-top: 5px;
 }
 .hiatus-panel {
@@ -4579,11 +4579,11 @@ fieldset.work-form {
   display: flex;
   flex-direction: column;
   color: var(--mist);
-  font-size: 7px;
+  font-size: 11px;
 }
 .hiatus-toggle b {
   color: var(--cream);
-  font-size: 8px;
+  font-size: 11.5px;
 }
 .hiatus-panel .web-field {
   margin-top: 13px;
@@ -4664,7 +4664,7 @@ fieldset.work-form {
   align-items: center;
   gap: 4px;
   color: #f0b849;
-  font-size: 11px;
+  font-size: 13.5px;
 }
 
 .admin-table-wrap {
@@ -4680,7 +4680,7 @@ fieldset.work-form {
   text-align: left;
   padding: 10px 12px;
   color: #5cc4a4;
-  font-size: 11px;
+  font-size: 13.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   border-bottom: 1px solid rgba(92, 196, 164, 0.25);
@@ -4697,7 +4697,7 @@ fieldset.work-form {
 .block-muted {
   display: block;
   color: #a7c4bc;
-  font-size: 11px;
+  font-size: 13.5px;
   margin-top: 3px;
 }
 .mini-tag {
@@ -4707,7 +4707,7 @@ fieldset.work-form {
   background: rgba(46, 158, 123, 0.2);
   border: 1px solid rgba(92, 196, 164, 0.35);
   color: #5cc4a4;
-  font-size: 11px;
+  font-size: 13.5px;
 }
 .admin-select,
 .admin-inline-input {
@@ -4728,4 +4728,123 @@ fieldset.work-form {
   background: rgba(229, 72, 77, 0.2);
   border: 1px solid #e5484d;
   color: #ffb4b6;
+}
+
+/* ============================================================================
+   LEGIBILIDAD WEB (W1–W7, SA1–SA5): tamaño mínimo de texto, foco visible y
+   ajustes de navegación. Los selectores compartidos con la App Móvil se
+   limitan a .web-shell para no alterar el simulador de teléfono.
+   ============================================================================ */
+.web-shell :is(.badge, .segment-label, .web-field small, .panel-title > span, .tag-row button, .tag-editor > label):not(.phone-preview *) {
+  font-size: 11.5px;
+}
+.web-shell :is(.segments button, .web-field, .fineprint):not(.phone-preview *) {
+  font-size: 12.5px;
+}
+.web-shell :is(.web-field input, .web-field select, .web-field textarea):not(.phone-preview *) {
+  font-size: 13.5px;
+}
+.web-shell .panel-title small:not(.phone-preview *) {
+  font-size: 11px;
+}
+.web-shell .avatar:not(.phone-preview *) {
+  font-size: 11.5px;
+}
+
+/* Foco visible para teclado en toda la app (no aparece al hacer clic). */
+:root {
+  color-scheme: dark;
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Botones inferiores de la barra lateral: icono alineado con el texto. */
+.back-web {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+}
+.back-web:hover {
+  color: var(--cream);
+  border-color: var(--light-jade);
+}
+
+/* Cabecera de espacio de trabajo: el título se equilibra y las acciones no se parten. */
+.workspace-head {
+  gap: 20px;
+}
+.workspace-head h1 {
+  text-wrap: balance;
+}
+.workspace-head > div:not(:first-child) {
+  flex-shrink: 0;
+}
+.workspace-head .btn {
+  white-space: nowrap;
+}
+.kpi-card strong,
+.finance-kpi strong {
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Consola SuperAdmin: tarjetas sin relleno propio y tablas numéricas legibles. */
+.superadmin-main [class="card"] {
+  padding: 18px 20px;
+}
+.superadmin-main .kpi-3 strong {
+  font-size: 17px;
+}
+.admin-table {
+  font-variant-numeric: tabular-nums;
+}
+.admin-table-money td:first-child {
+  min-width: 190px;
+}
+.admin-table-money :is(th, td) {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.superadmin-main .btn {
+  white-space: nowrap;
+}
+.admin-table-money td:not(:first-child) {
+  white-space: nowrap;
+}
+.superadmin-main .analytics-grid {
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
+}
+
+/* W2: la etiqueta del campo no debe verse como un campo más. */
+.icon-field > span:first-child {
+  display: block;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--mist);
+}
+.login-action {
+  flex-wrap: wrap;
+}
+.login-action > span {
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.login-action .btn {
+  min-width: 0;
 }

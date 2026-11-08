@@ -229,6 +229,7 @@ export function WebLogin({
           className="card"
           style={{
             marginBottom: "18px",
+            padding: "14px 18px",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
@@ -1232,6 +1233,12 @@ export function SuperAdminConsole({
 
   const handleDeleteUser = (u: AdminUserRow) => {
     if (u.username === "admin") return;
+    if (
+      !window.confirm(
+        `¿Borrar la cuenta @${u.username}? Quedará en estado DELETED y no podrá iniciar sesión.`,
+      )
+    )
+      return;
     setUsers((prev) =>
       prev.map((item) =>
         item.id === u.id ? { ...item, status: "DELETED" } : item,
@@ -1414,7 +1421,7 @@ export function SuperAdminConsole({
                 </div>
 
                 <div className="admin-table-wrap">
-                  <table className="admin-table">
+                  <table className="admin-table admin-table-money">
                     <thead>
                       <tr>
                         <th>Línea de Ingreso</th>
@@ -1594,7 +1601,7 @@ export function SuperAdminConsole({
                         Destino: {p.bankName} · Solicitado: {p.requestedAt}
                       </small>
                       {p.status === "PENDING_REVIEW" && (
-                        <div style={{ display: "flex", gap: "8px" }}>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                           <Button
                             primary
                             onClick={() => handlePayoutDecision(p.id, "PAID", p.folio)}
