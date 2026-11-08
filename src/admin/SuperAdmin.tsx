@@ -2199,7 +2199,7 @@ export function SuperAdminConsole({
                             )
                           }
                         >
-                          <Icon name="award" size={15} /> Certificar Ganador y Abrir Preventa
+                          <Icon name="award" size={15} /> Certificar Ganador
                         </Button>
                       )}
                     </div>
