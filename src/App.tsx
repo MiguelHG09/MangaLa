@@ -7,7 +7,7 @@
  *
  * (La App Móvil nativa para Lectores en React Native + Expo se encuentra en `/mobile`).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Icon } from "./components/ui";
 import {
   SuperAdminConsole,
@@ -26,7 +26,7 @@ import {
   W7,
   type WebView,
 } from "./web/StudioViews";
-import { clearSessionToken } from "./api/client";
+import { clearSessionToken, fetchCurrentUser, getSessionToken } from "./api/client";
 import {
   M1,
   M2,
@@ -42,10 +42,50 @@ import {
   type MobileView,
 } from "./simulator/MobilePreviewSimulator";
 
+const VIEW_KEY = "mangala_web_view";
+
+function readSavedView(): WebView {
+  try {
+    return (sessionStorage.getItem(VIEW_KEY) as WebView | null) || "W1";
+  } catch {
+    return "W1";
+  }
+}
+
 export default function App() {
-  const [webView, setWebView] = useState<WebView>("W1");
+  // Al recargar se vuelve a la misma vista (la sesión se recupera del JWT guardado).
+  const [webView, setWebView] = useState<WebView>(readSavedView);
   // Sin sesión hasta iniciarla en W2: la Consola y el Estudio la exigen.
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getSessionToken()));
+
+  // HU-03: si hay un JWT guardado, recupera el usuario con GET /api/auth/me.
+  useEffect(() => {
+    if (!getSessionToken()) return;
+    let cancelled = false;
+    fetchCurrentUser()
+      .then(({ user, mangala_profile }) => {
+        if (cancelled) return;
+        setSessionUser({
+          username: user.username,
+          email: user.email,
+          fullName: user.full_name || "Usuario MangaLa",
+          role: user.role,
+          penName: mangala_profile?.pen_name || undefined,
+          countryCode: user.country_code || "HN",
+        });
+      })
+      .catch(() => {
+        // Token vencido o inválido: se pide iniciar sesión de nuevo.
+        if (!cancelled) clearSessionToken();
+      })
+      .finally(() => {
+        if (!cancelled) setRestoringSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [mobilePreviewModal, setMobilePreviewModal] = useState<MobileView | null>(null);
   const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
   const [toast] = useState("");
@@ -55,6 +95,11 @@ export default function App() {
   const goWeb = (view: WebView) => {
     setMobilePreviewModal(null);
     setWebView(view);
+    try {
+      sessionStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // Sin almacenamiento: al recargar se vuelve a la portada.
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -86,6 +131,16 @@ export default function App() {
     (isSuperAdminView && sessionUser?.role !== "SUPERADMIN") ||
     (isStudioView && !sessionUser);
   const view: WebView = needsLogin ? "W2" : webView;
+
+  if (needsLogin && restoringSession) {
+    return (
+      <div className="app-root web-only-root">
+        <div className="web-shell session-restoring" role="status" aria-live="polite">
+          Recuperando tu sesión…
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app-root web-only-root">

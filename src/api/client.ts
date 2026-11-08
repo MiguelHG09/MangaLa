@@ -6,12 +6,15 @@
 const DEFAULT_RPI_TUNNEL_URL = "https://minolta-casinos-could-activated.trycloudflare.com";
 const SESSION_TOKEN_KEY = "mangala_jwt";
 
+/**
+ * Por defecto (también en `npm run dev`) se usa el backend del Raspberry Pi vía túnel.
+ * Para apuntar a un backend propio (p. ej. Docker local en el puerto 8090),
+ * crea `.env.local` con `VITE_API_URL=http://localhost:8090`.
+ */
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  (typeof window !== "undefined" && window.location.hostname === "localhost"
-    ? "http://localhost:8090"
-    : DEFAULT_RPI_TUNNEL_URL);
+  DEFAULT_RPI_TUNNEL_URL;
 
 /** Error de la API con el código HTTP (0 = sin conexión con el servidor). */
 export class ApiError extends Error {
@@ -140,4 +143,89 @@ export function fetchWorks(moderationStatus: "PUBLISHED" | "ALL" = "PUBLISHED") 
   return apiRequest<CatalogEntry[]>(
     `/api/works?moderation_status=${encodeURIComponent(moderationStatus)}`,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Finanzas del Mangala (payments_router.py) — W6
+// ---------------------------------------------------------------------------
+
+export interface WithdrawalRecord {
+  id: number;
+  withdrawal_folio: string;
+  amount_usd: number;
+  amount_local: number;
+  bank_name: string;
+  bank_account_masked?: string | null;
+  status: "PENDING_REVIEW" | "APPROVED" | "PAID" | "REJECTED" | string;
+  requested_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface StudioFinance {
+  profile: {
+    pen_name: string;
+    display_name: string;
+    bank_name?: string | null;
+    bank_account_masked?: string | null;
+    bank_currency?: string | null;
+    verification_status?: string;
+    available_earnings_usd: number;
+    pending_escrow_usd: number;
+  } | null;
+  available_usd: number;
+  available_hnl: number;
+  revenue_split: {
+    chapter_tokens_70pct_usd: number;
+    reader_tips_90pct_usd: number;
+    official_merch_royalties_usd: number;
+  };
+  presale_campaigns_escrow: {
+    id: number;
+    edition_title: string;
+    reserved_copies: number;
+    goal_copies: number;
+    unit_price_usd: number;
+    escrow_status: string;
+  }[];
+  withdrawal_history: WithdrawalRecord[];
+}
+
+/** HU-08 · W6: GET /api/payments/studio/finance */
+export function fetchStudioFinance() {
+  return apiRequest<StudioFinance>("/api/payments/studio/finance");
+}
+
+/** HU-09 · W6: POST /api/payments/studio/withdraw (queda PENDING_REVIEW para SA1). */
+export function requestWithdrawal(amountUsd: number, bankName: string) {
+  return apiRequest<{
+    status: string;
+    withdrawal_folio: string;
+    amount_usd: number;
+    amount_local: number;
+    bank_name: string;
+    record: WithdrawalRecord | null;
+  }>("/api/payments/studio/withdraw", {
+    method: "POST",
+    body: JSON.stringify({ amount_usd: amountUsd, bank_name: bankName }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sesión (auth_router.py)
+// ---------------------------------------------------------------------------
+
+export interface MeResponse {
+  user: {
+    username: string;
+    email: string;
+    full_name?: string | null;
+    role: "SUPERADMIN" | "MANGALA" | "READER";
+    country_code?: string | null;
+  };
+  mangala_profile: { pen_name?: string | null } | null;
+}
+
+/** HU-03: GET /api/auth/me — recupera la sesión guardada al recargar la página. */
+export function fetchCurrentUser() {
+  return apiRequest<MeResponse>("/api/auth/me");
 }

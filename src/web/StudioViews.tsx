@@ -15,7 +15,10 @@ import type { SessionUser, SuperAdminTab } from "../admin/SuperAdmin";
 import {
   ApiError,
   createWork,
+  fetchStudioFinance,
   fetchWorks,
+  requestWithdrawal,
+  type StudioFinance,
   type AgeRating,
   type CreatedWork,
   type ReadingDirection,
@@ -1268,8 +1271,122 @@ function W3({ go }: { go: (v: WebView) => void }) {
   );
 }
 
+const HNL_RATE = 24.75;
+const moneyUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moneyHnl = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtUsd = (n: number) => `$${moneyUsd.format(n)} USD`;
+const fmtHnl = (usd: number) => `L ${moneyHnl.format(usd * HNL_RATE)} HNL`;
+const fmtDay = (iso?: string | null) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString("es-HN", { day: "2-digit", month: "short", year: "numeric" });
+};
+const WITHDRAW_STATUS: Record<string, { label: string; tone: "jade" | "gold" | "danger" | "dark" }> = {
+  PENDING_REVIEW: { label: "En revisión", tone: "gold" },
+  APPROVED: { label: "Aprobado", tone: "jade" },
+  PAID: { label: "Pagado", tone: "jade" },
+  REJECTED: { label: "Rechazado", tone: "danger" },
+};
+
 function W6({ go }: { go: (v: WebView) => void }) {
-  const [withdrawn, setWithdrawn] = useState(false);
+  const [finance, setFinance] = useState<StudioFinance | null>(null);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
+  const [receipt, setReceipt] = useState<{ folio: string; amountUsd: number; bank: string } | null>(null);
+
+  const load = async () => {
+    setLoadState("loading");
+    try {
+      setFinance(await fetchStudioFinance());
+      setLoadState("ready");
+    } catch (error) {
+      setLoadError(describeFinanceError(error));
+      setLoadState("error");
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const profile = finance?.profile ?? null;
+  // Sin perfil Mangala el backend responde con un saldo de ejemplo; no se muestra como propio.
+  const available = profile ? finance?.available_usd ?? 0 : 0;
+  const bankName = profile?.bank_name || "Banco local";
+  const bankAccount = profile?.bank_account_masked ? ` · ${profile.bank_account_masked}` : "";
+  const split = profile ? finance?.revenue_split : undefined;
+  const escrow = profile ? finance?.presale_campaigns_escrow ?? [] : [];
+  const escrowUsd = escrow.reduce((sum, c) => sum + c.reserved_copies * c.unit_price_usd, 0);
+  const mainCampaign = escrow[0];
+  const history = finance?.withdrawal_history ?? [];
+  const pendingCount = history.filter((w) => w.status === "PENDING_REVIEW").length;
+
+  const parsedAmount = Number(amount);
+  const amountError =
+    amount.trim() === ""
+      ? "Escribe el monto a retirar."
+      : !Number.isFinite(parsedAmount) || parsedAmount <= 0
+        ? "El monto debe ser mayor que cero."
+        : parsedAmount > available
+          ? `No puedes retirar más de tu saldo disponible (${fmtUsd(available)}).`
+          : "";
+
+  const openWithdraw = () => {
+    setAmount(available > 0 ? available.toFixed(2) : "");
+    setWithdrawError("");
+    setWithdrawOpen(true);
+  };
+
+  const submitWithdraw = async () => {
+    if (amountError || submitting) return;
+    setSubmitting(true);
+    setWithdrawError("");
+    try {
+      const res = await requestWithdrawal(Math.round(parsedAmount * 100) / 100, bankName);
+      if (!res.record) {
+        // El backend devuelve folio aunque no haya perfil Mangala; sin registro no hay retiro real.
+        setWithdrawError("El servidor no registró la solicitud: tu cuenta no tiene un perfil Mangala activo.");
+        return;
+      }
+      setWithdrawOpen(false);
+      setReceipt({ folio: res.withdrawal_folio, amountUsd: res.amount_usd, bank: res.bank_name });
+      void load();
+    } catch (error) {
+      setWithdrawError(describeFinanceError(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const kpis: [string, string, string, string][] = [
+    [
+      "Saldo Disponible para Retiro",
+      loadState === "ready" ? fmtUsd(available) : "—",
+      loadState === "ready" ? `${fmtHnl(available)} · Tokens + Propinas + Merch` : "Cargando saldo…",
+      "wallet",
+    ],
+    [
+      "Ingresos por Tokens (70% neto)",
+      split ? fmtUsd(split.chapter_tokens_70pct_usd) : "—",
+      "15 Tokens por capítulo de estreno · Habilita voto del lector",
+      "coins",
+    ],
+    [
+      "Pre-orden Ganador en Balam Escrow",
+      loadState === "ready" ? fmtUsd(escrowUsd) : "—",
+      mainCampaign
+        ? `${mainCampaign.reserved_copies}/${mainCampaign.goal_copies} copias · 90% neto al alcanzar la meta`
+        : "Sin campañas de preventa activas",
+      "package",
+    ],
+  ];
+
   return (
     <div className="web-page studio-layout">
       <StudioSidebar active="finance" go={go} />
@@ -1278,33 +1395,28 @@ function W6({ go }: { go: (v: WebView) => void }) {
           <div>
             <button>Centro financiero</button>
             <h1>Tokens, Merch y Billetera</h1>
-            <Badge tone="gold">Liquidación local · [HN] Honduras</Badge>
+            <Badge tone="gold">Liquidación local · 1 USD = L {HNL_RATE} HNL</Badge>
           </div>
-          <Button>
-            <Icon name="wallet" /> Historial de movimientos
+          <Button onClick={() => void load()} disabled={loadState === "loading"}>
+            <Icon name="refresh" /> {loadState === "loading" ? "Actualizando…" : "Actualizar saldo"}
           </Button>
         </header>
-        <div className="finance-kpis">
-          {[
-            [
-              "Saldo Disponible para Retiro",
-              "$428.50 USD",
-              "L. 10,626 HNL · Tokens + Propinas + Merch liquidado",
-              "wallet",
-            ],
-            [
-              "Ingresos por Tokens",
-              "70% Neto al Mangala",
-              "15 Tokens por capítulo · Habilita voto del lector",
-              "coins",
-            ],
-            [
-              "Pre-orden Ganador + Merch",
-              "$1,032.00 en Escrow",
-              "86/100 copias · 90% neto al alcanzar la meta",
-              "package",
-            ],
-          ].map(([label, value, note, icon], i) => (
+
+        {loadState === "error" && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>No pudimos cargar tus finanzas</b>
+              <span>{loadError}</span>
+            </div>
+            <button type="button" className="sync-retry" onClick={() => void load()}>
+              Reintentar
+            </button>
+          </div>
+        )}
+
+        <div className="finance-kpis" aria-busy={loadState === "loading"}>
+          {kpis.map(([label, value, note, icon], i) => (
             <article className={`card finance-kpi finance-${i}`} key={label}>
               <Icon name={icon} />
               <small>{label}</small>
@@ -1317,95 +1429,181 @@ function W6({ go }: { go: (v: WebView) => void }) {
           <section className="card token-config">
             <div className="panel-title">
               <div>
-                <small>MONETIZACIÓN EDITORIAL</small>
-                <h2>Capítulos por Tokens y Merch Oficial</h2>
+                <small>DESGLOSE DE REGALÍAS</small>
+                <h2>De dónde viene tu saldo</h2>
               </div>
               <Icon name="coins" />
             </div>
-            {[
+            {split ? (
               [
-                "Cap. 5: La Sombra de Copán",
-                "Desbloqueo con 15 Tokens ACTIVO · Habilita voto Proof-of-Read",
-                true,
-              ],
-              [
-                "Cap. 4: El Despertar del Jaguar",
-                "15 Tokens · 142 lecturas con voto verificado",
-                true,
-              ],
-              ["Cap. 1 al Cap. 3", "Gratuitos de entrada · Captación de lectores", false],
-            ].map(([title, note, active]) => (
-              <div className="chapter-setting" key={String(title)}>
-                <span>
-                  <b>{title}</b>
-                  <small>{note}</small>
-                </span>
-                <i className={active ? "on" : ""} />
+                ["Desbloqueo de capítulos con Tokens", "70% neto al Mangala", split.chapter_tokens_70pct_usd],
+                ["Propinas de lectores en votos", "90% neto al Mangala", split.reader_tips_90pct_usd],
+                ["Regalías de Merch Oficial", "Ventas de artículos de tu obra", split.official_merch_royalties_usd],
+              ].map(([title, note, value]) => (
+                <div className="chapter-setting" key={String(title)}>
+                  <span>
+                    <b>{title}</b>
+                    <small>{note}</small>
+                  </span>
+                  <b>{fmtUsd(Number(value))}</b>
+                </div>
+              ))
+            ) : (
+              <p className="block-muted">
+                {loadState === "loading" ? "Cargando desglose…" : "Sin datos de regalías."}
+              </p>
+            )}
+            {escrow.length > 0 && (
+              <div className="merch-sales">
+                <h3>
+                  <Icon name="package" /> Preventa física en Balam Escrow
+                </h3>
+                {escrow.map((c) => (
+                  <div key={c.id}>
+                    <span>{c.edition_title}</span>
+                    <b>
+                      {c.reserved_copies}/{c.goal_copies} copias · {fmtUsd(c.reserved_copies * c.unit_price_usd)}
+                    </b>
+                  </div>
+                ))}
               </div>
-            ))}
-            <div className="merch-sales">
-              <h3>
-                <Icon name="shopping-bag" /> Ventas de Merch Oficial
-              </h3>
-              <div>
-                <span>Camiseta Balam Nahual</span>
-                <b>18 vendidas · $324 USD</b>
-              </div>
-              <div>
-                <span>Póster A3 Copán + Separador</span>
-                <b>24 vendidos · $192 USD</b>
-              </div>
-            </div>
+            )}
           </section>
           <section className="card pro-bank">
             <div className="panel-title">
               <div>
-                <small>CRECIMIENTO Y RETIRO</small>
-                <h2>Plan Mangala Pro · $4.99/mes</h2>
+                <small>RETIRO A BANCO LOCAL</small>
+                <h2>Cuenta destino e historial</h2>
               </div>
               <Icon name="wallet" />
             </div>
-            <div className="ethical-note">
-              <Icon name="shield" />
-              <span>
-                <b>Ventaja creativa, nunca competitiva</b>Mangala Pro otorga analíticas avanzadas y
-                Split Pay de co-autoría, pero NUNCA da ventaja ni votos en el Torneo Mensual.
-              </span>
-            </div>
             <div className="bank-account">
               <small>CUENTA BANCARIA DESTINO</small>
-              <h3>Banco Atlántida / BAC Credomatic</h3>
-              <p>Honduras · Cuenta verificada a nombre de Carlos M. [HN]</p>
-              <Badge>Cuenta verificada</Badge>
+              <h3>{profile ? `${bankName}${bankAccount}` : "Sin cuenta registrada"}</h3>
+              <p>
+                {profile
+                  ? `A nombre de ${profile.display_name} (${profile.pen_name}) · ${profile.bank_currency || "HNL"}`
+                  : "Activa tu perfil Mangala en W2 para registrar una cuenta bancaria."}
+              </p>
+              {profile && (
+                <Badge tone={profile.verification_status === "VERIFIED" ? "jade" : "gold"}>
+                  {profile.verification_status === "VERIFIED" ? "Cuenta verificada" : "Verificación pendiente"}
+                </Badge>
+              )}
             </div>
             <div className="withdraw-summary">
               <span>Disponible ahora</span>
-              <strong>$428.50 USD</strong>
-              <small>L. 10,626 HNL · Comisión local $0.00</small>
+              <strong>{loadState === "ready" ? fmtUsd(available) : "—"}</strong>
+              <small>
+                {loadState === "ready" ? `${fmtHnl(available)} · Comisión local $0.00` : "Cargando…"}
+              </small>
+            </div>
+            <div className="merch-sales withdraw-history">
+              <h3>
+                <Icon name="clock" /> Solicitudes de retiro
+                {pendingCount ? <Badge tone="gold">{pendingCount} en revisión</Badge> : null}
+              </h3>
+              {history.length === 0 ? (
+                <p className="block-muted">
+                  {loadState === "loading" ? "Cargando…" : "Aún no has solicitado retiros."}
+                </p>
+              ) : (
+                history.map((w) => {
+                  const st = WITHDRAW_STATUS[w.status] ?? { label: w.status, tone: "dark" as const };
+                  return (
+                    <div key={w.id}>
+                      <span>
+                        <b className="mono">{w.withdrawal_folio}</b> · {fmtDay(w.requested_at)}
+                      </span>
+                      <b>
+                        {fmtUsd(w.amount_usd)} <Badge tone={st.tone}>{st.label}</Badge>
+                      </b>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </section>
         </div>
         <div className="workspace-actions">
           <span>
-            <Icon name="shield" /> Retiro cifrado y trazable
+            <Icon name="shield" /> Cada retiro queda pendiente de aprobación en la Consola SuperAdmin (SA1)
           </span>
           <Button onClick={() => go("W7")}>Configurar Split Pay de Dupla Creativa</Button>
-          <Button primary onClick={() => setWithdrawn(true)}>
-            Solicitar Retiro a Banco Local HN ($428.50) →
+          <Button
+            primary
+            onClick={openWithdraw}
+            disabled={loadState !== "ready" || !profile || available <= 0}
+          >
+            Solicitar Retiro a Banco Local →
           </Button>
         </div>
-        {withdrawn && (
-          <div className="modal-backdrop">
+
+        {withdrawOpen && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="withdraw-title">
+            <div className="publish-modal">
+              <Badge tone="gold">RETIRO A BANCO LOCAL</Badge>
+              <h2 id="withdraw-title">¿Cuánto quieres retirar?</h2>
+              <p>
+                Destino: {bankName}
+                {bankAccount}. Saldo disponible: <b>{fmtUsd(available)}</b>.
+              </p>
+              <label className="web-field">
+                <span>Monto en USD</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0.01"
+                  step="0.01"
+                  max={available}
+                  value={amount}
+                  autoFocus
+                  aria-invalid={Boolean(amountError)}
+                  aria-describedby="withdraw-help"
+                  onChange={(e) => setAmount(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void submitWithdraw();
+                    if (e.key === "Escape") setWithdrawOpen(false);
+                  }}
+                />
+                <small id="withdraw-help">
+                  {amountError || `Equivale a ${fmtHnl(parsedAmount)}. Llega en 1–2 días hábiles tras la aprobación.`}
+                </small>
+              </label>
+              {withdrawError && (
+                <div className="form-alert form-alert-error" role="alert">
+                  <Icon name="alert-triangle" size={18} />
+                  <div>
+                    <b>No se pudo solicitar el retiro</b>
+                    <span>{withdrawError}</span>
+                  </div>
+                </div>
+              )}
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                <Button onClick={() => setWithdrawOpen(false)} disabled={submitting}>
+                  Cancelar
+                </Button>
+                <Button primary onClick={() => void submitWithdraw()} disabled={Boolean(amountError) || submitting}>
+                  {submitting ? "Enviando…" : "Confirmar retiro"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {receipt && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
             <div className="publish-modal">
               <div className="success-ring">
                 <Icon name="check" size={38} />
               </div>
-              <Badge>TRANSFERENCIA SOLICITADA</Badge>
-              <h2>Retiro bancario en proceso</h2>
+              <Badge>SOLICITUD REGISTRADA</Badge>
+              <h2 id="receipt-title">Retiro enviado a revisión</h2>
               <p>
-                Folio #ML-HN-42850 · Banco Atlántida / BAC · Llegada estimada: 1–2 días hábiles.
+                Folio <b className="mono">{receipt.folio}</b> · {fmtUsd(receipt.amountUsd)} a {receipt.bank}.
+                Aparecerá en la Consola SuperAdmin (SA1) para su aprobación.
               </p>
-              <Button className="full" onClick={() => setWithdrawn(false)}>
+              <Button className="full" onClick={() => setReceipt(null)}>
                 Cerrar comprobante
               </Button>
             </div>
@@ -1414,6 +1612,16 @@ function W6({ go }: { go: (v: WebView) => void }) {
       </main>
     </div>
   );
+}
+
+function describeFinanceError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403)
+      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+    if (error.status === 0) return error.message;
+    return error.message || `Error HTTP ${error.status}`;
+  }
+  return "Ocurrió un error inesperado con tus finanzas.";
 }
 
 function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }) {

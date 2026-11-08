@@ -5135,3 +5135,83 @@ fieldset.work-form {
     white-space: nowrap;
   }
 }
+
+/* Consola SuperAdmin: estado de sincronización con el backend (datos en vivo / sin conexión). */
+.sync-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(10, 31, 28, 0.6);
+  color: var(--mist);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.sync-strip > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--mist);
+}
+.sync-live .sync-dot {
+  background: var(--light-jade);
+}
+.sync-offline {
+  border-color: rgba(232, 86, 30, 0.45);
+  color: var(--cream);
+}
+.sync-offline .sync-dot {
+  background: var(--orange);
+}
+.sync-loading .sync-dot {
+  animation: sync-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes sync-pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+.sync-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--cream);
+  font-size: 13px;
+  cursor: pointer;
+}
+.sync-retry:hover {
+  border-color: var(--light-jade);
+}
+.form-alert .sync-retry {
+  margin-left: auto;
+}
+
+/* Folios #ML-HN-XXXXX y hashes: cifras tabulares monoespaciadas. */
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* Pantalla breve mientras se recupera la sesión guardada (GET /api/auth/me). */
+.session-restoring {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  color: var(--mist);
+  font-size: 15px;
+}
