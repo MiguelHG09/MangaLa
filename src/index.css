@@ -5427,3 +5427,21 @@ fieldset.work-form {
 .hash code.mono {
   word-break: break-all;
 }
+
+/* W3 / W7: selector de obra en la cabecera y co-autor de la dupla. */
+.work-picker {
+  min-width: 240px;
+  max-width: 320px;
+  margin-bottom: 0;
+}
+.partner-select {
+  margin-top: 4px;
+  width: 100%;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--night);
+  color: var(--cream);
+  font-size: 13px;
+}

@@ -261,9 +261,31 @@ export interface StudioWorkEntry {
     format: WorkFormat;
     reading_dir: ReadingDirection;
     moderation_status: string;
+    verified_readers_count?: number;
+    verified_votes_count?: number;
+    boost_48h_active?: boolean;
+    hiatus_active?: boolean;
+    hiatus_return_note?: string | null;
+    is_tournament_winner?: boolean;
   };
-  author: { pen_name: string } | null;
-  chapters: { id: number; chapter_number: number; title: string }[];
+  author: { id: number; pen_name: string; display_name?: string; creator_role?: string } | null;
+  chapters: { id: number; chapter_number: number; title: string; requires_tokens?: boolean }[];
+  tags?: string[];
+  presale_campaign?: {
+    reserved_copies: number;
+    goal_copies: number;
+    unit_price_usd: number;
+    escrow_status: string;
+  } | null;
+  glossary_terms?: { id: number; term: string; definition: string; min_chapter_number: number }[];
+  smart_split_contract?: {
+    primary_share_pct: number;
+    collaborator_share_pct: number;
+    primary_author_id: number;
+    collaborator_author_id: number;
+    active: boolean;
+  } | null;
+  tournament_enrollments?: { verified_votes: number; verified_readers: number; final_rank: number | null }[];
 }
 
 /**
@@ -288,4 +310,38 @@ export function uploadChapter(workId: number, form: FormData) {
     method: "POST",
     body: form,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Analítica y co-autoría (reader_router.py / works_router.py) — W3 y W7
+// ---------------------------------------------------------------------------
+
+export interface RetentionPage {
+  page_number: number;
+  retention_pct: number;
+  drop_alert_note?: string | null;
+  has_double_spread_warning?: boolean;
+}
+
+/** HU-24 / HU-25 · W3: GET /api/reader/retention/{work_id} (último capítulo, página por página). */
+export function fetchRetention(workId: number) {
+  return apiRequest<{ work_id: number; chapter_number?: number; pages_funnel: RetentionPage[] }>(
+    `/api/reader/retention/${workId}`,
+  );
+}
+
+export interface CollabPayload {
+  partner_pen_name: string;
+  primary_share_pct: number;
+  collaborator_share_pct: number;
+  hiatus_active: boolean;
+  hiatus_return_note: string | null;
+}
+
+/** HU-26 · W7: PUT /api/works/{work_id}/collab (Smart Split + Pausa Ética). */
+export function saveCollab(workId: number, payload: CollabPayload) {
+  return apiRequest<{ status: string; smart_split_contract: unknown | null }>(
+    `/api/works/${workId}/collab`,
+    { method: "PUT", body: JSON.stringify(payload) },
+  );
 }
