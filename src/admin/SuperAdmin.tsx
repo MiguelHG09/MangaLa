@@ -1,5 +1,36 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { MangalaActivation } from "../web/MangalaActivation";
+import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
+import {
+  type AdminCategoryRow,
+  type AdminTagRow,
+  type AdminTournamentRow,
+  type AdminUserRow,
+  type AdminWorkRow,
+  type AuditLogRow,
+  type PayoutRow,
+  type RevenueRow,
+  type TokenPackRow,
+  createCategory,
+  createTag,
+  createTournament,
+  createUser,
+  declareWinner,
+  deleteUser,
+  describeApiError,
+  fetchCatalog,
+  fetchDashboard,
+  fetchPricing,
+  fetchTournaments,
+  fetchUsers,
+  reviewPayout,
+  savePricing,
+  saveTokenPackage,
+  toggleTag,
+  updateUserStatus,
+  updateWorkModeration,
+} from "./adminApi";
 
 export type SuperAdminTab = "SA1" | "SA2" | "SA3" | "SA4" | "SA5";
 
@@ -12,97 +43,27 @@ export interface SessionUser {
   countryCode: string;
 }
 
-const API_BASE =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ||
-  "https://minolta-casinos-could-activated.trycloudflare.com";
-
-interface AdminWorkRow {
-  id: number;
-  title: string;
-  slug: string;
-  authorPenName: string;
-  authorName: string;
-  country: string;
-  format: string;
-  ageRating: string;
-  categoryName: string;
-  tags: string[];
-  chaptersCount: number;
-  verifiedVotes: number;
-  verifiedReaders: number;
-  moderationStatus: "PUBLISHED" | "IN_REVIEW" | "DRAFT" | "SUSPENDED";
-  updatedAt: string;
-}
-
-interface AdminCategoryRow {
-  id: number;
-  slug: string;
-  name: string;
-  description: string;
-  isActive: boolean;
-}
-
-interface AdminTagRow {
-  id: number;
-  slug: string;
-  displayName: string;
-  tagType: "THEME" | "REGION" | "MOOD";
-  isActive: boolean;
-}
-
-interface AdminTournamentRow {
-  id: number;
-  name: string;
-  league: "NOVATOS" | "SERIALIZADOS" | "ABIERTA";
-  format: string;
-  startsAt: string;
-  endsAt: string;
-  genreFreezeAt: string;
-  status: "ACTIVE" | "SCHEDULED" | "CLOSED";
-  minVerifiedReaders: number;
-  proofMinScrollPct: number;
-  proofMinSeconds: number;
-  presaleGoalCopies: number;
-  prizeDescription: string;
-  winnerWorkTitle?: string;
-}
-
-interface AdminUserRow {
-  id: number;
-  username: string;
-  email: string;
-  fullName: string;
-  countryCode: string;
-  role: "SUPERADMIN" | "MANGALA" | "READER";
-  status: "ACTIVE" | "SUSPENDED" | "DELETED";
-  penName?: string;
-  kycStatus?: "VERIFIED" | "PENDING" | "N/A";
-  tokenBalance: number;
-  worksCount: number;
-}
-
-interface AuditLogRow {
-  id: number;
-  action: string;
-  actor: string;
-  target: string;
-  severity: "INFO" | "WARN" | "CRITICAL";
-  details: string;
-  timestamp: string;
-}
-
 export function WebLogin({
   onBack,
   onLoginSuccess,
+  notice,
+  activationUser,
+  onCancelActivation,
 }: {
   onBack: () => void;
+  /** Usuario con sesión pero sin perfil Mangala: abre directamente el paso de activación (HU-04). */
+  activationUser?: SessionUser | null;
+  onCancelActivation?: () => void;
+  /** Motivo por el que se pidió iniciar sesión (p. ej. acceso a la Consola sin rol). */
+  notice?: string;
   onLoginSuccess: (user: SessionUser, target: "SA1" | "W3" | "W4") => void;
 }) {
-  const [identifier, setIdentifier] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
 
   const fillSuperAdmin = () => {
     setIdentifier("admin");
@@ -121,37 +82,52 @@ export function WebLogin({
     setLoading(true);
     const cleanId = identifier.trim().toLowerCase();
 
+    // No reutilizar el token de una sesión anterior mientras se valida la nueva.
+    clearSessionToken();
     try {
-      const res = await fetch(`${API_BASE}/api/auth/login`, {
+      const data = await apiRequest<{
+        access_token?: string;
+        role?: SessionUser["role"];
+        user?: { username?: string; email?: string; full_name?: string; role?: SessionUser["role"]; country_code?: string };
+        mangala_profile?: { pen_name?: string } | null;
+      }>("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        const role = (data.role || data.user?.role || "MANGALA") as
-          | "SUPERADMIN"
-          | "MANGALA"
-          | "READER";
-        const sessionUser: SessionUser = {
-          username: data.user?.username || cleanId,
-          email: data.user?.email || `${cleanId}@mangala.lat`,
-          fullName: data.user?.full_name || "Usuario MangaLa",
-          role,
-          penName: data.mangala_profile?.pen_name || `@${cleanId}_hn`,
-          countryCode: data.user?.country_code || "HN",
-        };
-        setLoading(false);
-        onLoginSuccess(
-          sessionUser,
-          targetOverride || (role === "SUPERADMIN" ? "SA1" : "W3"),
-        );
+      // HU-03: conserva el JWT para que W4, W6 y SA1–SA5 llamen a la API con sesión real.
+      if (typeof data.access_token === "string") saveSessionToken(data.access_token);
+      const role = data.role || data.user?.role || "MANGALA";
+      const sessionUser: SessionUser = {
+        username: data.user?.username || cleanId,
+        email: data.user?.email || `${cleanId}@mangala.lat`,
+        fullName: data.user?.full_name || "Usuario MangaLa",
+        role,
+        penName: data.mangala_profile?.pen_name || undefined,
+        countryCode: data.user?.country_code || "HN",
+      };
+      setLoading(false);
+      // HU-04: una cuenta sin perfil Mangala completa la activación antes de entrar al Estudio.
+      if (role !== "SUPERADMIN" && !data.mangala_profile) {
+        setPendingUser(sessionUser);
         return;
       }
-    } catch {
-      // Continúa con validación local sincronizada con las cuentas semilla de PostgreSQL
+      onLoginSuccess(
+        sessionUser,
+        targetOverride || (role === "SUPERADMIN" ? "SA1" : "W3"),
+      );
+      return;
+    } catch (error) {
+      // El servidor respondió (credenciales inválidas, cuenta suspendida…): mostrar su motivo.
+      if (error instanceof ApiError && error.status !== 0) {
+        setLoading(false);
+        setErrorMsg(error.message);
+        return;
+      }
+      // Sin conexión: continúa con el modo demostración de las cuentas semilla.
     }
 
+    // Sin respuesta válida del backend: no reutilizar el token de una sesión anterior.
+    clearSessionToken();
     setLoading(false);
     if (
       (cleanId === "admin" || cleanId === "admin@mangala.lat") &&
@@ -212,18 +188,39 @@ export function WebLogin({
       <main className="login-main">
         <div className="login-heading">
           <small>PORTAL WEB DE CREADORES Y ADMINISTRACIÓN</small>
-          <h1>Inicia sesión o activa tu Estudio Mangala</h1>
+          <h1>{pendingUser ? "Un paso más para tu Estudio" : "Inicia sesión o activa tu Estudio Mangala"}</h1>
           <p>
-            Si ingresas con credenciales de <b>SuperAdmin</b>, accederás
-            directamente al <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si
-            ingresas como <b>Mangala</b>, abrirás tu Estudio Creativo.
+            {pendingUser ? (
+              <>
+                Completa tu perfil de creador para publicar obras, inscribirte al Torneo y recibir
+                regalías.
+              </>
+            ) : (
+              <>
+                Si ingresas con credenciales de <b>SuperAdmin</b>, accederás directamente al{" "}
+                <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si ingresas como <b>Mangala</b>,
+                abrirás tu Estudio Creativo.
+              </>
+            )}
           </p>
         </div>
 
+        {notice && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="lock" size={18} />
+            <div>
+              <b>Acceso restringido</b>
+              <span>{notice}</span>
+            </div>
+          </div>
+        )}
+
+        {!pendingUser && (
         <section
           className="card"
           style={{
             marginBottom: "18px",
+            padding: "14px 18px",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
@@ -240,8 +237,8 @@ export function WebLogin({
                 Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
               </strong>
               <small style={{ color: "#a7c4bc" }}>
-                Selecciona un perfil para autocompletar credenciales y entrar en
-                1 clic:
+                Elige un perfil para autocompletar sus credenciales y luego
+                pulsa Entrar.
               </small>
             </div>
           </div>
@@ -254,9 +251,29 @@ export function WebLogin({
             </Button>
           </div>
         </section>
+        )}
 
+        {pendingUser ? (
+          <MangalaActivation
+            user={pendingUser}
+            onActivated={(user) => onLoginSuccess(user, "W3")}
+            onCancel={() => {
+              setPendingUser(null);
+              onCancelActivation?.();
+            }}
+          />
+        ) : (
         <section className="card login-card">
-          <div className="login-column">
+          <form
+            className="login-column"
+            onSubmit={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+                e.preventDefault();
+                if (!loading && identifier.trim() && password) void handleLogin();
+              }
+            }}
+          >
             <div className="column-title">
               <span>01</span>
               <div>
@@ -272,6 +289,8 @@ export function WebLogin({
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="admin o prueba@mangala.lat"
+                  autoComplete="username"
+                  spellCheck={false}
                 />
               </span>
             </label>
@@ -284,9 +303,11 @@ export function WebLogin({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   <Icon name={showPassword ? "eye-off" : "eye"} size={17} />
@@ -295,133 +316,78 @@ export function WebLogin({
             </label>
 
             {errorMsg && (
-              <div
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  background: "rgba(229, 72, 77, 0.16)",
-                  border: "1px solid #e5484d",
-                  color: "#ffb4b6",
-                  fontSize: "13px",
-                }}
-              >
-                {errorMsg}
+              <div className="form-alert form-alert-error" role="alert">
+                <Icon name="alert-triangle" size={18} />
+                <div>
+                  <b>No pudimos iniciar sesión</b>
+                  <span>{errorMsg}</span>
+                </div>
               </div>
             )}
 
-            <div className="two-fields">
-              <label className="web-field">
-                <span>Fecha de nacimiento</span>
-                <input value="15 / 03 / 2004" readOnly />
-                <small>Mayor de 16 años · Verificado e inmutable</small>
-              </label>
-              <label className="web-field">
-                <span>País y Moneda</span>
-                <input value="[HN] Honduras · Lempira (HNL)" readOnly />
-              </label>
-            </div>
-            <label className="web-field">
-              <span>Teléfono verificado por SMS / OTP</span>
-              <input value="+504 9900-1122 · Código Verificado ✓" readOnly />
-              <small>Candado antifraude: 1 teléfono = 1 cuenta</small>
-            </label>
-          </div>
+            <Button
+              primary
+              disabled={loading || !identifier.trim() || !password}
+              onClick={() => void handleLogin()}
+            >
+              {loading
+                ? "Verificando…"
+                : identifier.trim().toLowerCase() === "admin"
+                  ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
+                  : "Entrar al Mangala Web Studio →"}
+            </Button>
+            <small
+              className="block-muted"
+              style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 6 }}
+            >
+              <Icon name="lock" size={13} /> Cada inicio de sesión queda auditado en{" "}
+              <code>security_audit_logs</code>.
+            </small>
+          </form>
 
           <div className="login-column">
             <div className="column-title">
               <span>02</span>
               <div>
-                <h2>Perfil Mangala / Rol Activo</h2>
-                <p>Configuración de regalías y autoría original</p>
+                <h2>¿Primera vez como creador?</h2>
+                <p>Activa tu Estudio Mangala después de entrar</p>
               </div>
             </div>
-            <label className="web-field">
-              <span>Pseudónimo público</span>
-              <input
-                value={identifier === "admin" ? "@superadmin_hn" : "@prueba_hn"}
-                readOnly
-              />
-            </label>
-            <label className="web-field">
-              <span>Rol en la plataforma</span>
-              <select
-                value={identifier === "admin" ? "superadmin" : "integral"}
-                onChange={(e) => {
-                  if (e.target.value === "superadmin") fillSuperAdmin();
-                  else fillPruebaCreator();
-                }}
-              >
-                <option value="superadmin">
-                  SuperAdmin — Dirección Editorial, Finanzas y Seguridad (SA1–SA5)
-                </option>
-                <option value="integral">
-                  Mangala Integral — Guion + Ilustración (W3–W7)
-                </option>
-                <option value="escritor">
-                  Escritor de Novela Ligera (W3–W7)
-                </option>
-              </select>
-            </label>
-            <label className="web-field">
-              <span>Cuenta bancaria liquidación local</span>
-              <input
-                value="Banco Atlántida / BAC Honduras — HNL (L 24.75) / USD"
-                readOnly
-              />
-            </label>
-            <label className="oath">
-              <input type="checkbox" defaultChecked />
-              <span>
-                <b>DECLARACIÓN JURADA DE AUTORÍA ORIGINAL</b>Confirmo bajo
-                juramento que las obras publicadas son 100% originales y cumplen
-                las políticas editoriales de MangaLa.
-              </span>
-            </label>
-          </div>
-
-          <div className="login-action">
-            <span>
-              <Icon name="lock" /> Sesión auditada en{" "}
-              <code>security_audit_logs</code> (PostgreSQL 16).
-            </span>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-              <Button
-                gold
-                onClick={() => {
-                  setIdentifier("admin");
-                  setPassword("admin123");
-                  onLoginSuccess(
-                    {
-                      username: "admin",
-                      email: "admin@mangala.lat",
-                      fullName: "SuperAdmin Editorial MangaLa",
-                      role: "SUPERADMIN",
-                      countryCode: "HN",
-                    },
-                    "SA1",
-                  );
-                }}
-              >
-                <Icon name="shield" size={16} /> Entrar como SuperAdmin (SA1 Ingresos) →
-              </Button>
-              <Button
-                primary
-                disabled={loading}
-                onClick={() => handleLogin()}
-              >
-                {loading
-                  ? "Verificando..."
-                  : identifier.trim().toLowerCase() === "admin"
-                    ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
-                    : "Entrar al Mangala Web Studio →"}
-              </Button>
-            </div>
+            <ol className="activation-steps">
+              <li>
+                <b>Inicia sesión</b> con tu cuenta de lector de la App MangaLa.
+              </li>
+              <li>
+                <b>Completa tu perfil Mangala:</b> pseudónimo, rol creativo, teléfono verificado y
+                cuenta bancaria local para tus regalías.
+              </li>
+              <li>
+                <b>Firma la Declaración Jurada</b> de autoría 100% original. Sin ella no se activa
+                el Estudio.
+              </li>
+            </ol>
+            <p className="block-muted">
+              Si tu cuenta ya es Mangala, entrarás directo a tu Estudio (W3). Las cuentas SuperAdmin
+              abren la Consola (SA1).
+            </p>
           </div>
         </section>
+        )}
       </main>
     </div>
   );
 }
+
+const usdFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const hnlFmt = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = (amount: number) => `$${usdFmt.format(amount)} USD`;
+const hnl = (amountUsd: number, rate: number) => `L ${hnlFmt.format(amountUsd * rate)} HNL`;
+const PAYOUT_LABEL: Record<string, string> = {
+  PENDING_REVIEW: "En revisión",
+  APPROVED: "Aprobado",
+  PAID: "Pagado",
+  REJECTED: "Rechazado",
+};
 
 export function SuperAdminConsole({
   activeTab,
@@ -437,9 +403,45 @@ export function SuperAdminConsole({
   onOpenStudio: () => void;
 }) {
   const [bannerToast, setBannerToast] = useState("");
+  const [errorBanner, setErrorBanner] = useState("");
+  /** live = datos de PostgreSQL · offline = sin conexión, se muestran datos de ejemplo. */
+  const [syncState, setSyncState] = useState<"loading" | "live" | "offline">("loading");
+  const [syncDetail, setSyncDetail] = useState("");
 
   // SA1 State — Ingresos, Escrow y Liquidaciones
-  const [payouts, setPayouts] = useState([
+  const [kpis, setKpis] = useState({
+    gmvUsd: 3955.63,
+    netRevenueUsd: 949.35,
+    escrowHeldUsd: 1032,
+    activeUsers: 6,
+    worksInReview: 1,
+  });
+  const [revenueRows, setRevenueRows] = useState<RevenueRow[]>([
+    {
+      title: "Desbloqueo de Capítulos y Tomos Digitales",
+      rule: "70% Autor / 30% Plataforma",
+      grossUsd: 1890,
+      platformFeeUsd: 567,
+      creatorNetUsd: 1323,
+    },
+    {
+      title: "Preventa Física Ganador Torneo (Balam Escrow)",
+      rule: "90% Imprenta+Autor / 10% Plataforma",
+      grossUsd: 1032,
+      platformFeeUsd: 103.2,
+      creatorNetUsd: 928.8,
+    },
+    {
+      title: "Propinas Directas en Votos y MangaLa Pass",
+      rule: "90% Autor / 10% Plataforma",
+      grossUsd: 1033.63,
+      platformFeeUsd: 279.15,
+      creatorNetUsd: 754.48,
+    },
+  ]);
+  const [escrowTitle, setEscrowTitle] = useState("El Último Nahual");
+  const [escrowGoal, setEscrowGoal] = useState(100);
+  const [payouts, setPayouts] = useState<PayoutRow[]>([
     {
       id: 2,
       folio: "#ML-HN-51904",
@@ -448,7 +450,7 @@ export function SuperAdminConsole({
       amountUsd: 320.0,
       amountLocal: 7920.0,
       bankName: "Banco Atlántida / BAC Honduras (****-7710)",
-      status: "PENDING_REVIEW" as "PENDING_REVIEW" | "PAID" | "REJECTED",
+      status: "PENDING_REVIEW",
       requestedAt: "Hoy, 09:15 AM",
     },
     {
@@ -459,14 +461,12 @@ export function SuperAdminConsole({
       amountUsd: 250.0,
       amountLocal: 6187.5,
       bankName: "Banco Atlántida (HN) (****-4821)",
-      status: "PAID" as "PENDING_REVIEW" | "PAID" | "REJECTED",
+      status: "PAID",
       requestedAt: "05 Nov 2026",
     },
   ]);
   const [escrowCopies, setEscrowCopies] = useState(86);
-  const [escrowState, setEscrowState] = useState<
-    "COLLECTING_IN_ESCROW" | "PRINTING_ORDER_RELEASED"
-  >("COLLECTING_IN_ESCROW");
+  const [escrowState, setEscrowState] = useState("COLLECTING_IN_ESCROW");
 
   // SA2 State — Obras por Autor, Moderación, Categorías y #Tags
   const [authorFilter, setAuthorFilter] = useState("ALL");
@@ -690,7 +690,7 @@ export function SuperAdminConsole({
   const [presaleUnitUsd, setPresaleUnitUsd] = useState(12.0);
   const [exchangeRateHnl, setExchangeRateHnl] = useState(24.75);
 
-  const [tokenPacks, setTokenPacks] = useState([
+  const [tokenPacks, setTokenPacks] = useState<TokenPackRow[]>([
     {
       id: 1,
       code: "STARTER_60",
@@ -698,6 +698,7 @@ export function SuperAdminConsole({
       baseTokens: 60,
       bonusTokens: 0,
       priceUsd: 1.99,
+      isActive: true,
     },
     {
       id: 2,
@@ -706,6 +707,7 @@ export function SuperAdminConsole({
       baseTokens: 200,
       bonusTokens: 20,
       priceUsd: 4.99,
+      isActive: true,
     },
     {
       id: 3,
@@ -714,6 +716,7 @@ export function SuperAdminConsole({
       baseTokens: 500,
       bonusTokens: 80,
       priceUsd: 9.99,
+      isActive: true,
     },
   ]);
 
@@ -845,91 +848,134 @@ export function SuperAdminConsole({
   ]);
 
   const notify = (msg: string, actionCode = "ADMIN_ACTION", target = "Sistema") => {
+    setErrorBanner("");
     setBannerToast(msg);
-    setAuditLogs((prev) => [
-      {
-        id: Date.now(),
-        action: actionCode,
-        actor: `@${sessionUser.username}`,
-        target,
-        severity: "INFO",
-        details: msg,
-        timestamp: "Justo ahora",
-      },
-      ...prev,
-    ]);
+    // Sin conexión se anota en la bitácora local; en vivo la bitácora real se recarga del servidor.
+    if (syncState !== "live") {
+      setAuditLogs((prev) => [
+        {
+          id: Date.now(),
+          action: actionCode,
+          actor: `@${sessionUser.username}`,
+          target,
+          severity: "INFO",
+          details: msg,
+          timestamp: "Justo ahora",
+        },
+        ...prev,
+      ]);
+    }
     setTimeout(() => setBannerToast(""), 4200);
   };
 
+  const notifyError = (context: string, error: unknown) => {
+    setBannerToast("");
+    setErrorBanner(`${context}: ${describeApiError(error)}`);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Carga de datos reales (GET /api/admin/*) con el JWT de la sesión.
+  // ---------------------------------------------------------------------------
+  type Section = "dashboard" | "catalog" | "tournaments" | "pricing" | "users";
+
+  const loaders: Record<Section, () => Promise<void>> = {
+    dashboard: async () => {
+      const d = await fetchDashboard();
+      setKpis(d.kpis);
+      if (d.revenue.length) setRevenueRows(d.revenue);
+      setPayouts(d.payouts);
+      if (d.escrow) {
+        setEscrowCopies(d.escrow.reservedCopies);
+        setEscrowGoal(d.escrow.goalCopies);
+        setEscrowState(d.escrow.status);
+        setEscrowTitle(d.escrow.title);
+      }
+    },
+    catalog: async () => {
+      const c = await fetchCatalog();
+      setWorks(c.works);
+      setCategories(c.categories);
+      setTags(c.tags);
+    },
+    tournaments: async () => setTournaments(await fetchTournaments()),
+    pricing: async () => {
+      const { values: v, packages } = await fetchPricing();
+      if (v.CHAPTER_UNLOCK_TOKENS != null) setChapterTokensCost(v.CHAPTER_UNLOCK_TOKENS);
+      if (v.DIGITAL_VOLUME_TOKENS != null) setVolumeTokensCost(v.DIGITAL_VOLUME_TOKENS);
+      if (v.SUGGESTED_TIP_TOKENS != null) setSuggestedTipTokens(v.SUGGESTED_TIP_TOKENS);
+      if (v.PLATFORM_CHAPTER_FEE_PCT != null) setPlatformChapterFeePct(v.PLATFORM_CHAPTER_FEE_PCT);
+      if (v.PLATFORM_TIP_FEE_PCT != null) setPlatformTipFeePct(v.PLATFORM_TIP_FEE_PCT);
+      if (v.MANGALA_PASS_USD != null) setMangalaPassUsd(v.MANGALA_PASS_USD);
+      if (v.PRESALE_UNIT_USD != null) setPresaleUnitUsd(v.PRESALE_UNIT_USD);
+      if (v.EXCHANGE_RATE_HNL != null) setExchangeRateHnl(v.EXCHANGE_RATE_HNL);
+      if (packages.length) setTokenPacks(packages);
+    },
+    users: async () => {
+      const u = await fetchUsers();
+      setUsers(u.users);
+      setAuditLogs(u.auditLogs);
+    },
+  };
+
+  /** Recarga en silencio las secciones afectadas después de una acción exitosa. */
+  const refresh = (...sections: Section[]) => {
+    sections.forEach((section) =>
+      loaders[section]().catch((error) => notifyError("No se pudo actualizar la vista", error)),
+    );
+  };
+
+  const loadAll = async () => {
+    setSyncState("loading");
+    const sections = Object.keys(loaders) as Section[];
+    const results = await Promise.allSettled(sections.map((section) => loaders[section]()));
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed.length === 0) {
+      setSyncState("live");
+      setSyncDetail("");
+    } else {
+      setSyncState(failed.length === results.length ? "offline" : "live");
+      setSyncDetail(describeApiError(failed[0].reason));
+    }
+  };
+
   useEffect(() => {
-    // Intenta sincronizar datos en vivo desde el backend FastAPI en el Raspberry Pi
-    fetch(`${API_BASE}/api/admin/catalog`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.works?.length) {
-          setWorks(
-            data.works.map((item: Record<string, Record<string, unknown>>) => ({
-              id: Number(item.work.id),
-              title: String(item.work.title),
-              slug: String(item.work.slug),
-              authorPenName: String(item.author?.pen_name || "@prueba_hn"),
-              authorName: String(item.author?.display_name || "Autor Mangala"),
-              country: String(item.author_user?.country_code || "HN"),
-              format: String(item.work.format),
-              ageRating: String(item.work.age_rating),
-              categoryName: String(
-                item.category?.name || "Fantasía Mesoamericana / Acción",
-              ),
-              tags: Array.isArray(item.tags) ? (item.tags as string[]) : [],
-              chaptersCount: Array.isArray(item.chapters)
-                ? item.chapters.length
-                : 1,
-              verifiedVotes: Number(item.work.verified_votes_count || 0),
-              verifiedReaders: Number(item.work.verified_readers_count || 0),
-              moderationStatus: (item.work.moderation_status ||
-                "PUBLISHED") as AdminWorkRow["moderationStatus"],
-              updatedAt: "Sincronizado RPi",
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        // Mantiene estado local sincronizado
-      });
+    void loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Funciones SA1
-  const handlePayoutDecision = (
+  const handlePayoutDecision = async (
     id: number,
     decision: "PAID" | "REJECTED",
     folio: string,
   ) => {
+    const before = payouts;
     setPayouts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, status: decision } : p)),
     );
-    fetch(`${API_BASE}/api/admin/payouts/${id}/review`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        decision,
-        review_note: `Procesado desde SA1 por @${sessionUser.username}`,
-      }),
-    }).catch(() => {});
-    notify(
-      decision === "PAID"
-        ? `Retiro bancario ${folio} aprobado y liquidado vía ACH local.`
-        : `Retiro bancario ${folio} rechazado; fondos devueltos al saldo del autor.`,
-      "PAYOUT_REVIEWED",
-      folio,
-    );
+    try {
+      await reviewPayout(id, decision, `Procesado desde SA1 por @${sessionUser.username}`);
+      notify(
+        decision === "PAID"
+          ? `Retiro bancario ${folio} aprobado y marcado como pagado.`
+          : `Retiro bancario ${folio} rechazado.`,
+        "PAYOUT_REVIEWED",
+        folio,
+      );
+      refresh("dashboard", "users");
+    } catch (error) {
+      setPayouts(before);
+      notifyError(`No se pudo dictaminar el retiro ${folio}`, error);
+    }
   };
 
   // Funciones SA2
-  const handleWorkStatusChange = (
+  const handleWorkStatusChange = async (
     workId: number,
     newStatus: AdminWorkRow["moderationStatus"],
   ) => {
     const targetWork = works.find((w) => w.id === workId);
+    const before = works;
     setWorks((prev) =>
       prev.map((w) =>
         w.id === workId
@@ -937,26 +983,27 @@ export function SuperAdminConsole({
           : w,
       ),
     );
-    fetch(`${API_BASE}/api/admin/works/${workId}/moderation`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    try {
+      await updateWorkModeration(workId, {
         moderation_status: newStatus,
         reason: `Cambio de estado editorial en SA2 a ${newStatus}`,
-      }),
-    }).catch(() => {});
-
-    const statusLabel =
-      newStatus === "IN_REVIEW"
-        ? "puesta EN REVISIÓN (oculta temporalmente del catálogo lector)"
-        : newStatus === "PUBLISHED"
-          ? "LIBERADA Y PUBLICADA en vivo para la App Móvil y Web"
-          : "SUSPENDIDA por moderación";
-    notify(
-      `Obra "${targetWork?.title}" de ${targetWork?.authorPenName} ${statusLabel}.`,
-      "WORK_MODERATION",
-      targetWork?.title || `Obra #${workId}`,
-    );
+      });
+      const statusLabel =
+        newStatus === "IN_REVIEW"
+          ? "puesta EN REVISIÓN (oculta temporalmente del catálogo lector)"
+          : newStatus === "PUBLISHED"
+            ? "liberada y publicada para la App Móvil y la Web"
+            : "suspendida por moderación";
+      notify(
+        `Obra "${targetWork?.title}" de ${targetWork?.authorPenName} ${statusLabel}.`,
+        "WORK_MODERATION",
+        targetWork?.title || `Obra #${workId}`,
+      );
+      refresh("catalog", "dashboard", "users");
+    } catch (error) {
+      setWorks(before);
+      notifyError(`No se pudo cambiar el estado de "${targetWork?.title ?? workId}"`, error);
+    }
   };
 
   const startEditWork = (w: AdminWorkRow) => {
@@ -966,280 +1013,251 @@ export function SuperAdminConsole({
     setEditRating(w.ageRating);
   };
 
-  const saveEditWork = (workId: number) => {
-    setWorks((prev) =>
-      prev.map((w) =>
-        w.id === workId
-          ? {
-              ...w,
-              title: editTitle.trim() || w.title,
-              categoryName: editCategory,
-              ageRating: editRating,
-              updatedAt: "Editado por SuperAdmin",
-            }
-          : w,
-      ),
-    );
-    setEditingWorkId(null);
-    notify(
-      `Ficha de la obra "${editTitle}" actualizada correctamente por SuperAdmin.`,
-      "WORK_EDITED",
-      editTitle,
-    );
+  const saveEditWork = async (workId: number) => {
+    const target = works.find((w) => w.id === workId);
+    if (!target) return;
+    const title = editTitle.trim() || target.title;
+    const category = categories.find((c) => c.name === editCategory);
+    try {
+      await updateWorkModeration(workId, {
+        moderation_status: target.moderationStatus,
+        title,
+        category_id: category?.id,
+        age_rating: editRating,
+        reason: "Edición de ficha editorial desde SA2.",
+      });
+      setWorks((prev) =>
+        prev.map((w) =>
+          w.id === workId
+            ? { ...w, title, categoryName: editCategory, ageRating: editRating, updatedAt: "Justo ahora" }
+            : w,
+        ),
+      );
+      setEditingWorkId(null);
+      notify(`Ficha de la obra "${title}" actualizada.`, "WORK_EDITED", title);
+      refresh("catalog", "users");
+    } catch (error) {
+      notifyError(`No se pudo guardar la ficha de "${target.title}"`, error);
+    }
   };
 
-  const handleAddCategory = () => {
-    if (!newCategoryName.trim()) return;
-    const slug = newCategoryName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-    const created: AdminCategoryRow = {
-      id: Date.now(),
-      slug,
-      name: newCategoryName.trim(),
-      description:
-        newCategoryDesc.trim() || "Categoría oficial habilitada por SuperAdmin.",
-      isActive: true,
-    };
-    setCategories((prev) => [...prev, created]);
-    fetch(`${API_BASE}/api/admin/categories`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: created.name,
-        description: created.description,
-      }),
-    }).catch(() => {});
-    setNewCategoryName("");
-    setNewCategoryDesc("");
-    notify(
-      `Categoría oficial "${created.name}" creada en la tabla categories (3FN).`,
-      "CATEGORY_CREATED",
-      created.name,
-    );
+  const handleAddCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    const description =
+      newCategoryDesc.trim() || "Categoría oficial habilitada por SuperAdmin.";
+    try {
+      await createCategory(name, description);
+      setNewCategoryName("");
+      setNewCategoryDesc("");
+      notify(`Categoría oficial "${name}" creada.`, "CATEGORY_CREATED", name);
+      refresh("catalog");
+    } catch (error) {
+      notifyError(`No se pudo crear la categoría "${name}"`, error);
+    }
   };
 
-  const handleAddTag = () => {
-    if (!newTagSlug.trim()) return;
+  const handleAddTag = async () => {
     const raw = newTagSlug.trim();
-    const slug = raw.startsWith("#") ? raw : `#${raw.replace(/\s+/g, "")}`;
+    if (!raw) return;
+    const compact = raw.replace(/\s+/g, "");
+    const slug = compact.startsWith("#") ? compact : `#${compact}`;
     const display = raw.replace(/^#/, "");
-    const created: AdminTagRow = {
-      id: Date.now(),
-      slug,
-      displayName: display,
-      tagType: newTagType,
-      isActive: true,
-    };
-    setTags((prev) => [...prev, created]);
-    fetch(`${API_BASE}/api/admin/tags`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        slug: created.slug,
-        display_name: created.displayName,
-        tag_type: created.tagType,
-      }),
-    }).catch(() => {});
-    setNewTagSlug("");
-    notify(
-      `Etiqueta ${created.slug} (${created.tagType}) añadida al catálogo global de #Tags.`,
-      "TAG_CREATED",
-      created.slug,
-    );
+    try {
+      await createTag(slug, display, newTagType);
+      setNewTagSlug("");
+      notify(`Etiqueta ${slug} (${newTagType}) añadida al catálogo de #Tags.`, "TAG_CREATED", slug);
+      refresh("catalog");
+    } catch (error) {
+      notifyError(`No se pudo crear la etiqueta ${slug}`, error);
+    }
   };
 
-  const handleToggleTag = (tagId: number, slug: string) => {
+  const handleToggleTag = async (tagId: number, slug: string) => {
+    const before = tags;
     setTags((prev) =>
       prev.map((t) => (t.id === tagId ? { ...t, isActive: !t.isActive } : t)),
     );
-    fetch(`${API_BASE}/api/admin/tags/${tagId}`, { method: "DELETE" }).catch(
-      () => {},
-    );
-    notify(
-      `Estado del #Tag ${slug} actualizado en el buscador comunitario.`,
-      "TAG_TOGGLED",
-      slug,
-    );
+    try {
+      await toggleTag(tagId);
+      notify(`Estado del #Tag ${slug} actualizado en el buscador comunitario.`, "TAG_TOGGLED", slug);
+      refresh("catalog");
+    } catch (error) {
+      setTags(before);
+      notifyError(`No se pudo cambiar el estado de ${slug}`, error);
+    }
   };
 
   // Funciones SA3
-  const handleCreateTournament = () => {
-    if (!tourName.trim()) return;
-    const created: AdminTournamentRow = {
-      id: Date.now(),
-      name: tourName.trim(),
-      league: tourLeague,
-      format: tourFormat,
-      startsAt: tourStarts,
-      endsAt: tourEnds,
-      genreFreezeAt: tourFreeze,
-      status: "ACTIVE",
-      minVerifiedReaders: tourMinReaders,
-      proofMinScrollPct: tourMinScroll,
-      proofMinSeconds: tourMinSeconds,
-      presaleGoalCopies: tourGoalCopies,
-      prizeDescription: tourPrize,
-    };
-    setTournaments((prev) => [created, ...prev]);
-    fetch(`${API_BASE}/api/admin/tournaments`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: created.name,
-        league: created.league,
-        format: created.format,
-        starts_at: `${created.startsAt}T00:00:00`,
-        ends_at: `${created.endsAt}T23:59:59`,
-        genre_freeze_at: `${created.genreFreezeAt}T23:59:59`,
-        min_verified_readers: created.minVerifiedReaders,
-        proof_min_scroll_pct: created.proofMinScrollPct,
-        proof_min_seconds: created.proofMinSeconds,
-        presale_goal_copies: created.presaleGoalCopies,
-        prize_description: created.prizeDescription,
-      }),
-    }).catch(() => {});
-    notify(
-      `Concurso "${created.name}" (${created.league}) creado y activado con Proof-of-Read >=${created.proofMinScrollPct}% y >=${created.proofMinSeconds}s.`,
-      "TOURNAMENT_CREATED",
-      created.name,
-    );
+  const handleCreateTournament = async () => {
+    const name = tourName.trim();
+    if (!name) return;
+    try {
+      await createTournament({
+        name,
+        league: tourLeague,
+        format: tourFormat,
+        starts_at: `${tourStarts}T00:00:00`,
+        ends_at: `${tourEnds}T23:59:59`,
+        genre_freeze_at: `${tourFreeze}T23:59:59`,
+        min_verified_readers: tourMinReaders,
+        proof_min_scroll_pct: tourMinScroll,
+        proof_min_seconds: tourMinSeconds,
+        presale_goal_copies: tourGoalCopies,
+        prize_description: tourPrize,
+      });
+      notify(
+        `Concurso "${name}" (${tourLeague}) creado con Proof-of-Read >=${tourMinScroll}% y >=${tourMinSeconds}s.`,
+        "TOURNAMENT_CREATED",
+        name,
+      );
+      refresh("tournaments", "users");
+    } catch (error) {
+      notifyError(`No se pudo crear el concurso "${name}"`, error);
+    }
   };
 
-  const handleCertifyWinner = (tournamentId: number, winnerLabel: string) => {
-    setTournaments((prev) =>
-      prev.map((t) =>
-        t.id === tournamentId
-          ? { ...t, status: "CLOSED", winnerWorkTitle: winnerLabel }
-          : t,
-      ),
-    );
-    notify(
-      `Ganador certificado (${winnerLabel}). Campaña de Pre-orden Física (100 copias en Balam Escrow) habilitada automáticamente.`,
-      "WINNER_CERTIFIED",
-      winnerLabel,
-    );
+  const handleCertifyWinner = async (t: AdminTournamentRow) => {
+    if (!t.leaderWorkId) return;
+    const label = t.leaderLabel ?? `Obra #${t.leaderWorkId}`;
+    if (
+      !window.confirm(
+        `¿Certificar a "${label}" como ganadora de "${t.name}"? El torneo se cerrará y se abrirá su preventa física.`,
+      )
+    )
+      return;
+    try {
+      await declareWinner(t.id, t.leaderWorkId);
+      notify(
+        `Ganador certificado (${label}). Se abrió su campaña de preventa física en Balam Escrow.`,
+        "WINNER_CERTIFIED",
+        label,
+      );
+      refresh("tournaments", "dashboard", "users");
+    } catch (error) {
+      notifyError(`No se pudo certificar al ganador de "${t.name}"`, error);
+    }
   };
 
   // Funciones SA4
-  const handleSavePricing = () => {
-    fetch(`${API_BASE}/api/admin/pricing`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: [
-          { config_key: "CHAPTER_UNLOCK_TOKENS", numeric_value: chapterTokensCost },
-          { config_key: "DIGITAL_VOLUME_TOKENS", numeric_value: volumeTokensCost },
-          { config_key: "SUGGESTED_TIP_TOKENS", numeric_value: suggestedTipTokens },
-          { config_key: "PLATFORM_CHAPTER_FEE_PCT", numeric_value: platformChapterFeePct },
-          { config_key: "PLATFORM_TIP_FEE_PCT", numeric_value: platformTipFeePct },
-          { config_key: "MANGALA_PASS_USD", numeric_value: mangalaPassUsd },
-          { config_key: "PRESALE_UNIT_USD", numeric_value: presaleUnitUsd },
-          { config_key: "EXCHANGE_RATE_HNL", numeric_value: exchangeRateHnl },
-        ],
-      }),
-    }).catch(() => {});
-    notify(
-      `Precios actualizados en PostgreSQL: Capítulo=${chapterTokensCost} Tokens, Tomo Digital=${volumeTokensCost} Tokens, Split Capítulos=${100 - platformChapterFeePct}%/${platformChapterFeePct}%, Tasa=L ${exchangeRateHnl}.`,
-      "PRICING_UPDATED",
-      "platform_pricing_configs",
-    );
+  const handleSavePricing = async () => {
+    try {
+      await savePricing({
+        CHAPTER_UNLOCK_TOKENS: chapterTokensCost,
+        DIGITAL_VOLUME_TOKENS: volumeTokensCost,
+        SUGGESTED_TIP_TOKENS: suggestedTipTokens,
+        PLATFORM_CHAPTER_FEE_PCT: platformChapterFeePct,
+        PLATFORM_TIP_FEE_PCT: platformTipFeePct,
+        MANGALA_PASS_USD: mangalaPassUsd,
+        PRESALE_UNIT_USD: presaleUnitUsd,
+        EXCHANGE_RATE_HNL: exchangeRateHnl,
+      });
+      await Promise.all(tokenPacks.map((pkg) => saveTokenPackage(pkg)));
+      notify(
+        `Tarifas guardadas: capítulo ${chapterTokensCost} Tokens, tomo digital ${volumeTokensCost} Tokens, split ${100 - platformChapterFeePct}%/${platformChapterFeePct}%, tasa L ${exchangeRateHnl}.`,
+        "PRICING_UPDATED",
+        "platform_pricing_configs",
+      );
+      refresh("pricing", "users");
+    } catch (error) {
+      notifyError("No se pudieron guardar las tarifas", error);
+    }
   };
 
   // Funciones SA5
-  const handleCreateUser = () => {
-    if (!newUsername.trim() || !newEmail.trim()) return;
+  const handleCreateUser = async () => {
     const cleanUser = newUsername.trim().replace(/^@/, "");
-    const created: AdminUserRow = {
-      id: Date.now(),
-      username: cleanUser,
-      email: newEmail.trim(),
-      fullName: newFullName.trim() || `Usuario ${cleanUser}`,
-      countryCode: newCountry,
-      role: newRole,
-      status: "ACTIVE",
-      penName: newRole === "MANGALA" ? `@${cleanUser}` : undefined,
-      kycStatus: newRole === "MANGALA" ? "VERIFIED" : "N/A",
-      tokenBalance: newTokens,
-      worksCount: 0,
-    };
-    setUsers((prev) => [created, ...prev]);
-    fetch(`${API_BASE}/api/admin/users`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: created.username,
-        email: created.email,
+    if (!cleanUser || !newEmail.trim()) return;
+    try {
+      await createUser({
+        username: cleanUser,
+        email: newEmail.trim(),
         password: newPassword,
-        full_name: created.fullName,
-        country_code: created.countryCode,
-        role: created.role,
-        token_balance: created.tokenBalance,
-      }),
-    }).catch(() => {});
-    setNewUsername("");
-    setNewEmail("");
-    setNewFullName("");
-    notify(
-      `Usuario @${created.username} (${created.role}) creado en PostgreSQL con ${created.tokenBalance} Tokens iniciales.`,
-      "USER_CREATED",
-      `@${created.username}`,
-    );
+        full_name: newFullName.trim() || `Usuario ${cleanUser}`,
+        country_code: newCountry,
+        role: newRole,
+        token_balance: newTokens,
+        pen_name: newRole === "MANGALA" ? `@${cleanUser}` : undefined,
+      });
+      setNewUsername("");
+      setNewEmail("");
+      setNewFullName("");
+      notify(
+        `Usuario @${cleanUser} (${newRole}) creado con ${newTokens} Tokens iniciales.`,
+        "USER_CREATED",
+        `@${cleanUser}`,
+      );
+      refresh("users", "dashboard");
+    } catch (error) {
+      notifyError(`No se pudo crear la cuenta @${cleanUser}`, error);
+    }
   };
 
-  const handleToggleUserStatus = (u: AdminUserRow) => {
+  const handleToggleUserStatus = async (u: AdminUserRow) => {
     if (u.username === "admin") return;
     const nextStatus = u.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    const before = users;
     setUsers((prev) =>
-      prev.map((item) =>
-        item.id === u.id ? { ...item, status: nextStatus } : item,
-      ),
+      prev.map((item) => (item.id === u.id ? { ...item, status: nextStatus } : item)),
     );
-    fetch(`${API_BASE}/api/admin/users/${u.id}/status`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    try {
+      await updateUserStatus(u.id, {
         status: nextStatus,
         role: u.role,
         reason: `Actualizado en SA5 por @${sessionUser.username}`,
-      }),
-    }).catch(() => {});
-    notify(
-      `Cuenta @${u.username} actualizada a estado ${nextStatus}.`,
-      "USER_STATUS_CHANGED",
-      `@${u.username}`,
-    );
+      });
+      notify(`Cuenta @${u.username} actualizada a estado ${nextStatus}.`, "USER_STATUS_CHANGED", `@${u.username}`);
+      refresh("users", "dashboard");
+    } catch (error) {
+      setUsers(before);
+      notifyError(`No se pudo actualizar la cuenta @${u.username}`, error);
+    }
   };
 
-  const handleVerifyKyc = (u: AdminUserRow) => {
+  const handleVerifyKyc = async (u: AdminUserRow) => {
+    const before = users;
     setUsers((prev) =>
-      prev.map((item) =>
-        item.id === u.id ? { ...item, kycStatus: "VERIFIED" } : item,
-      ),
+      prev.map((item) => (item.id === u.id ? { ...item, kycStatus: "VERIFIED" } : item)),
     );
-    notify(
-      `Perfil Mangala ${u.penName || `@${u.username}`} verificado con KYC y Declaración Jurada aprobada.`,
-      "MANGALA_KYC_VERIFIED",
-      u.penName || `@${u.username}`,
-    );
+    try {
+      await updateUserStatus(u.id, {
+        status: u.status,
+        role: u.role,
+        verification_status: "VERIFIED",
+        reason: `Verificación KYC aprobada en SA5 por @${sessionUser.username}`,
+      });
+      notify(
+        `Perfil Mangala ${u.penName || `@${u.username}`} verificado (KYC y declaración jurada).`,
+        "MANGALA_KYC_VERIFIED",
+        u.penName || `@${u.username}`,
+      );
+      refresh("users");
+    } catch (error) {
+      setUsers(before);
+      notifyError(`No se pudo verificar a ${u.penName || `@${u.username}`}`, error);
+    }
   };
 
-  const handleDeleteUser = (u: AdminUserRow) => {
+  const handleDeleteUser = async (u: AdminUserRow) => {
     if (u.username === "admin") return;
+    if (
+      !window.confirm(
+        `¿Borrar la cuenta @${u.username}? Quedará en estado DELETED y no podrá iniciar sesión.`,
+      )
+    )
+      return;
+    const before = users;
     setUsers((prev) =>
-      prev.map((item) =>
-        item.id === u.id ? { ...item, status: "DELETED" } : item,
-      ),
+      prev.map((item) => (item.id === u.id ? { ...item, status: "DELETED" } : item)),
     );
-    fetch(`${API_BASE}/api/admin/users/${u.id}`, { method: "DELETE" }).catch(
-      () => {},
-    );
-    notify(
-      `Usuario @${u.username} (${u.role}) dado de baja (borrado lógico auditable preservando libro mayor).`,
-      "USER_DELETED",
-      `@${u.username}`,
-    );
+    try {
+      await deleteUser(u.id);
+      notify(`Usuario @${u.username} (${u.role}) dado de baja (borrado lógico).`, "USER_DELETED", `@${u.username}`);
+      refresh("users", "dashboard");
+    } catch (error) {
+      setUsers(before);
+      notifyError(`No se pudo dar de baja a @${u.username}`, error);
+    }
   };
 
   const filteredWorks = works.filter((w) => {
@@ -1278,7 +1296,7 @@ export function SuperAdminConsole({
           >
             <Icon name="bar-chart" />
             <span>
-              SA1 · Dashboard de Ingresos
+              SA1 · Dashboard de Ingresos{" "}
               <br />y Balam Escrow
             </span>
           </button>
@@ -1288,7 +1306,7 @@ export function SuperAdminConsole({
           >
             <Icon name="layers" />
             <span>
-              SA2 · Obras por Autor,
+              SA2 · Obras por Autor,{" "}
               <br />
               Revisión, #Tags y Categorías
             </span>
@@ -1299,7 +1317,7 @@ export function SuperAdminConsole({
           >
             <Icon name="trophy" />
             <span>
-              SA3 · Crear Concursos
+              SA3 · Crear Concursos{" "}
               <br />y Torneos Mensuales
             </span>
           </button>
@@ -1309,7 +1327,7 @@ export function SuperAdminConsole({
           >
             <Icon name="coins" />
             <span>
-              SA4 · Precios de Tokens,
+              SA4 · Precios de Tokens,{" "}
               <br />
               Paquetes y Comisiones
             </span>
@@ -1320,7 +1338,7 @@ export function SuperAdminConsole({
           >
             <Icon name="shield" />
             <span>
-              SA5 · Seguridad, Usuarios
+              SA5 · Seguridad, Usuarios{" "}
               <br />y Bitácora Auditada
             </span>
           </button>
@@ -1346,6 +1364,42 @@ export function SuperAdminConsole({
       <main className="studio-main superadmin-main">
         {bannerToast && <Toast>{bannerToast}</Toast>}
 
+        <div className={`sync-strip sync-${syncState}`} role="status" aria-live="polite">
+          <span className="sync-dot" aria-hidden="true" />
+          <span>
+            {syncState === "loading" && "Cargando datos del servidor…"}
+            {syncState === "live" &&
+              (syncDetail
+                ? `Datos en vivo, con secciones sin actualizar: ${syncDetail}`
+                : "Datos en vivo desde PostgreSQL (Raspberry Pi)")}
+            {syncState === "offline" &&
+              `Sin conexión con el servidor. Se muestran datos de ejemplo y los cambios no se guardarán. ${syncDetail}`}
+          </span>
+          {syncState !== "loading" && (
+            <button type="button" className="sync-retry" onClick={() => void loadAll()}>
+              <Icon name="refresh" size={14} /> Recargar
+            </button>
+          )}
+        </div>
+
+        {errorBanner && (
+          <div className="form-alert form-alert-error" role="alert">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>No se completó la acción</b>
+              <span>{errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              className="sync-retry"
+              aria-label="Cerrar aviso"
+              onClick={() => setErrorBanner("")}
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
+
         {/* =====================================================================
             SA1 — DASHBOARD DE INGRESOS DE PLATAFORMA, COMISIONES Y BALAM ESCROW
            ===================================================================== */}
@@ -1356,7 +1410,7 @@ export function SuperAdminConsole({
                 <button>CONSOLA CENTRAL SUPERADMIN · VISTA INICIAL (SA1)</button>
                 <h1>Dashboard Financiero de Ingresos, Comisiones y Balam Escrow</h1>
                 <Badge tone="gold">
-                  Tiempo Real · Tasa Oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
+                  Tasa oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
                 </Badge>
               </div>
               <div style={{ display: "flex", gap: "10px" }}>
@@ -1373,28 +1427,28 @@ export function SuperAdminConsole({
               <article className="card kpi-card kpi-0">
                 <Icon name="coins" />
                 <small>Volumen Bruto Transaccionado (GMV)</small>
-                <strong>$3,955.63 USD</strong>
-                <span>L. {(3955.63 * exchangeRateHnl).toLocaleString("es-HN", { maximumFractionDigits: 2 })} HNL · Tokens + Preventas + Pass</span>
+                <strong>{usd(kpis.gmvUsd)}</strong>
+                <span>{hnl(kpis.gmvUsd, exchangeRateHnl)} · Tokens + Preventas + Pass</span>
               </article>
               <article className="card kpi-card kpi-1">
                 <Icon name="wallet" />
-                <small>Ingreso Neto Plataforma (Comisiones 30% / 10%)</small>
-                <strong>$949.35 USD</strong>
-                <span>L. {(949.35 * exchangeRateHnl).toLocaleString("es-HN", { maximumFractionDigits: 2 })} HNL · Margen operativo MangaLa</span>
+                <small>Ingreso Neto Plataforma (Comisiones {platformChapterFeePct}% / {platformTipFeePct}%)</small>
+                <strong>{usd(kpis.netRevenueUsd)}</strong>
+                <span>{hnl(kpis.netRevenueUsd, exchangeRateHnl)} · Margen operativo MangaLa</span>
               </article>
               <article className="card kpi-card kpi-2">
                 <Icon name="lock" />
-                <small>Balam Escrow Retenido (Meta 100 Copias)</small>
-                <strong>${(escrowCopies * presaleUnitUsd).toFixed(2)} USD</strong>
-                <span>{escrowCopies} / 100 copias reservadas · Imprenta Aliada HN</span>
+                <small>Balam Escrow Retenido (Meta {escrowGoal} Copias)</small>
+                <strong>{usd(kpis.escrowHeldUsd)}</strong>
+                <span>{escrowCopies} / {escrowGoal} copias reservadas · {hnl(kpis.escrowHeldUsd, exchangeRateHnl)}</span>
               </article>
               <article className="card kpi-card kpi-3">
                 <Icon name="layers" />
                 <small>Obras en Cola de Revisión / Usuarios Activos</small>
                 <strong>
-                  {worksInReviewCount} en Revisión · {users.filter((u) => u.status === "ACTIVE").length} Usuarios
+                  {kpis.worksInReview} en Revisión · {kpis.activeUsers} Usuarios
                 </strong>
-                <span>33 Tablas Normalizadas (3FN) activas en RPi</span>
+                <span>Conteo directo de works y users en PostgreSQL</span>
               </article>
             </div>
 
@@ -1409,76 +1463,32 @@ export function SuperAdminConsole({
                 </div>
 
                 <div className="admin-table-wrap">
-                  <table className="admin-table">
+                  <table className="admin-table admin-table-money">
                     <thead>
                       <tr>
                         <th>Línea de Ingreso</th>
-                        <th>Regla de Split</th>
                         <th>Bruto (USD / HNL)</th>
                         <th>Comisión MangaLa</th>
                         <th>Neto Creadores / Imprenta</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr>
-                        <td>
-                          <b>Desbloqueo de Capítulos y Tomos Digitales</b>
-                          <small className="block-muted">
-                            {chapterTokensCost} Tokens/capítulo · {volumeTokensCost} Tokens/tomo
-                          </small>
-                        </td>
-                        <td>
-                          <Badge>{100 - platformChapterFeePct}% Autor / {platformChapterFeePct}% Plataforma</Badge>
-                        </td>
-                        <td>
-                          <b>$1,890.00 USD</b>
-                          <small className="block-muted">L. {(1890 * exchangeRateHnl).toFixed(2)}</small>
-                        </td>
-                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
-                          $567.00 USD
-                        </td>
-                        <td>$1,323.00 USD</td>
-                      </tr>
-                      <tr>
-                        <td>
-                          <b>Preventa Física Ganador Torneo (Balam Escrow)</b>
-                          <small className="block-muted">
-                            El Último Nahual · {escrowCopies}/100 ejemplares a ${presaleUnitUsd.toFixed(2)} USD
-                          </small>
-                        </td>
-                        <td>
-                          <Badge tone="gold">90% Imprenta+Autor / 10% Plataforma</Badge>
-                        </td>
-                        <td>
-                          <b>${(escrowCopies * presaleUnitUsd).toFixed(2)} USD</b>
-                          <small className="block-muted">
-                            L. {(escrowCopies * presaleUnitUsd * exchangeRateHnl).toFixed(2)}
-                          </small>
-                        </td>
-                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
-                          ${(escrowCopies * presaleUnitUsd * 0.1).toFixed(2)} USD
-                        </td>
-                        <td>${(escrowCopies * presaleUnitUsd * 0.9).toFixed(2)} USD</td>
-                      </tr>
-                      <tr>
-                        <td>
-                          <b>Propinas Directas en Votos y MangaLa Pass (${mangalaPassUsd})</b>
-                          <small className="block-muted">
-                            Propinas ({100 - platformTipFeePct}% autor) + Suscripción Offline AES-256
-                          </small>
-                        </td>
-                        <td>
-                          <Badge>{100 - platformTipFeePct}% Autor / {platformTipFeePct}% Plataforma</Badge>
-                        </td>
-                        <td>
-                          <b>$1,033.63 USD</b>
-                          <small className="block-muted">L. {(1033.63 * exchangeRateHnl).toFixed(2)}</small>
-                        </td>
-                        <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
-                          $279.15 USD
-                        </td>
-                        <td>$754.48 USD</td>
-                      </tr>
+                      {revenueRows.map((row) => (
+                        <tr key={row.title}>
+                          <td>
+                            <b>{row.title}</b>
+                            {row.rule && <small className="block-muted">{row.rule}</small>}
+                          </td>
+                          <td>
+                            <b>{usd(row.grossUsd)}</b>
+                            <small className="block-muted">{hnl(row.grossUsd, exchangeRateHnl)}</small>
+                          </td>
+                          <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
+                            {usd(row.platformFeeUsd)}
+                          </td>
+                          <td>{usd(row.creatorNetUsd)}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -1498,41 +1508,42 @@ export function SuperAdminConsole({
                   }}
                 >
                   <div>
-                    <Badge tone="gold">FIDEICOMISO BALAM ESCROW · EL ÚLTIMO NAHUAL</Badge>
+                    <Badge tone="gold">FIDEICOMISO BALAM ESCROW</Badge>
                     <h3 style={{ margin: "6px 0 4px" }}>
-                      Progreso de Preventa Física: {escrowCopies} / 100 Copias Reservadas
+                      {escrowTitle}: {escrowCopies} / {escrowGoal} copias reservadas
                     </h3>
                     <small style={{ color: "#a7c4bc" }}>
-                      Estado actual: <b>{escrowState}</b> · Imprenta Editorial Aliada (Tegucigalpa, HN)
+                      Estado actual: <b>{escrowState}</b> · Simulador local: los botones no modifican la base de datos.
                     </small>
                   </div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <Button
+                      disabled={escrowCopies >= escrowGoal}
                       onClick={() => {
-                        const next = Math.min(100, escrowCopies + 14);
+                        const next = Math.min(escrowGoal, escrowCopies + 14);
                         setEscrowCopies(next);
                         notify(
-                          `Simulación de compras registrada: Balam Escrow alcanzó ${next}/100 copias ($${(next * presaleUnitUsd).toFixed(2)} USD).`,
-                          "ESCROW_UPDATED",
-                          "El Último Nahual",
+                          `Simulación: Balam Escrow alcanzaría ${next}/${escrowGoal} copias (${usd(next * presaleUnitUsd)}).`,
+                          "ESCROW_SIMULATED",
+                          escrowTitle,
                         );
                       }}
                     >
-                      + Simular 14 Reservas (Llegar a 100/100)
+                      + Simular 14 Reservas
                     </Button>
                     <Button
                       gold
+                      disabled={escrowCopies < escrowGoal || escrowState === "PRINTING_ORDER_RELEASED"}
                       onClick={() => {
-                        setEscrowCopies(100);
                         setEscrowState("PRINTING_ORDER_RELEASED");
                         notify(
-                          "Meta 100/100 certificada: Orden de impresión liberada a Imprenta Aliada y regalía acreditada a @prueba_hn.",
-                          "ESCROW_RELEASED_TO_PRINTER",
-                          "El Último Nahual",
+                          `Simulación: meta ${escrowGoal}/${escrowGoal} alcanzada, la orden de impresión se liberaría a la imprenta aliada.`,
+                          "ESCROW_SIMULATED",
+                          escrowTitle,
                         );
                       }}
                     >
-                      <Icon name="check" size={16} /> Liberar Fondos a Imprenta
+                      <Icon name="check" size={16} /> Simular Liberación a Imprenta
                     </Button>
                   </div>
                 </div>
@@ -1578,18 +1589,17 @@ export function SuperAdminConsole({
                                 : "danger"
                           }
                         >
-                          {p.status}
+                          {PAYOUT_LABEL[p.status] ?? p.status}
                         </Badge>
                       </div>
                       <p style={{ margin: "4px 0", fontSize: "14px" }}>
-                        Monto: <b>${p.amountUsd.toFixed(2)} USD</b> (L.{" "}
-                        {p.amountLocal.toLocaleString("es-HN")} HNL)
+                        Monto: <b>{usd(p.amountUsd)}</b> ({hnl(p.amountUsd, exchangeRateHnl)})
                       </p>
                       <small style={{ display: "block", color: "#a7c4bc", marginBottom: "10px" }}>
                         Destino: {p.bankName} · Solicitado: {p.requestedAt}
                       </small>
                       {p.status === "PENDING_REVIEW" && (
-                        <div style={{ display: "flex", gap: "8px" }}>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                           <Button
                             primary
                             onClick={() => handlePayoutDecision(p.id, "PAID", p.folio)}
@@ -1837,23 +1847,18 @@ export function SuperAdminConsole({
                   <Icon name="layers" />
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr auto",
-                    gap: "8px",
-                    marginBottom: "14px",
-                  }}
-                >
+                <div className="admin-inline-form">
                   <input
                     className="admin-inline-input"
-                    placeholder="Nueva categoría (ej. Historia Maya)"
+                    aria-label="Nombre de la nueva categoría"
+                    placeholder="Nueva categoría (ej. Historia Maya)…"
                     value={newCategoryName}
                     onChange={(e) => setNewCategoryName(e.target.value)}
                   />
                   <input
                     className="admin-inline-input"
-                    placeholder="Descripción breve..."
+                    aria-label="Descripción de la categoría"
+                    placeholder="Descripción breve…"
                     value={newCategoryDesc}
                     onChange={(e) => setNewCategoryDesc(e.target.value)}
                   />
@@ -1896,17 +1901,11 @@ export function SuperAdminConsole({
                   <Icon name="tag" />
                 </div>
 
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "1fr auto auto",
-                    gap: "8px",
-                    marginBottom: "14px",
-                  }}
-                >
+                <div className="admin-inline-form">
                   <input
                     className="admin-inline-input"
-                    placeholder="Nuevo #Tag (ej. #LeyendasLencas)"
+                    aria-label="Nuevo #Tag"
+                    placeholder="Nuevo #Tag (ej. #LeyendasLencas)…"
                     value={newTagSlug}
                     onChange={(e) => setNewTagSlug(e.target.value)}
                   />
@@ -2194,18 +2193,19 @@ export function SuperAdminConsole({
                         >
                           Campeón Certificado: <b>{t.winnerWorkTitle}</b> · Preventa Física Activa
                         </div>
+                      ) : t.leaderWorkId ? (
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+                          <Button gold onClick={() => void handleCertifyWinner(t)}>
+                            <Icon name="award" size={15} /> Certificar Ganador
+                          </Button>
+                          <small style={{ color: "#a7c4bc" }}>
+                            Líder en votos verificados: <b>{t.leaderLabel}</b>
+                          </small>
+                        </div>
                       ) : (
-                        <Button
-                          gold
-                          onClick={() =>
-                            handleCertifyWinner(
-                              t.id,
-                              "Sombra de Jade (@sofia_sv)",
-                            )
-                          }
-                        >
-                          <Icon name="award" size={15} /> Certificar Ganador y Abrir Preventa (100 Copias)
-                        </Button>
+                        <small style={{ color: "#a7c4bc" }}>
+                          Aún no hay obras inscritas con votos para certificar.
+                        </small>
                       )}
                     </div>
                   ))}

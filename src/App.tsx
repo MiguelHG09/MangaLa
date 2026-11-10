@@ -7,7 +7,7 @@
  *
  * (La App Móvil nativa para Lectores en React Native + Expo se encuentra en `/mobile`).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Icon } from "./components/ui";
 import {
   SuperAdminConsole,
@@ -15,7 +15,18 @@ import {
   type SessionUser,
   type SuperAdminTab,
 } from "./admin/SuperAdmin";
-import { QR, W1, W3, W4, W5, W6, W7, type WebView } from "./web/StudioViews";
+import {
+  QR,
+  StudioSession,
+  W1,
+  W3,
+  W4,
+  W5,
+  W6,
+  W7,
+  type WebView,
+} from "./web/StudioViews";
+import { clearSessionToken, fetchCurrentUser, getSessionToken } from "./api/client";
 import {
   M1,
   M2,
@@ -31,15 +42,50 @@ import {
   type MobileView,
 } from "./simulator/MobilePreviewSimulator";
 
+const VIEW_KEY = "mangala_web_view";
+
+function readSavedView(): WebView {
+  try {
+    return (sessionStorage.getItem(VIEW_KEY) as WebView | null) || "W1";
+  } catch {
+    return "W1";
+  }
+}
+
 export default function App() {
-  const [webView, setWebView] = useState<WebView>("W1");
-  const [sessionUser, setSessionUser] = useState<SessionUser>({
-    username: "admin",
-    email: "admin@mangala.lat",
-    fullName: "SuperAdmin Editorial MangaLa",
-    role: "SUPERADMIN",
-    countryCode: "HN",
-  });
+  // Al recargar se vuelve a la misma vista (la sesión se recupera del JWT guardado).
+  const [webView, setWebView] = useState<WebView>(readSavedView);
+  // Sin sesión hasta iniciarla en W2: la Consola y el Estudio la exigen.
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [restoringSession, setRestoringSession] = useState(() => Boolean(getSessionToken()));
+
+  // HU-03: si hay un JWT guardado, recupera el usuario con GET /api/auth/me.
+  useEffect(() => {
+    if (!getSessionToken()) return;
+    let cancelled = false;
+    fetchCurrentUser()
+      .then(({ user, mangala_profile }) => {
+        if (cancelled) return;
+        setSessionUser({
+          username: user.username,
+          email: user.email,
+          fullName: user.full_name || "Usuario MangaLa",
+          role: user.role,
+          penName: mangala_profile?.pen_name || undefined,
+          countryCode: user.country_code || "HN",
+        });
+      })
+      .catch(() => {
+        // Token vencido o inválido: se pide iniciar sesión de nuevo.
+        if (!cancelled) clearSessionToken();
+      })
+      .finally(() => {
+        if (!cancelled) setRestoringSession(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [mobilePreviewModal, setMobilePreviewModal] = useState<MobileView | null>(null);
   const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
   const [toast] = useState("");
@@ -49,6 +95,11 @@ export default function App() {
   const goWeb = (view: WebView) => {
     setMobilePreviewModal(null);
     setWebView(view);
+    try {
+      sessionStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // Sin almacenamiento: al recargar se vuelve a la portada.
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -61,46 +112,88 @@ export default function App() {
     setMobilePreviewModal("M10");
   };
 
+  const logout = () => {
+    clearSessionToken();
+    setSessionUser(null);
+    goWeb("W1");
+  };
+
   const isSuperAdminView =
     webView === "SA1" ||
     webView === "SA2" ||
     webView === "SA3" ||
     webView === "SA4" ||
     webView === "SA5";
+  const isStudioView = ["W3", "W4", "W5A", "W6", "W7"].includes(webView);
+  // Guardia de rol: SA1–SA5 solo para SUPERADMIN y el Estudio solo con sesión.
+  // (El backend vuelve a validar el JWT con get_current_superadmin.)
+  // HU-04: con sesión pero sin perfil Mangala, el Estudio pide activarlo en W2.
+  const needsActivation =
+    isStudioView && !!sessionUser && sessionUser.role !== "SUPERADMIN" && !sessionUser.penName;
+  const needsLogin =
+    (isSuperAdminView && sessionUser?.role !== "SUPERADMIN") ||
+    (isStudioView && !sessionUser) ||
+    needsActivation;
+  const view: WebView = needsLogin ? "W2" : webView;
+
+  if (needsLogin && restoringSession) {
+    return (
+      <div className="app-root web-only-root">
+        <div className="web-shell session-restoring" role="status" aria-live="polite">
+          Recuperando tu sesión…
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app-root web-only-root">
       <div className="web-shell">
-        {webView === "W1" && (
+        {view === "W1" && (
           <W1 goMobile={() => setShowDownloadAppModal(true)} go={goWeb} />
         )}
-        {webView === "W2" && (
+        {view === "W2" && (
           <WebLogin
+            key={needsActivation ? "activate" : "login"}
             onBack={() => goWeb("W1")}
+            activationUser={needsActivation ? sessionUser : null}
+            onCancelActivation={() => goWeb("W1")}
+            notice={
+              needsLogin && isSuperAdminView
+                ? sessionUser
+                  ? `La Consola SuperAdmin es solo para administradores. @${sessionUser.username} no tiene ese rol.`
+                  : "Inicia sesión con una cuenta SuperAdmin para abrir la Consola."
+                : needsLogin && !needsActivation
+                  ? "Inicia sesión para entrar al Mangala Web Studio."
+                  : undefined
+            }
             onLoginSuccess={(user, target) => {
               setSessionUser(user);
-              goWeb(target);
+              // Un Mangala que pidió la Consola entra a su Estudio.
+              goWeb(target === "SA1" && user.role !== "SUPERADMIN" ? "W3" : target);
             }}
           />
         )}
-        {isSuperAdminView && (
+        {isSuperAdminView && sessionUser && view !== "W2" && (
           <SuperAdminConsole
             activeTab={webView as SuperAdminTab}
             setActiveTab={(tab) => goWeb(tab)}
             sessionUser={sessionUser}
-            onLogout={() => goWeb("W1")}
+            onLogout={logout}
             onOpenStudio={() => goWeb("W3")}
           />
         )}
-        {webView === "W3" && <W3 go={goWeb} />}
-        {webView === "W4" && <W4 go={goWeb} />}
-        {webView === "W5A" && (
+        <StudioSession.Provider value={{ user: sessionUser, logout }}>
+        {view === "W3" && <W3 go={goWeb} />}
+        {view === "W4" && <W4 go={goWeb} />}
+        {view === "W5A" && (
           <W5 go={goWeb} goMobile={() => goMobilePreview("M4")} />
         )}
-        {webView === "W6" && <W6 go={goWeb} />}
-        {webView === "W7" && (
+        {view === "W6" && <W6 go={goWeb} />}
+        {view === "W7" && (
           <W7 go={goWeb} goMobile={() => goMobilePreview("M9")} />
         )}
+        </StudioSession.Provider>
       </div>
 
       {showDownloadAppModal && (

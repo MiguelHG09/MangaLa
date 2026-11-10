@@ -4,18 +4,71 @@
  * con el Backend FastAPI + PostgreSQL 16 alojado en el Raspberry Pi 8GB.
  */
 const DEFAULT_RPI_TUNNEL_URL = "https://minolta-casinos-could-activated.trycloudflare.com";
+const SESSION_TOKEN_KEY = "mangala_jwt";
 
+/**
+ * Por defecto (también en `npm run dev`) se usa el backend del Raspberry Pi vía túnel.
+ * Para apuntar a un backend propio (p. ej. Docker local en el puerto 8090),
+ * crea `.env.local` con `VITE_API_URL=http://localhost:8090`.
+ */
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
-  (typeof window !== "undefined" && window.location.hostname === "localhost"
-    ? "http://localhost:8090"
-    : DEFAULT_RPI_TUNNEL_URL);
+  import.meta.env.VITE_API_BASE_URL ||
+  DEFAULT_RPI_TUNNEL_URL;
+
+/** Error de la API con el código HTTP (0 = sin conexión con el servidor). */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function getSessionToken(): string | null {
+  try {
+    return localStorage.getItem(SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda el JWT devuelto por POST /api/auth/login (HU-03) para las siguientes peticiones. */
+export function saveSessionToken(token: string) {
+  try {
+    localStorage.setItem(SESSION_TOKEN_KEY, token);
+  } catch {
+    // Almacenamiento bloqueado (modo privado): la sesión dura solo esta pestaña.
+  }
+}
+
+export function clearSessionToken() {
+  try {
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    // Nada que limpiar.
+  }
+}
+
+function readErrorDetail(body: unknown, status: number): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  // FastAPI devuelve una lista de errores de validación (HTTP 422).
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (item as { msg?: string })?.msg)
+      .filter(Boolean);
+    if (messages.length) return messages.join(" · ");
+  }
+  return `Error HTTP ${status}`;
+}
 
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = localStorage.getItem("mangala_jwt");
+  const token = getSessionToken();
   const headers: Record<string, string> = {
     ...(options.body instanceof FormData
       ? {}
@@ -24,15 +77,271 @@ export async function apiRequest<T>(
     ...(options.headers as Record<string, string>),
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "No pudimos conectar con el servidor de MangaLa. Revisa tu conexión e inténtalo de nuevo.",
+      0,
+    );
+  }
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Error HTTP ${response.status}`);
+    throw new ApiError(readErrorDetail(errorBody, response.status), response.status);
   }
 
   return response.json() as Promise<T>;
+}
+
+// ---------------------------------------------------------------------------
+// Catálogo editorial (works_router.py)
+// ---------------------------------------------------------------------------
+
+export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA";
+export type ReadingDirection = "RTL" | "LTR";
+export type AgeRating = "ATP" | "PLUS_13" | "PLUS_16";
+
+export interface CreateWorkPayload {
+  title: string;
+  synopsis: string;
+  format: WorkFormat;
+  reading_dir: ReadingDirection;
+  age_rating: AgeRating;
+  category_slug: string;
+  tags: string[];
+  submit_to_review: boolean;
+}
+
+export interface CreatedWork {
+  id: number;
+  title: string;
+  slug: string;
+  moderation_status: "DRAFT" | "IN_REVIEW" | string;
+}
+
+export interface CatalogEntry {
+  work: { id: number; title: string };
+  category: { slug: string; name: string } | null;
+  tags: string[];
+}
+
+/** HU-12 / HU-13 · W4: POST /api/works */
+export function createWork(payload: CreateWorkPayload) {
+  return apiRequest<{ status: string; work: CreatedWork; tags: string[] }>("/api/works", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** GET /api/works (por defecto solo PUBLISHED; "ALL" incluye todas). */
+export function fetchWorks(moderationStatus: "PUBLISHED" | "ALL" = "PUBLISHED") {
+  return apiRequest<CatalogEntry[]>(
+    `/api/works?moderation_status=${encodeURIComponent(moderationStatus)}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Finanzas del Mangala (payments_router.py) — W6
+// ---------------------------------------------------------------------------
+
+export interface WithdrawalRecord {
+  id: number;
+  withdrawal_folio: string;
+  amount_usd: number;
+  amount_local: number;
+  bank_name: string;
+  bank_account_masked?: string | null;
+  status: "PENDING_REVIEW" | "APPROVED" | "PAID" | "REJECTED" | string;
+  requested_at?: string | null;
+  review_note?: string | null;
+}
+
+export interface StudioFinance {
+  profile: {
+    pen_name: string;
+    display_name: string;
+    bank_name?: string | null;
+    bank_account_masked?: string | null;
+    bank_currency?: string | null;
+    verification_status?: string;
+    available_earnings_usd: number;
+    pending_escrow_usd: number;
+  } | null;
+  available_usd: number;
+  available_hnl: number;
+  revenue_split: {
+    chapter_tokens_70pct_usd: number;
+    reader_tips_90pct_usd: number;
+    official_merch_royalties_usd: number;
+  };
+  presale_campaigns_escrow: {
+    id: number;
+    edition_title: string;
+    reserved_copies: number;
+    goal_copies: number;
+    unit_price_usd: number;
+    escrow_status: string;
+  }[];
+  withdrawal_history: WithdrawalRecord[];
+}
+
+/** HU-08 · W6: GET /api/payments/studio/finance */
+export function fetchStudioFinance() {
+  return apiRequest<StudioFinance>("/api/payments/studio/finance");
+}
+
+/** HU-09 · W6: POST /api/payments/studio/withdraw (queda PENDING_REVIEW para SA1). */
+export function requestWithdrawal(amountUsd: number, bankName: string) {
+  return apiRequest<{
+    status: string;
+    withdrawal_folio: string;
+    amount_usd: number;
+    amount_local: number;
+    bank_name: string;
+    record: WithdrawalRecord | null;
+  }>("/api/payments/studio/withdraw", {
+    method: "POST",
+    body: JSON.stringify({ amount_usd: amountUsd, bank_name: bankName }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sesión (auth_router.py)
+// ---------------------------------------------------------------------------
+
+export interface MeResponse {
+  user: {
+    username: string;
+    email: string;
+    full_name?: string | null;
+    role: "SUPERADMIN" | "MANGALA" | "READER";
+    country_code?: string | null;
+  };
+  mangala_profile: { pen_name?: string | null } | null;
+}
+
+/** HU-03: GET /api/auth/me — recupera la sesión guardada al recargar la página. */
+export function fetchCurrentUser() {
+  return apiRequest<MeResponse>("/api/auth/me");
+}
+
+export interface ActivateMangalaPayload {
+  pen_name: string;
+  display_name: string;
+  creator_role: "INTEGRAL" | "ILUSTRADOR" | "ESCRITOR";
+  phone_sms_verified: string;
+  bank_name: string;
+  bank_account_masked: string;
+  bank_currency: string;
+  bio?: string;
+  sworn_originality: boolean;
+}
+
+/** HU-04 · W2: POST /api/auth/activate-mangala (crea o actualiza el perfil y promueve el rol a MANGALA). */
+export function activateMangala(payload: ActivateMangalaPayload) {
+  return apiRequest<{ status: string; mangala_profile: { pen_name: string; display_name: string } }>(
+    "/api/auth/activate-mangala",
+    { method: "POST", body: JSON.stringify(payload) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Subida de capítulos (works_router.py) — W5A
+// ---------------------------------------------------------------------------
+
+export interface StudioWorkEntry {
+  work: {
+    id: number;
+    title: string;
+    format: WorkFormat;
+    reading_dir: ReadingDirection;
+    moderation_status: string;
+    verified_readers_count?: number;
+    verified_votes_count?: number;
+    boost_48h_active?: boolean;
+    hiatus_active?: boolean;
+    hiatus_return_note?: string | null;
+    is_tournament_winner?: boolean;
+  };
+  author: { id: number; pen_name: string; display_name?: string; creator_role?: string } | null;
+  chapters: { id: number; chapter_number: number; title: string; requires_tokens?: boolean }[];
+  tags?: string[];
+  presale_campaign?: {
+    reserved_copies: number;
+    goal_copies: number;
+    unit_price_usd: number;
+    escrow_status: string;
+  } | null;
+  glossary_terms?: { id: number; term: string; definition: string; min_chapter_number: number }[];
+  smart_split_contract?: {
+    primary_share_pct: number;
+    collaborator_share_pct: number;
+    primary_author_id: number;
+    collaborator_author_id: number;
+    active: boolean;
+  } | null;
+  tournament_enrollments?: { verified_votes: number; verified_readers: number; final_rank: number | null }[];
+}
+
+/**
+ * Obras del autor en sesión. El backend aún no tiene un endpoint "mis obras",
+ * así que se filtra GET /api/works?moderation_status=ALL por pseudónimo.
+ */
+export async function fetchMyWorks(penName: string | undefined, includeAll = false) {
+  const all = await apiRequest<StudioWorkEntry[]>("/api/works?moderation_status=ALL");
+  return includeAll ? all : all.filter((entry) => entry.author?.pen_name === penName);
+}
+
+export interface UploadChapterResult {
+  status: string;
+  sha256_authorship_seal: string;
+  webp_pages_count: number;
+  chapter: { id: number; chapter_number: number; title: string };
+}
+
+/** HU-14 / HU-15 · W5A: POST /api/works/{work_id}/chapters (multipart; el servidor rechaza PDF con HTTP 400). */
+export function uploadChapter(workId: number, form: FormData) {
+  return apiRequest<UploadChapterResult>(`/api/works/${workId}/chapters`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Analítica y co-autoría (reader_router.py / works_router.py) — W3 y W7
+// ---------------------------------------------------------------------------
+
+export interface RetentionPage {
+  page_number: number;
+  retention_pct: number;
+  drop_alert_note?: string | null;
+  has_double_spread_warning?: boolean;
+}
+
+/** HU-24 / HU-25 · W3: GET /api/reader/retention/{work_id} (último capítulo, página por página). */
+export function fetchRetention(workId: number) {
+  return apiRequest<{ work_id: number; chapter_number?: number; pages_funnel: RetentionPage[] }>(
+    `/api/reader/retention/${workId}`,
+  );
+}
+
+export interface CollabPayload {
+  partner_pen_name: string;
+  primary_share_pct: number;
+  collaborator_share_pct: number;
+  hiatus_active: boolean;
+  hiatus_return_note: string | null;
+}
+
+/** HU-26 · W7: PUT /api/works/{work_id}/collab (Smart Split + Pausa Ética). */
+export function saveCollab(workId: number, payload: CollabPayload) {
+  return apiRequest<{ status: string; smart_split_contract: unknown | null }>(
+    `/api/works/${workId}/collab`,
+    { method: "PUT", body: JSON.stringify(payload) },
+  );
 }
