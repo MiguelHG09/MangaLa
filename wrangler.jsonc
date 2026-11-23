@@ -20,5 +20,17 @@
       "service_id": "01a20a32-a2ca-7d00-8454-cc0fc083cb5c",
       "remote": true
     }
-  ]
+  ],
+  // Vistas previas de cada Pull Request (Worker Previews, comando `wrangler preview`).
+  // Usan el mismo backend del RPi: el binding solo llega a 127.0.0.1:8090, la misma API
+  // que ya es pública en /api, así que no abre nada nuevo.
+  "previews": {
+    "vpc_services": [
+      {
+        "binding": "MANGALA_API",
+        "service_id": "01a20a32-a2ca-7d00-8454-cc0fc083cb5c",
+        "remote": true
+      }
+    ]
+  }
 }
