@@ -122,7 +122,7 @@ def get_superadmin_revenue_dashboard(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA1: Vista inicial al ingresar como SuperAdmin (`admin` / `admin123`). Devuelve ingresos brutos, comisiones netas, Balam Escrow y retiros."""
+    """SA1: Vista inicial al ingresar como SuperAdmin. Devuelve ingresos brutos, comisiones netas, Balam Escrow y retiros."""
     orders = session.exec(select(CommerceOrder).order_by(CommerceOrder.id.desc())).all()
     presales = session.exec(select(PresaleCampaign)).all()
     withdrawals = session.exec(

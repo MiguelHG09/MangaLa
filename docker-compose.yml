@@ -1,3 +1,15 @@
+# ==============================================================================
+# MangaLa — Backend FastAPI + PostgreSQL 16 + Adminer (+ túnel de Cloudflare en el RPi)
+#
+# Todos los puertos escuchan SOLO en 127.0.0.1: nada queda abierto a la red de la casa.
+# El acceso desde Internet entra únicamente por el túnel (perfil "rpi") hacia el Worker
+# https://mangala.miguelhg09.workers.dev (Workers VPC).
+#
+#   En tu laptop:          docker compose up -d --build
+#   En el Raspberry Pi:    docker compose --profile rpi up -d --build
+#
+# Las contraseñas y secretos vienen de .env (copia .env.example). Nunca los escribas aquí.
+# ==============================================================================
 services:
   db:
     image: postgres:16-alpine
@@ -5,10 +17,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-mangala_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mangala_secret_2026}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (copia .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-mangala_db}
     ports:
-      - "${MANGALA_DB_PORT:-5439}:5432"
+      - "127.0.0.1:${MANGALA_DB_PORT:-5439}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -27,14 +39,20 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mangala_user}:${POSTGRES_PASSWORD:-mangala_secret_2026}@db:5432/${POSTGRES_DB:-mangala_db}
-      JWT_SECRET: ${JWT_SECRET:-balam_jade_ancestral_secret_key_hn_2026}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mangala_user}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}@db:5432/${POSTGRES_DB:-mangala_db}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env (mínimo 32 caracteres aleatorios)}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8443,http://localhost:5173,http://localhost:8081,https://mangala.miguelhg09.workers.dev}
+      DEPLOY_TRIGGER_DIR: /deploy
     ports:
-      - "${MANGALA_API_PORT:-8090}:8000"
+      - "127.0.0.1:${MANGALA_API_PORT:-8090}:8000"
     volumes:
+      # Código montado para que Uvicorn (--reload) recargue al instante tras un git pull.
       - ./backend/app:/app/app
-      - .:/repo
-      - /home/admin/.git-credentials:/root/.git-credentials:ro
+      # El webhook solo deja aquí un archivo de "solicitud"; el git pull lo hace el host.
+      - ./.deploy:/deploy
       - media_webp:/app/media
 
   db-viewer:
@@ -44,9 +62,24 @@ services:
     depends_on:
       - db
     ports:
-      - "${MANGALA_ADMINER_PORT:-8091}:8080"
+      # Solo desde el propio RPi (o con: ssh -L 8091:127.0.0.1:8091 usuario@ip-del-rpi).
+      - "127.0.0.1:${MANGALA_ADMINER_PORT:-8091}:8080"
     environment:
       ADMINER_DEFAULT_SERVER: db
+
+  # Conector de Cloudflare Tunnel para Workers VPC. Solo se levanta en el RPi (perfil "rpi").
+  # El token sale del panel de Cloudflare (Workers VPC > Tunnels) y se guarda en .env.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: mangala_tunnel
+    restart: unless-stopped
+    profiles: ["rpi"]
+    network_mode: host
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - backend
 
 volumes:
   postgres_data:

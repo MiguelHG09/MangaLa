@@ -16,7 +16,7 @@
 - **Origen Regional:** **`[HN] Honduras`** con alcance a los 6 países de Centroamérica (`HN`, `GT`, `SV`, `CR`, `NI`, `PA`).
 - **Tres Frentes del Ecosistema (Separados Físicamente por Carpeta en el Repositorio) Conectados a una Misma Base de Datos PostgreSQL 16:**
   1. **Frontend Web — Portal Público + Mangala Web Studio (`W1` a `W7` en [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx)):** Desplegado en Cloudflare Workers (`https://mangala.miguelhg09.workers.dev`). Es una aplicación **100% de escritorio/web a pantalla completa** para aterrizaje comercial (`W1`), login/activación (`W2`), analítica de retención (`W3`), creación de obra (`W4`), subida de capítulos WebP sin PDF (`W5A`), finanzas/retiros (`W6`) y contratos *Smart Split* + glosario (`W7`).
-  2. **Frontend Web — Consola Central SuperAdmin (`SA1` a `SA5` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)):** Vive integrada en el Frontend Web (`src/admin/`) y el Backend FastAPI (`backend/app/routers/admin_router.py`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (`admin` / `admin123`), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
+  2. **Frontend Web — Consola Central SuperAdmin (`SA1` a `SA5` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)):** Vive integrada en el Frontend Web (`src/admin/`) y el Backend FastAPI (`backend/app/routers/admin_router.py`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (usuario `admin`; contraseña en el `.env` del RPi), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
   3. **Frontend Móvil — App Lector en React Native + Expo (`M1` a `M11` en [`mobile/`](./mobile/README.md)):** Vive en su propia carpeta raíz **`/mobile`** (`mobile/App.tsx`, `mobile/src/screens/ReaderScreens.tsx`, `mobile/src/api/mangalaClient.ts`). Se ejecuta en dispositivos iOS y Android mediante **Expo Go** (`cd mobile && npx expo start`). *(Adicionalmente, el Web Studio cuenta en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx) con un modal de previsualización para cuando el autor en `W5A` o `W7` pulsa "Ver en App Móvil").*
 
 ---
@@ -79,15 +79,17 @@
 ### 4.1 Servidor Backend y Base de Datos (Raspberry Pi 8GB)
 - **Ruta del repositorio en el Raspberry Pi:** `/home/admin/proyectos/MangaLa`
 - **Contenedores Docker activos ([`docker-compose.yml`](./docker-compose.yml)):**
-  - `mangala_backend`: Puerto host **`8090`** → contenedor `8000` (`uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`). Monta `.` en `/repo` y `./backend/app` en `/app/app` para recarga instantánea en `<0.5s`.
-  - `mangala_postgres`: Puerto host **`5439`** → contenedor `5432` (`postgres:16-alpine`). Usuario: `mangala_user`, Contraseña: `mangala_secret_2026`, Base de datos: `mangala_db`.
-  - `mangala_db_viewer`: Puerto host **`8091`** → contenedor `8080` (`adminer:latest`).
+  - `mangala_backend`: **`127.0.0.1:8090`** → contenedor `8000` (`uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`). Monta `./backend/app` en `/app/app` (recarga instantánea) y `./.deploy` en `/deploy` (solicitudes del webhook).
+  - `mangala_postgres`: **`127.0.0.1:5439`** → contenedor `5432` (`postgres:16-alpine`). Usuario `mangala_user`, base `mangala_db`; la contraseña vive solo en el `.env` del RPi.
+  - `mangala_db_viewer`: **`127.0.0.1:8091`** → contenedor `8080` (`adminer:latest`).
+  - `mangala_tunnel` (perfil `rpi`): `cloudflared` conectado a **Workers VPC**; es la única entrada desde Internet.
 - **IMPORTANTE:** **Nunca cambies los puertos `8090`, `5439` ni `8091`**, ya que fueron asignados específicamente para no chocar con otros contenedores que corren en el mismo Raspberry Pi.
-- **Túnel Público HTTPS (Cloudflare Tunnel):** `https://minolta-casinos-could-activated.trycloudflare.com`
+- **Acceso desde Internet:** solo a través del Worker `https://mangala.miguelhg09.workers.dev/api/...` (Workers VPC → túnel privado → `127.0.0.1:8090`). El RPi no tiene URL pública propia.
+- **Secretos:** `JWT_SECRET`, `POSTGRES_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `GITHUB_WEBHOOK_SECRET` y `CLOUDFLARE_TUNNEL_TOKEN` viven en `.env` (plantilla: `.env.example`). **Nunca** escribas contraseñas ni secretos en el código, la documentación o los commits.
 
 ### 4.2 Frontend Web (Cloudflare Workers)
 - **URL Pública:** `https://mangala.miguelhg09.workers.dev`
-- **Configuración:** [`wrangler.jsonc`](./wrangler.jsonc) (`pnpm run build` → directorio `./dist`).
+- **Configuración:** [`wrangler.jsonc`](./wrangler.jsonc) + [`worker/index.ts`](./worker/index.ts): sirve `./dist` y reenvía `/api/*` y `/media/*` al RPi por el binding `MANGALA_API` (Workers VPC).
 
 ---
 
@@ -136,13 +138,13 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 ## 6. Catálogo Completo de Endpoints REST (FastAPI)
 
 ### 6.0 Salud, Estado 3FN y Auto-Deploy ([`backend/app/main.py`](./backend/app/main.py))
-- `GET /api/health` — Verifica estado del servidor y devuelve las credenciales semilla (`admin` y `prueba`).
+- `GET /api/health` — Verifica el estado del servidor (sin credenciales ni datos de usuarios).
 - `GET /api/database/schema-status` — Devuelve el conteo en vivo de filas en todas las tablas normalizadas de PostgreSQL 16.
-- `POST /api/webhook/github` — Webhook disparado por GitHub Actions en cada `git push origin main` para actualizar `/repo` en `<0.5s`.
+- `POST /api/webhook/github` — Webhook de GitHub con firma HMAC obligatoria (`GITHUB_WEBHOOK_SECRET`); deja `.deploy/solicitud` para que el host haga el `git pull`.
 
 ### 6.1 Autenticación y Perfiles ([`backend/app/routers/auth_router.py`](./backend/app/routers/auth_router.py))
 - `POST /api/auth/register` — Registro nativo con validación inmutable de edad (`+16`) y `#Tags` favoritos.
-- `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` (`admin` / `admin123`) o `"W3"` si es `MANGALA` (`prueba` / `prueba123`).
+- `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` o `"W3"` si es `MANGALA` con perfil. Todos los endpoints con `get_current_user` exigen JWT (sin token → `401`); los de `/api/admin` exigen rol `SUPERADMIN` (`403`).
 - `GET /api/auth/me` — Devuelve el perfil normalizado completo (usuario, país, perfil Mangala, `#Tags`, Top 4 Pasaporte, medallas, bóveda AES-256 e historial de `Tokens`).
 - `POST /api/auth/activate-mangala` — Activa o actualiza el perfil de creador Mangala con teléfono único y declaración jurada.
 
@@ -216,8 +218,8 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
    - Usa siempre `Session = Depends(get_session)` de SQLModel.
    - Si agregas una tabla o columna nueva en `backend/app/models.py`, agrégala también al chequeo `required_v3_tables` en `backend/app/database.py` para que el Raspberry Pi actualice el esquema automáticamente al recibir tu `git push`.
 3. **Si trabajas en Frontend Web (`src/App.tsx` o `src/admin/SuperAdmin.tsx`) o App Móvil (Expo):**
-   - Consume la URL base `https://minolta-casinos-could-activated.trycloudflare.com` (o `import.meta.env.VITE_API_BASE_URL`).
+   - Web: llama a rutas relativas `/api/...` con `apiRequest` de `src/api/client.ts` (mismo dominio del Worker). Móvil: usa `API_BASE_URL` de `mobile/src/api/mangalaClient.ts` (`https://mangala.miguelhg09.workers.dev`, o `EXPO_PUBLIC_API_URL`).
    - Usa únicamente los componentes compartidos de `src/components/ui.tsx` (`Icon`, `Balam`, `Logo`, `Cover`, `Badge`, `Button`, `Toast`).
 4. **Al terminar tu HU:**
-   - Haz `git add . && git commit -m "feat(hu-XX): descripción" && git push origin main`.
-   - Cloudflare Workers actualizará la web y el webhook del Raspberry Pi recargará FastAPI automáticamente en `<0.5s`.
+   - Trabaja en una rama (`feat/hu-XX-...`), haz commit y abre un Pull Request hacia `main`.
+   - Al fusionar en `main`, Cloudflare Workers actualizará la web y el webhook firmado hará que el Raspberry Pi recargue FastAPI en segundos.

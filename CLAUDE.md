@@ -4,5 +4,6 @@ Lee siempre [`AI_CONTEXT.md`](./AI_CONTEXT.md) antes de modificar cualquier arch
 
 - **Documento Maestro de Contexto:** [`AI_CONTEXT.md`](./AI_CONTEXT.md) contiene el 100% de las reglas de negocio, el esquema relacional en Tercera Forma Normal (`3FN` con 33 tablas en PostgreSQL 16), los endpoints de FastAPI, el sistema de diseño `Jade Ancestral Inmersivo` y el mapa de las 38 Historias de Usuario (`HU-01` a `HU-38`).
 - **Cuentas de Prueba en Base de Datos:**
-  - SuperAdmin (`SA1–SA5`): `admin` / `admin123`
-  - Mangala & Lector (`W1–W7`, `M1–M11`): `prueba` / `prueba123`
+  - SuperAdmin (`SA1–SA5`): usuario `admin`
+  - Mangala & Lector (`W1–W7`, `M1–M11`): usuario `prueba`
+  - Las contraseñas viven solo en el `.env` del Raspberry Pi (`SEED_ADMIN_PASSWORD` / `SEED_DEMO_PASSWORD`). **Nunca** escribas contraseñas, tokens ni secretos en el código, la documentación o los commits.

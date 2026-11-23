@@ -52,7 +52,7 @@ interface ScreenProps {
 
 export function M1AuthScreen({ go, setUsername }: ScreenProps) {
   const [idInput, setIdInput] = useState("prueba");
-  const [passInput, setPassInput] = useState("prueba123");
+  const [passInput, setPassInput] = useState("");
   const [selectedTags, setSelectedTags] = useState([
     "#MitologíaMaya",
     "#Nahual",
@@ -106,7 +106,7 @@ export function M1AuthScreen({ go, setUsername }: ScreenProps) {
           value={passInput}
           onChangeText={setPassInput}
           secureTextEntry
-          placeholder="prueba123"
+          placeholder="Contraseña"
           placeholderTextColor={JadeTheme.colors.mist}
         />
 

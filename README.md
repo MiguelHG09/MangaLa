@@ -14,29 +14,29 @@ Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravit
 
 | Componente | Tecnología | URL / Acceso en Vivo |
 | :--- | :--- | :--- |
-| **Frontend Web (`W1–W7` + `SA1–SA5`)** | React 19 + TypeScript + Vite 6 (Cloudflare Workers) | [`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev) |
-| **Backend API (`FastAPI` + Hot-Reload)** | Python 3.12 + FastAPI + SQLModel (Docker en Raspberry Pi 8GB, puerto `8090`) | [`https://minolta-casinos-could-activated.trycloudflare.com/docs`](https://minolta-casinos-could-activated.trycloudflare.com/docs) |
-| **Estado del Esquema 3FN (`33 Tablas`)** | Inspector en vivo de PostgreSQL 16 | [`https://minolta-casinos-could-activated.trycloudflare.com/api/database/schema-status`](https://minolta-casinos-could-activated.trycloudflare.com/api/database/schema-status) |
-| **Healthcheck del Servidor** | FastAPI + PostgreSQL 16 | [`https://minolta-casinos-could-activated.trycloudflare.com/api/health`](https://minolta-casinos-could-activated.trycloudflare.com/api/health) |
-| **Visor Web de Base de Datos (`Adminer`)** | Contenedor `mangala_db_viewer` en Raspberry Pi | `http://<IP-RPI>:8091` (Sistema: `PostgreSQL`, Servidor: `db`, Usuario: `mangala_user`, Clave: `mangala_secret_2026`, BD: `mangala_db`) |
-| **App Móvil Lector (`M1–M11`)** | React Native (Expo) + Simulador Integrado en Web | Consume la misma API REST de FastAPI |
+| **Frontend Web (`W1–W7` + `SA1–SA5`)** | React 19 + TypeScript + Vite (Cloudflare Workers) | [`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev) |
+| **Backend API (`FastAPI` + Hot-Reload)** | Python 3.12 + FastAPI + SQLModel (Docker en Raspberry Pi 8GB). Público solo a través del Worker (Workers VPC) | [`https://mangala.miguelhg09.workers.dev/api/health`](https://mangala.miguelhg09.workers.dev/api/health) |
+| **Estado del Esquema 3FN (`33 Tablas`)** | Inspector en vivo de PostgreSQL 16 | [`https://mangala.miguelhg09.workers.dev/api/database/schema-status`](https://mangala.miguelhg09.workers.dev/api/database/schema-status) |
+| **Swagger UI (`/docs`)** | Documentación interactiva de FastAPI | Solo dentro del RPi: `http://127.0.0.1:8090/docs` (o con `ssh -L 8090:127.0.0.1:8090 usuario@ip-del-rpi`) |
+| **Visor Web de Base de Datos (`Adminer`)** | Contenedor `mangala_db_viewer` en Raspberry Pi | Solo dentro del RPi: `http://127.0.0.1:8091` (credenciales en el `.env` del RPi) |
+| **App Móvil Lector (`M1–M11`)** | React Native + Expo SDK 54 (Expo Go) | Consume `https://mangala.miguelhg09.workers.dev/api` desde cualquier red |
 
 ---
 
 ## 2. Cuentas Semilla Pre-cargadas en PostgreSQL 16
 
-Al levantar el contenedor o hacer `git push origin main`, la base de datos se inicializa y siembra automáticamente con dos cuentas maestras listas para probar todos los flujos:
+Al levantar el contenedor por primera vez, la base de datos se inicializa y siembra automáticamente con estas cuentas. **Las contraseñas NO están en el repositorio:** salen de `SEED_ADMIN_PASSWORD` y `SEED_DEMO_PASSWORD` en el `.env` del Raspberry Pi y se comparten por un canal privado del equipo.
 
 | Rol | Usuario (`username`) | Correo (`email`) | Contraseña | Vista de Destino al Iniciar Sesión en Web (`W2`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `admin123` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Tokens y `SA5` Seguridad/Usuarios) |
-| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `prueba123` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos, 18 páginas WebP, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
+| **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `SEED_ADMIN_PASSWORD` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Tokens y `SA5` Seguridad/Usuarios) |
+| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos, 18 páginas WebP, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
 
-Además existen cuentas de autores y lectores del ecosistema centroamericano:
-- `@carlos_hn` (`carlos.hn@mangala.lat` / `Nahual2026!`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
-- `@elena_gt` (`elena.gt@mangala.lat` / `Copan2026!`) — Autora de *Crónicas de Copán* y co-autora en *Smart Split* (`50% / 50%`).
-- `@sofia_sv` (`sofia.sv@mangala.lat` / `Jade2026!`) — Autora de *Sombra de Jade* con KYC en estado `PENDING` para probar verificación en `SA5`.
-- `@marco_lector` (`marco.hn@mangala.lat` / `Lector2026!`) — Lector verificado en Honduras.
+Además existen cuentas de autores y lectores del ecosistema centroamericano (todas con `SEED_DEMO_PASSWORD`):
+- `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
+- `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* y co-autora en *Smart Split* (`50% / 50%`).
+- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC en estado `PENDING` para probar verificación en `SA5`.
+- `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras.
 
 ---
 
@@ -49,8 +49,8 @@ flowchart LR
     end
 
     subgraph CF["Cloudflare Edge"]
-        W["Cloudflare Workers\nmangala.miguelhg09.workers.dev\nWeb Studio (W1-W7) + SuperAdmin (SA1-SA5)"]
-        T["Cloudflare Tunnel\nHTTPS Público"]
+        W["Cloudflare Worker\nmangala.miguelhg09.workers.dev\nWeb Studio + SuperAdmin + puerta /api"]
+        T["Workers VPC + Cloudflare Tunnel\n(privado, sin URL pública)"]
     end
 
     subgraph Mobile["Clientes Móviles"]
@@ -58,17 +58,19 @@ flowchart LR
     end
 
     subgraph RPi["Raspberry Pi 8GB (/home/admin/proyectos/MangaLa)"]
-        API["mangala_backend :8090\nFastAPI + Uvicorn (--reload <0.5s)"]
+        CFD["mangala_tunnel\ncloudflared"]
+        API["mangala_backend 127.0.0.1:8090\nFastAPI + Uvicorn (--reload)"]
         DB[("mangala_postgres :5439\nPostgreSQL 16 (33 Tablas en 3FN)")]
         ADM["mangala_db_viewer :8091\nAdminer UI"]
         WEBP[["Volumen WebP + AES-256\n/app/media"]]
     end
 
     G -->|"Auto-Build"| W
-    G -->|"GitHub Action Webhook\nPOST /api/webhook/github"| API
-    W -->|"REST JSON + JWT"| T
-    E -->|"REST JSON + JWT"| T
-    T --> API
+    G -->|"Webhook firmado (HMAC)\nPOST /api/webhook/github"| W
+    E -->|"REST JSON + JWT\n/api y /media"| W
+    W -->|"/api y /media"| T
+    T --> CFD
+    CFD --> API
     API --> DB
     API --> WEBP
     ADM --> DB
@@ -77,7 +79,7 @@ flowchart LR
 ### Flujo CI/CD Instantáneo ("Cero Fricción con el Raspberry Pi")
 1. Cualquier integrante del equipo edita código en su PC y ejecuta `git push origin main`.
 2. **Frontend Web:** Cloudflare Workers detecta el push y despliega automáticamente `https://mangala.miguelhg09.workers.dev`.
-3. **Backend FastAPI + Base de Datos:** El workflow [`.github/workflows/deploy-rpi.yml`](./.github/workflows/deploy-rpi.yml) dispara `POST /api/webhook/github` hacia el Raspberry Pi. El contenedor sincroniza `/repo` con `origin/main` y `uvicorn --reload` aplica los cambios en **`< 0.5 segundos`** sin reconstruir la imagen Docker (con respaldo automático por cron cada 60 segundos mediante [`scripts/autodeploy-rpi.sh`](./scripts/autodeploy-rpi.sh)).
+3. **Backend FastAPI + Base de Datos:** GitHub envía un webhook **firmado** (`X-Hub-Signature-256`) a `https://mangala.miguelhg09.workers.dev/api/webhook/github`; el Worker lo pasa al RPi, FastAPI valida la firma y deja `.deploy/solicitud`. La unidad systemd `mangala-autodeploy.path` ejecuta [`scripts/autodeploy-rpi.sh`](./scripts/autodeploy-rpi.sh) en el host (`git reset --hard origin/main`) y `uvicorn --reload` aplica los cambios en segundos (con respaldo por cron cada 5 minutos). El contenedor ya no ejecuta git ni guarda credenciales de GitHub.
 
 ---
 
@@ -88,24 +90,25 @@ Para que los 4 integrantes del equipo trabajen en paralelo sin pisarse archivos,
 | Carpeta Raíz | Frente del Proyecto | Vistas Incluidas | Cómo se ejecuta / despliega |
 | :--- | :--- | :---: | :--- |
 | **[`src/`](./src/README.md)**<br>*(con `src/web/` y `src/admin/`)* | **1. Frontend Web**<br>*(Mangala Web Studio + Consola SuperAdmin)* | **`W1` a `W7`** + **`SA1` a `SA5`** | Se despliega automáticamente en **Cloudflare Workers** ([`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev)) en cada `git push origin main`. Local: `pnpm run dev`. |
-| **[`mobile/`](./mobile/README.md)**<br>*(con `mobile/src/screens/`)* | **2. Frontend Móvil Lector**<br>*(App Nativa iOS/Android en React Native + Expo)* | **`M1` a `M11`** | Se ejecuta en la app **Expo Go** del celular: `cd mobile && npm install && npx expo start`. Consume en vivo el API del Raspberry Pi. |
-| **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **33 Tablas en 3FN** | Se actualiza en `< 0.5s` en el **Raspberry Pi 8GB** (`puerto 8090` / `5439`) mediante webhook de GitHub Actions en cada `git push origin main`. |
+| **[`mobile/`](./mobile/README.md)**<br>*(con `mobile/src/screens/`)* | **2. Frontend Móvil Lector**<br>*(App Nativa iOS/Android en React Native + Expo)* | **`M1` a `M11`** | Se ejecuta en la app **Expo Go** (SDK 54) del celular: `cd mobile && npm install && npm run start:tunel`. Consume el API del RPi a través del Worker desde cualquier red. |
+| **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **33 Tablas en 3FN** | Se actualiza en segundos en el **Raspberry Pi 8GB** (`127.0.0.1:8090` / `5439`) mediante el webhook firmado de GitHub en cada push a `main`. |
 
 ### Árbol Completo de Archivos
 
 ```text
 MangaLa/
-├── .github/workflows/
-│   └── deploy-rpi.yml                  # Dispara webhook instantáneo al RPi en cada push a main
+├── worker/
+│   └── index.ts                        # Worker de Cloudflare: sirve el Web Studio y reenvía /api y /media al RPi (Workers VPC)
 │
 ├── backend/                            # [BACKEND] FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi
-│   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP) + git
+│   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP)
 │   ├── requirements.txt                # FastAPI, SQLModel, Psycopg2, PyJWT, Bcrypt, Pillow
 │   └── app/
 │       ├── main.py                     # Entrypoint FastAPI v3.0, CORS, /api/health, /api/database/schema-status y webhook
 │       ├── models.py                   # 33 Tablas Relacionales en Tercera Forma Normal (3FN)
 │       ├── database.py                 # Motor PostgreSQL 16 + Migración automática + Semilla ('admin' y 'prueba')
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
+│       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
@@ -115,7 +118,7 @@ MangaLa/
 │
 ├── mobile/                             # [FRONTEND MÓVIL] App Lector en React Native + Expo (M1–M11)
 │   ├── README.md                       # Guía para correr la App Móvil en Expo Go
-│   ├── package.json                    # Configuración React Native + Expo SDK 52
+│   ├── package.json                    # Configuración React Native + Expo SDK 54
 │   ├── app.json                        # Manifiesto Expo iOS / Android
 │   ├── tsconfig.json                   # TypeScript para React Native
 │   ├── App.tsx                         # Navegador Móvil (Bottom Tabs + 11 pantallas M1–M11)
@@ -139,10 +142,11 @@ MangaLa/
 │   └── main.tsx                        # Punto de montaje React 19 (Cloudflare Workers)
 │
 ├── scripts/
-│   ├── setup-rpi.sh                    # Levanta Docker Compose en el RPi (puertos 8090, 5439, 8091)
-│   └── autodeploy-rpi.sh               # Sincronización git de respaldo para el RPi
-├── docker-compose.yml                  # Orquestación RPi: PostgreSQL 16 (5439) + FastAPI (8090) + Adminer (8091)
-├── wrangler.jsonc                      # Configuración de despliegue Web en Cloudflare Workers
+│   ├── setup-rpi.sh                    # Instalación en el RPi: Docker Compose + túnel + auto-despliegue (systemd y cron)
+│   └── autodeploy-rpi.sh               # git pull de main + recarga del backend (lo dispara el webhook o el cron)
+├── docker-compose.yml                  # PostgreSQL 16 + FastAPI + Adminer (solo 127.0.0.1) + cloudflared (perfil "rpi")
+├── .env.example                        # Plantilla de variables y secretos (copiar como .env; .env nunca se sube)
+├── wrangler.jsonc                      # Worker de Cloudflare: assets del Web Studio + binding Workers VPC (MANGALA_API)
 ├── AI_CONTEXT.md                       # Documento Maestro de Contexto Completo para IAs y Desarrolladores
 ├── AGENTS.md                           # Instrucciones automáticas para agentes de IA
 ├── CLAUDE.md                           # Instrucciones automáticas para Claude / Cursor
@@ -234,14 +238,34 @@ pnpm install
 # 2. Correr servidor de desarrollo web local
 pnpm run dev
 
-# 3. Subir cambios a producción (actualiza Cloudflare Workers + Raspberry Pi automáticamente)
+# 3. Subir cambios: trabaja en una rama y abre un Pull Request hacia main.
+#    Al fusionar en main se actualizan Cloudflare Workers y el Raspberry Pi automáticamente.
+git checkout -b feat/hu-xx-descripcion
 git add .
-git commit -m "feat(hu): implementación de historia de usuario"
-git push origin main
+git commit -m "feat(hu-xx): implementación de historia de usuario"
+git push origin feat/hu-xx-descripcion
 ```
 
-### En el Raspberry Pi 8GB (solo si alguna vez reinicias el RPi físicamente)
+En `npm run dev`, Vite reenvía `/api` y `/media` al Worker público (que llega al RPi). Para usar tu propio backend de Docker, define `MANGALA_API_PROXY=http://localhost:8090` en `.env`.
+
+### En el Raspberry Pi 8GB
 ```bash
 cd ~/proyectos/MangaLa
-/bin/bash scripts/setup-rpi.sh
+cp .env.example .env      # solo la primera vez: reemplaza todos los CAMBIAR
+bash scripts/setup-rpi.sh
 ```
+
+---
+
+## 8. Puesta en Marcha: Raspberry Pi + Cloudflare Workers VPC (una sola vez)
+
+1. **Túnel privado:** en el panel de Cloudflare ve a *Workers VPC → Tunnels → Create*, ponle `mangala-rpi` y copia el **token** del comando de instalación en `CLOUDFLARE_TUNNEL_TOKEN` del `.env` del RPi. (No hace falta comprar dominio: el túnel no publica ninguna URL.)
+2. **Servicio VPC:** en tu PC, con `npx wrangler login` hecho:
+   ```bash
+   npx wrangler vpc service create mangala-api --type http --tunnel-id <ID_DEL_TUNEL> --ipv4 127.0.0.1 --http-port 8090
+   ```
+   Copia el `service_id` que devuelve en [`wrangler.jsonc`](./wrangler.jsonc) (`vpc_services[0].service_id`).
+3. **RPi:** completa el resto del `.env` (genera cada secreto con `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`) y ejecuta `bash scripts/setup-rpi.sh`.
+4. **Rotar contraseñas antiguas** (estuvieron publicadas en el repo): `docker compose exec backend python -m app.rotar_contrasenas`. Si la base de datos ya existía, cambia también la de PostgreSQL: `docker compose exec db psql -U mangala_user -d mangala_db -c "ALTER USER mangala_user WITH PASSWORD 'NUEVA'"` y pon la misma en `POSTGRES_PASSWORD`.
+5. **Webhook de GitHub:** *Settings → Webhooks → Add webhook* con URL `https://mangala.miguelhg09.workers.dev/api/webhook/github`, *Content type* `application/json`, *Secret* = `GITHUB_WEBHOOK_SECRET` y solo el evento *push*.
+6. **Verifica:** `https://mangala.miguelhg09.workers.dev/api/health` debe responder `{"status": "ok", ...}`.

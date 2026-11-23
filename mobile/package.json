@@ -2,23 +2,24 @@
   "name": "mangala-mobile-reader",
   "version": "1.0.0",
   "private": true,
-  "description": "App Móvil Oficial de Lectura MangaLa (M1-M11) en React Native (Expo) conectada a FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi.",
+  "description": "App Móvil Oficial de Lectura MangaLa (M1-M11) en React Native (Expo SDK 54) conectada a FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi vía el Worker de Cloudflare.",
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
+    "start:tunel": "expo start --tunnel",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web"
   },
   "dependencies": {
-    "expo": "~52.0.0",
-    "expo-status-bar": "~2.0.0",
-    "react": "18.3.1",
-    "react-native": "0.76.5"
+    "expo": "~54.0.36",
+    "expo-status-bar": "~3.0.9",
+    "react": "19.1.0",
+    "react-native": "0.81.5"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@types/react": "~18.3.12",
-    "typescript": "~5.3.3"
+    "@types/react": "~19.1.0",
+    "typescript": "~5.9.2"
   }
 }

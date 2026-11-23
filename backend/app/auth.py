@@ -10,7 +10,16 @@ from sqlmodel import Session, select
 from .database import get_session
 from .models import User
 
-JWT_SECRET = os.getenv("JWT_SECRET", "balam_jade_ancestral_secret_key_hn_2026")
+# Clave para firmar los JWT. Es OBLIGATORIA y debe venir del entorno (.env), nunca del código:
+# con una clave conocida cualquiera podría fabricar un token de SUPERADMIN.
+# Genera una con:  python -c "import secrets; print(secrets.token_urlsafe(48))"
+_CLAVES_INSEGURAS = {"", "balam_jade_ancestral_secret_key_hn_2026", "cambia_esto"}
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+if JWT_SECRET in _CLAVES_INSEGURAS or len(JWT_SECRET) < 32:
+    raise RuntimeError(
+        "JWT_SECRET no está definido o es inseguro. Defínelo en .env con al menos 32 caracteres "
+        "aleatorios (python -c \"import secrets; print(secrets.token_urlsafe(48))\")."
+    )
 JWT_ALGORITHM = "HS256"
 security = HTTPBearer(auto_error=False)
 
@@ -58,18 +67,11 @@ def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     session: Session = Depends(get_session),
 ) -> User:
+    # Sin token no hay sesión: nunca se "presta" la identidad de otra cuenta.
     if not credentials:
-        prueba_user = session.exec(
-            select(User).where(User.username == "prueba")
-        ).first()
-        if prueba_user:
-            return prueba_user
-        first_user = session.exec(select(User)).first()
-        if first_user:
-            return first_user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token de autenticación requerido.",
+            detail="Inicia sesión para continuar (token de autenticación requerido).",
         )
     try:
         payload = jwt.decode(
@@ -88,6 +90,11 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuario no encontrado.",
         )
+    if user.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"La cuenta @{user.username} se encuentra en estado {user.status}.",
+        )
     return user
 
 
@@ -95,19 +102,9 @@ def get_current_superadmin(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     session: Session = Depends(get_session),
 ) -> User:
-    if not credentials:
-        admin_user = session.exec(
-            select(User).where(User.username == "admin")
-        ).first()
-        if admin_user:
-            return admin_user
+    # Exige un JWT válido de una cuenta con rol SUPERADMIN; no hay cuenta "de respaldo".
     user = get_current_user(credentials, session)
     if user.role != "SUPERADMIN":
-        admin_fallback = session.exec(
-            select(User).where(User.username == "admin")
-        ).first()
-        if admin_fallback:
-            return admin_fallback
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Se requiere rol SUPERADMIN para ejecutar esta operación.",

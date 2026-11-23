@@ -24,9 +24,20 @@ ENV/
 backend/media/*
 !backend/media/.gitkeep
 
-# Environment variables
+# Variables de entorno (secretos): nunca se suben a GitHub
 .env
-.env.production
+.env.*
+!.env.example
+mobile/.env
+mobile/.env.*
+
+# Solicitudes de auto-despliegue del webhook (Raspberry Pi)
+.deploy/*
+!.deploy/.gitkeep
+
+# Expo / React Native
+mobile/node_modules
+mobile/.expo
 
 # Editor directories and files
 .vscode/*
