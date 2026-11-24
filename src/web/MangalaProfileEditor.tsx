@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { Badge, Button, Icon } from "../components/ui";
 import { BANKS_BY_COUNTRY, COLLAB_OPTIONS, LOCAL_CURRENCY, PHONE_PREFIX, ROLES } from "./MangalaActivation";
+import { ImageUploadField } from "./ImageUploadField";
 import { PhoneOtp } from "./PhoneOtp";
 import { StudioSession, StudioSidebar, type WebView } from "./StudioViews";
 
@@ -208,14 +209,8 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
                 <small>{bio.length}/280</small>
               </label>
               <div className="two-fields">
-                <label className="web-field">
-                  <span>Avatar (ruta /media/… o https://)</span>
-                  <input value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} />
-                </label>
-                <label className="web-field">
-                  <span>Banner (ruta /media/… o https://)</span>
-                  <input value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
-                </label>
+                <ImageUploadField label="Avatar" kind="avatar" target="mangala" value={avatarUrl} onChange={setAvatarUrl} />
+                <ImageUploadField label="Banner" kind="banner" target="mangala" value={bannerUrl} onChange={setBannerUrl} />
               </div>
               <div className="two-fields">
                 {SOCIAL.map((s) => (

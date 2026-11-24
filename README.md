@@ -124,6 +124,7 @@ MangaLa/
 │   └── index.ts                        # Worker de Cloudflare: sirve el Web Studio y reenvía /api y /media al RPi (Workers VPC)
 │
 ├── backend/                            # [BACKEND] FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi
+│   ├── README.md                       # Guía del backend: dueños, plantilla de endpoint, reglas de la casa y pruebas
 │   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP)
 │   ├── requirements.txt                # FastAPI, SQLModel, Alembic, Psycopg2, PyJWT, Bcrypt, Pillow
 │   ├── alembic.ini                     # Configuración de las migraciones (ver "Cambiar la base de datos")
@@ -137,6 +138,9 @@ MangaLa/
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
 │       ├── visibility.py               # Reglas de visibilidad: perfil público del autor, candado +16, caps. gratis
+│       ├── validation.py               # Reglas compartidas: errores en español, validación, bitácora, anti-spam
+│       ├── media.py                    # Subida segura de imágenes (límites, sin EXIF, WebP con nombre aleatorio)
+│       ├── jobs.py                     # Tareas automáticas: torneos que inician, preventas vencidas (y las de Dev 2)
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── reports_router.py       # Reportes de la comunidad (M7 / W5) → cola de moderación de SA2

@@ -19,9 +19,17 @@ export interface User {
   status: string;
   token_balance: number;
   has_mangala_pass: boolean;
-  reader_theme_pref: "OLED" | "SEPIA" | "PAPEL";
+  reader_theme_pref: ReaderThemePref;
   reader_font_size: number;
+  reader_font_family?: ReaderFontFamily;
+  reader_line_height?: number;
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  bio?: string;
 }
+
+export type ReaderThemePref = "OLED" | "SEPIA" | "PAPEL";
+export type ReaderFontFamily = "SANS" | "SERIF";
 
 export interface LoginResponse {
   access_token: string;
@@ -390,4 +398,51 @@ export interface RegisterRequest {
 
 export interface RegisterResponse extends LoginResponse {
   is_over_16: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Cuenta y preferencias del lector (PATCH /api/auth/me) — M5A/M5B (HU-22) y M8
+// ---------------------------------------------------------------------------
+/** Solo se envían los campos que cambian. Fecha de nacimiento, correo, usuario y saldo NO se pueden cambiar. */
+export interface UpdateMeRequest {
+  full_name?: string;
+  bio?: string; // hasta 280 caracteres
+  avatar_url?: string | null; // solo /media/... (usa uploadMyImage); null = quitar
+  banner_url?: string | null;
+  reader_theme_pref?: ReaderThemePref;
+  reader_font_size?: number; // 14 a 24
+  reader_font_family?: ReaderFontFamily;
+  reader_line_height?: number; // 1.2 a 2.0
+}
+
+export interface UploadedImage {
+  status: "uploaded";
+  url: string;
+  width: number;
+  height: number;
+  user?: User;
+}
+
+// ---------------------------------------------------------------------------
+// Reportes de contenido (POST /api/reports) — M7 / M5A → cola de moderación SA2
+// ---------------------------------------------------------------------------
+export type ReportTargetType = "REVIEW" | "PAGE_COMMENT" | "WORK" | "CURATED_LIST";
+export type ReportReason = "SPOILER_SIN_MARCAR" | "ACOSO" | "PLAGIO" | "CONTENIDO_PROHIBIDO" | "OTRO";
+
+export interface ReportReasonsResponse {
+  reasons: Record<ReportReason, string>; // texto en español para mostrar
+  target_types: Record<ReportTargetType, string>;
+}
+
+export interface ReportRequest {
+  target_type: ReportTargetType;
+  target_id: number;
+  reason: ReportReason;
+  details?: string; // obligatorio (10+ caracteres) si reason = "OTRO"; máximo 500
+}
+
+export interface ReportResponse {
+  status: "received";
+  report_id: number;
+  message: string;
 }

@@ -57,6 +57,22 @@ export interface AdminTournamentRow {
   /** Obra con más votos verificados: candidata a certificar como ganadora. */
   leaderWorkId?: number;
   leaderLabel?: string;
+  /** Obras inscritas con su puntaje (SA3: evaluación editorial y descalificación). */
+  enrollments: AdminEnrollmentRow[];
+}
+
+export interface AdminEnrollmentRow {
+  workId: number;
+  title: string;
+  penName: string;
+  verifiedVotes: number;
+  verifiedReaders: number;
+  retentionRate: number;
+  ratingAvg: number;
+  editorialScore: number;
+  finalScore: number;
+  isDisqualified: boolean;
+  isWinner: boolean;
 }
 
 export interface AdminUserRow {
@@ -378,6 +394,19 @@ export async function fetchTournaments(): Promise<AdminTournamentRow[]> {
       winnerWorkTitle: t.winner_work_id ? (labelOf(winner) ?? `Obra #${t.winner_work_id}`) : undefined,
       leaderWorkId: leader?.work?.id ? Number(leader.work.id) : undefined,
       leaderLabel: labelOf(leader),
+      enrollments: enrollments.map((e) => ({
+        workId: Number(e.work?.id ?? e.enrollment?.work_id),
+        title: String(e.work?.title ?? `Obra #${e.enrollment?.work_id}`),
+        penName: String(e.author?.pen_name ?? ""),
+        verifiedVotes: Number(e.enrollment?.verified_votes ?? 0),
+        verifiedReaders: Number(e.enrollment?.verified_readers ?? 0),
+        retentionRate: Number(e.enrollment?.retention_rate ?? 0),
+        ratingAvg: Number(e.enrollment?.rating_avg ?? 0),
+        editorialScore: Number(e.enrollment?.editorial_score ?? 0),
+        finalScore: Number(e.enrollment?.final_score ?? 0),
+        isDisqualified: Boolean(e.enrollment?.is_disqualified),
+        isWinner: Boolean(e.enrollment?.is_winner),
+      })),
     };
   });
 }
@@ -394,6 +423,18 @@ export function declareWinner(tournamentId: number, winnerWorkId: number, forceE
   return apiRequest(`/api/admin/tournaments/${tournamentId}/declare-winner`, {
     method: "POST",
     body: JSON.stringify({ winner_work_id: winnerWorkId, force_early_close: forceEarlyClose }),
+  });
+}
+
+/** SA3: evaluación editorial (0–100, el 10 % del puntaje oficial) y descalificación, con motivo. */
+export function reviewEnrollment(
+  tournamentId: number,
+  workId: number,
+  payload: { editorial_score?: number; disqualified?: boolean; reason: string },
+) {
+  return apiRequest(`/api/admin/tournaments/${tournamentId}/enrollments/${workId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
   });
 }
 

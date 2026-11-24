@@ -1,5 +1,5 @@
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr
@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from .. import finance
+from .. import finance, jobs
 from ..auth import calculate_is_over_16, get_current_superadmin, hash_password
 from ..database import get_session
 from ..models import (
@@ -15,7 +15,6 @@ from ..models import (
     Chapter,
     CommerceOrder,
     ContentReport,
-    CommerceOrderItem,
     Country,
     CreatorEarning,
     CreatorPayoutWithdrawal,
@@ -27,7 +26,6 @@ from ..models import (
     PresaleCampaign,
     SecurityAuditLog,
     Tag,
-    TokenLedger,
     TokenPackage,
     TournamentEdition,
     TournamentEnrollment,
@@ -37,6 +35,7 @@ from ..models import (
     WorkTag,
 )
 from ..visibility import public_profile
+from ..validation import audit, bad, choice, clean_text, naive_utc
 from .auth_router import MIN_AGE, USERNAME_RE, validate_password
 
 router = APIRouter(
@@ -86,6 +85,14 @@ class DeclareWinnerRequest(BaseModel):
     unit_price_usd: Optional[float] = None
     # El torneo todavía no cierra: hay que confirmarlo explícitamente para certificar antes de tiempo.
     force_early_close: bool = False
+
+
+class EnrollmentReviewRequest(BaseModel):
+    """SA3: entradas del SuperAdmin para el puntaje oficial (HU-23: 10 % evaluación editorial)."""
+
+    editorial_score: Optional[float] = None  # 0 a 100
+    disqualified: Optional[bool] = None
+    reason: str
 
 
 class PricingBatchUpdateItem(BaseModel):
@@ -154,38 +161,13 @@ ADMIN_GRANT_MAX_TOKENS = 1000
 TAG_RE = re.compile(r"^#[\w-]{2,40}$")
 
 
-def _bad(detail: str, code: int = status.HTTP_400_BAD_REQUEST):
-    raise HTTPException(status_code=code, detail=detail)
-
-
-def _text(value: Optional[str], field: str, max_len: int, min_len: int = 1) -> str:
-    """Texto obligatorio sin espacios sobrantes y con largo controlado."""
-    clean = (value or "").strip()
-    if len(clean) < min_len:
-        _bad(f"{field}: escribe al menos {min_len} caracteres." if min_len > 1 else f"{field} es obligatorio.")
-    if len(clean) > max_len:
-        _bad(f"{field} admite hasta {max_len} caracteres.")
-    return clean
-
-
-def _choice(value: Optional[str], options: tuple, field: str) -> str:
-    clean = (value or "").strip().upper()
-    if clean not in options:
-        _bad(f"{field} no válido. Usa: {', '.join(options)}.")
-    return clean
-
-
-def _naive_utc(value: datetime) -> datetime:
-    """Las fechas se guardan en UTC sin zona; si llegan con zona horaria se convierten."""
-    if value.tzinfo is not None:
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value
+# Validaciones compartidas con el resto de routers (app/validation.py).
+_bad, _text, _choice, _naive_utc = bad, clean_text, choice, naive_utc
 
 
 def _audit(session: Session, admin: User, action: str, details: str,
            target_user_id: Optional[int] = None, severity: str = "INFO") -> None:
-    session.add(SecurityAuditLog(actor_user_id=admin.id, action=action, target_user_id=target_user_id,
-                                 severity=severity, details=details))
+    audit(session, admin.id, action, details, target_user_id=target_user_id, severity=severity)
 
 
 def _guard_target(admin: User, target: User, action: str) -> None:
@@ -389,54 +371,10 @@ def settle_presale_campaign(
                    f"({campaign.reserved_copies}/{campaign.goal_copies}).",
         )
 
-    order_ids = session.exec(
-        select(CommerceOrderItem.order_id).where(CommerceOrderItem.presale_campaign_id == campaign.id)
-    ).all()
-    orders = session.exec(
-        select(CommerceOrder).where(CommerceOrder.id.in_(list(set(order_ids))), CommerceOrder.escrow_status == "HELD_ESCROW")
-    ).all() if order_ids else []
-
-    refunded_usd = 0.0
-    if goal_reached:
-        campaign.escrow_status = "IN_PRINTING"
-        for order in orders:
-            order.escrow_status = "COMPLETED"
-            session.add(order)
-    else:
-        campaign.escrow_status = "REFUNDED"
-        for order in orders:
-            order.escrow_status = "REFUNDED"
-            order.refunded_at = now
-            refunded_usd += order.total_usd
-            session.add(order)
-            # creator_earnings es de solo inserción: se inserta la fila contraria de cada ganancia.
-            for e in session.exec(
-                select(CreatorEarning).where(CreatorEarning.order_id == order.id, CreatorEarning.source_type == "PRESALE")
-            ).all():
-                session.add(CreatorEarning(
-                    mangala_profile_id=e.mangala_profile_id, source_type="PRESALE", work_id=e.work_id,
-                    order_id=order.id, gross_usd=-e.gross_usd, store_fee_usd=-e.store_fee_usd,
-                    platform_fee_usd=-e.platform_fee_usd, split_pct=e.split_pct, net_usd=-e.net_usd,
-                    available_at=e.available_at,
-                ))
-    session.add(campaign)
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="PRESALE_SETTLED",
-            severity="INFO" if goal_reached else "WARN",
-            details=f"Preventa '{campaign.edition_title}': {campaign.reserved_copies}/{campaign.goal_copies} copias -> "
-                    f"{campaign.escrow_status}. Pedidos: {len(orders)}. Reembolsado: ${refunded_usd:.2f} USD.",
-        )
-    )
+    result = finance.settle_presale(session, campaign, admin.id)
     session.commit()
     session.refresh(campaign)
-    return {
-        "status": campaign.escrow_status,
-        "campaign": campaign,
-        "orders_affected": len(orders),
-        "refunded_usd": finance.usd(refunded_usd),
-    }
+    return {**result, "campaign": campaign}
 
 
 # ==============================================================================
@@ -993,6 +931,59 @@ def declare_tournament_winner_and_open_presale(
             "presale_existing": presale_existing, "early_close": early}
 
 
+@router.put("/tournaments/{tournament_id}/enrollments/{work_id}")
+def review_tournament_enrollment(
+    tournament_id: int,
+    work_id: int,
+    payload: EnrollmentReviewRequest,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA3 (HU-36): el SuperAdmin asigna la evaluación editorial (0–100, el 10 % del puntaje oficial
+    40/35/15/10 que calcula Dev 2) y puede descalificar o reincorporar una obra, siempre con motivo.
+    No se permite después de certificar al ganador (el torneo ya está cerrado).
+    """
+    tournament = session.get(TournamentEdition, tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+    if tournament.status in ("CLOSED", "CANCELLED"):
+        _bad(f"El torneo está {tournament.status}: sus puntajes ya no se pueden cambiar.", status.HTTP_409_CONFLICT)
+    enrollment = session.exec(
+        select(TournamentEnrollment).where(
+            TournamentEnrollment.tournament_id == tournament.id, TournamentEnrollment.work_id == work_id
+        ).with_for_update().execution_options(populate_existing=True)
+    ).first()
+    if not enrollment:
+        raise HTTPException(status_code=404, detail="Esa obra no está inscrita en este torneo.")
+    if payload.editorial_score is None and payload.disqualified is None:
+        _bad("Indica la evaluación editorial o si la obra queda descalificada.")
+    reason = _text(payload.reason, "El motivo", 300, min_len=5)
+
+    changes = []
+    if payload.editorial_score is not None:
+        score = round(float(payload.editorial_score), 1)
+        if not 0 <= score <= 100:
+            _bad("La evaluación editorial va de 0 a 100.")
+        if score != enrollment.editorial_score:
+            changes.append(f"evaluación editorial {enrollment.editorial_score:g} -> {score:g}")
+            enrollment.editorial_score = score
+    if payload.disqualified is not None and payload.disqualified != enrollment.is_disqualified:
+        changes.append("descalificada" if payload.disqualified else "reincorporada")
+        enrollment.is_disqualified = payload.disqualified
+    if not changes:
+        _bad("No hay cambios que guardar.", status.HTTP_409_CONFLICT)
+
+    work = session.get(Work, work_id)
+    session.add(enrollment)
+    _audit(session, admin, "TOURNAMENT_ENROLLMENT_REVIEWED",
+           f"Torneo '{tournament.name}', obra '{work.title if work else work_id}': {', '.join(changes)}. Motivo: {reason}",
+           severity="WARN" if enrollment.is_disqualified else "INFO")
+    session.commit()
+    session.refresh(enrollment)
+    return {"status": "updated", "enrollment": enrollment}
+
+
 # ==============================================================================
 # SA4 — MOTOR DE PRECIOS DE TOKENS, PAQUETES Y COMISIONES
 # ==============================================================================
@@ -1417,3 +1408,27 @@ def admin_delete_user(
            target_user_id=user.id, severity="CRITICAL")
     session.commit()
     return {"status": "deleted", "user_id": user.id, "username": user.username}
+
+
+# ==============================================================================
+# Tareas automáticas (app/jobs.py) — estado y ejecución manual
+# ==============================================================================
+@router.get("/jobs")
+def list_background_jobs(admin: User = Depends(get_current_superadmin)):
+    """Estado de las tareas automáticas: cada cuánto corren, la última ejecución y su resultado."""
+    return {"enabled": jobs.enabled(), "jobs": [task.as_dict() for task in jobs.JOBS.values()]}
+
+
+@router.post("/jobs/{name}/run")
+def run_background_job_now(
+    name: str,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """Corre una tarea automática ahora mismo (queda en la bitácora)."""
+    if name not in jobs.JOBS:
+        raise HTTPException(status_code=404, detail=f"No existe la tarea '{name}'.")
+    task = jobs.run_job(name)
+    _audit(session, admin, "JOB_RUN_MANUAL", f"Tarea '{name}' ejecutada a mano: {task.last_summary}")
+    session.commit()
+    return task.as_dict()

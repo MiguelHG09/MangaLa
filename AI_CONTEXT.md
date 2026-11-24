@@ -193,7 +193,8 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `POST /api/auth/register` — Registro nativo con las validaciones de arriba. Devuelve JWT e `is_over_16`.
 - `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` o `"W3"` si es `MANGALA` con perfil. Todos los endpoints con `get_current_user` exigen JWT (sin token → `401`); los de `/api/admin` exigen rol `SUPERADMIN` (`403`).
 - `GET /api/auth/me` — Devuelve el perfil normalizado completo (usuario, país, perfil Mangala, `#Tags`, Top 4 Pasaporte, medallas, bóveda AES-256 e historial de `Tokens`).
-- `PATCH /api/auth/me` — Edita nombre, avatar, banner, bio y preferencias del lector (tema, letra, interlineado). Cualquier otro campo (`birth_date`, correo, saldo…) → `400`.
+- `PATCH /api/auth/me` — Edita nombre, avatar, banner, bio y preferencias del lector (tema, letra, interlineado). Cualquier otro campo (`birth_date`, correo, saldo…) → `400`. Avatar y banner solo aceptan imágenes ya subidas a MangaLa (`/media/...`), no enlaces externos.
+- `POST /api/auth/me/media` — Sube avatar o banner (`multipart`: `file`, `kind = avatar | banner`, `target = account | mangala`). JPG, PNG o WebP (5 MB / 8 MB); el servidor la limpia (sin EXIF), la reescala, la guarda como WebP con nombre aleatorio y borra la anterior.
 - `POST /api/auth/phone/request-otp` — Envía un código de 6 dígitos (vence en 10 min; máximo 3 cada 10 min y 1 por minuto). El código se guarda como HMAC, nunca en claro.
 - `POST /api/auth/phone/verify` — Confirma el código (5 intentos por código).
 - `POST /api/auth/activate-mangala` — Crea el perfil Mangala (`409` si ya existe). Exige OTP verificado en las últimas 24 h y Declaración Jurada.
@@ -240,12 +241,14 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 ### 6.5 Consola SuperAdmin ([`backend/app/routers/admin_router.py`](./backend/app/routers/admin_router.py))
 - `GET /api/admin/dashboard` — `SA1`: cifras reales desde `commerce_orders` y `creator_earnings` (GMV, comisiones de tienda, ingreso neto de plataforma, *Balam Escrow*, Tokens en circulación y retiros pendientes primero).
 - `POST /api/admin/payouts/{withdrawal_id}/review` — `SA1`: `PENDING_REVIEW` → `APPROVED` / `PAID` / `REJECTED`; `APPROVED` → `PAID` / `REJECTED`. `PAID` y `REJECTED` son finales; rechazar devuelve el monto al saldo del autor.
-- `POST /api/admin/presales/{campaign_id}/settle` — Cierra una preventa: meta alcanzada → `IN_PRINTING`; sin meta al vencer el plazo → `REFUNDED` (reembolso del 100 % y ganancias compensadas).
+- `POST /api/admin/presales/{campaign_id}/settle` — Cierra una preventa: meta alcanzada → `IN_PRINTING`; sin meta al vencer el plazo → `REFUNDED` (reembolso del 100 % y ganancias compensadas). La tarea automática `preventas_vencidas` hace lo mismo sola cuando vence el plazo.
 - `GET /api/admin/catalog` — Catálogo maestro por autor, categorías, `#Tags` y bitácora editorial para `SA2`.
 - `PUT /api/admin/works/{work_id}/moderation` — Pone una obra en `"En Revisión"` (`IN_REVIEW`), la libera/publica (`PUBLISHED`) o edita su ficha en `SA2`. Valida estado, clasificación (sin `+18`), categoría activa y motivo obligatorio.
 - `GET /api/admin/reports?status=OPEN|RESOLVED|ALL` — `SA2` (`HU-35`): cola de reportes con vista previa del contenido, quién reporta y cuántos reportes abiertos tiene.
 - `POST /api/admin/reports/{id}/resolve` — `{decision: HIDE | KEEP, note}`. `HIDE` oculta la reseña o el comentario (`is_hidden_by_admin`), suspende la obra (con bitácora editorial) o vuelve privada la lista. Cierra todos los reportes abiertos del mismo contenido.
 - `POST /api/admin/categories`, `POST /api/admin/tags`, `DELETE /api/admin/tags/{tag_id}` — Gestión de categorías y `#Tags` en `SA2`.
+- `PUT /api/admin/tournaments/{id}/enrollments/{work_id}` — `SA3`: `{editorial_score (0–100), disqualified, reason}`. La evaluación editorial es el 10 % del puntaje oficial (40/35/15/10, lo calcula Dev 2); una obra descalificada sale del top público y no puede ganar. No se permite con el torneo cerrado.
+- `GET /api/admin/jobs`, `POST /api/admin/jobs/{nombre}/run` — Estado de las tareas automáticas (`backend/app/jobs.py`: `torneos_programados`, `preventas_vencidas`) y ejecución manual.
 - `GET /api/admin/tournaments`, `POST /api/admin/tournaments`, `POST /api/admin/tournaments/{id}/declare-winner` — Gestión de torneos y certificación de ganador en `SA3`. Crear valida fechas en orden (inicio < congelación < cierre, 7–62 días), liga, formato y umbrales *Proof-of-Read*; nace `SCHEDULED` o `ACTIVE`. Certificar exige obra inscrita, publicada, sin descalificar y con el mínimo de lectores verificados; antes de la fecha de cierre pide `force_early_close: true`. La preventa abre con 0 copias, el precio de `SA4` (`PRESALE_UNIT_USD`) y cierre a 30 días.
 - `GET /api/admin/pricing`, `PUT /api/admin/pricing`, `PUT /api/admin/token-packages/{id}` — Configuración de precios por `Tokens` y comisiones en `SA4`. Valida: nada negativo, porcentajes 0–100, Tokens enteros ≥ 1, paquetes con precio > 0. Cambiar `EXCHANGE_RATE_HNL` actualiza también `countries` (HN).
 - `GET /api/admin/users`, `POST /api/admin/users`, `PUT /api/admin/users/{id}/status` (`ACTIVE | SUSPENDED` + motivo), `DELETE /api/admin/users/{id}` — Gestión de usuarios y bitácora `security_audit_logs` en `SA5`, con auto-protección (ver las reglas de 6.1).
@@ -294,6 +297,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
+   - Lee primero [`backend/README.md`](./backend/README.md): dueños de cada archivo, plantilla de endpoint y reglas de la casa (errores con `validation.py`, imágenes con `media.py`, tareas periódicas con `jobs.py`, dinero solo con `finance.py`, pruebas con `tests/apoyo.py`).
    - Usa siempre `Session = Depends(get_session)` de SQLModel.
    - Si agregas o cambias una tabla o columna en `backend/app/models.py`, genera una **migración de Alembic** (`docker compose exec backend alembic revision --autogenerate --rev-id 000N -m "..."`), revísala y haz commit de los dos archivos. El Raspberry Pi la aplica solo al arrancar tras el merge. Guía completa: README → "Cambiar la base de datos (migraciones)". **Nunca** edites una migración que ya está en `main`.
 3. **Si trabajas en Frontend Web (`src/App.tsx` o `src/admin/SuperAdmin.tsx`) o App Móvil (Expo):**

@@ -4,6 +4,7 @@ import { MangalaActivation } from "../web/MangalaActivation";
 import { WebRegister } from "../web/WebRegister";
 import { KycQueue } from "./KycQueue";
 import { ReportsQueue } from "./ReportsQueue";
+import { TournamentEnrollments } from "./TournamentEnrollments";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
 import {
   type AdminCategoryRow,
@@ -669,6 +670,7 @@ export function SuperAdminConsole({
       prizeDescription:
         "Financiamiento de Pre-orden Física (100 copias en Balam Escrow) + Línea de Merch Oficial",
       winnerWorkTitle: "El Último Nahual (@prueba_hn)",
+      enrollments: [],
     },
     {
       id: 2,
@@ -685,6 +687,7 @@ export function SuperAdminConsole({
       presaleGoalCopies: 100,
       prizeDescription:
         "Boost Editorial 48h + Pre-orden Física de 100 copias + Insignia Campeón Novato",
+      enrollments: [],
     },
   ]);
   const [tourName, setTourName] = useState(
@@ -2265,6 +2268,12 @@ export function SuperAdminConsole({
                       <p style={{ margin: "0 0 12px", fontSize: "13px" }}>
                         <b>Premio:</b> {t.prizeDescription}
                       </p>
+                      <TournamentEnrollments
+                        tournament={t}
+                        notify={notify}
+                        notifyError={notifyError}
+                        onChanged={() => refresh("tournaments", "users")}
+                      />
                       {t.winnerWorkTitle ? (
                         <div
                           style={{

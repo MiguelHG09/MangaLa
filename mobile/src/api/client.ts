@@ -24,6 +24,12 @@ import type {
   ReviewsResponse,
   TournamentResponse,
   WorkDetail,
+  ReportReasonsResponse,
+  ReportRequest,
+  ReportResponse,
+  UpdateMeRequest,
+  UploadedImage,
+  User,
 } from "./types";
 
 export const API_BASE_URL = (
@@ -217,4 +223,66 @@ export function cancelSubscription(subscriptionId: number) {
     `/api/payments/subscriptions/${subscriptionId}/cancel`,
     { method: "POST" },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Cuenta del lector (auth_router.py) — M8 y ajustes del lector M5A/M5B (HU-22)
+// ---------------------------------------------------------------------------
+
+/**
+ * Guarda cambios de la cuenta: nombre, bio y preferencias del lector (tema OLED/Sepia/Papel,
+ * tamaño de letra 14–24, tipografía SANS/SERIF, interlineado 1.2–2.0). Envía solo lo que cambia.
+ * Errores 400 traen el motivo en español (ApiError.message).
+ */
+export function updateMe(changes: UpdateMeRequest) {
+  return apiRequest<{ status: string; user: User }>("/api/auth/me", { method: "PATCH", body: changes });
+}
+
+/**
+ * Sube el avatar o el banner del lector (M8). `uri` es la imagen elegida con expo-image-picker.
+ * El servidor acepta JPG, PNG o WebP (avatar hasta 5 MB, banner hasta 8 MB), borra los metadatos
+ * (GPS, modelo del teléfono), la guarda como WebP y reemplaza la anterior.
+ */
+export async function uploadMyImage(uri: string, kind: "avatar" | "banner", mimeType = "image/jpeg") {
+  const form = new FormData();
+  const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  // En React Native un archivo se adjunta como { uri, name, type }.
+  form.append("file", { uri, name: `${kind}.${extension}`, type: mimeType } as unknown as Blob);
+  form.append("kind", kind);
+  form.append("target", "account");
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/auth/me/media`, {
+      method: "POST",
+      headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: form,
+    });
+  } catch {
+    throw new ApiError("No pudimos conectar con el servidor de MangaLa. Revisa tu conexión e inténtalo de nuevo.", 0);
+  }
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+    if (response.status === 401 && token) onUnauthorized();
+    throw new ApiError(readErrorDetail(errorBody, response.status), response.status);
+  }
+  return (await response.json()) as UploadedImage;
+}
+
+// ---------------------------------------------------------------------------
+// Reportes de contenido (reports_router.py) — M7 y M5A → cola de moderación SA2
+// ---------------------------------------------------------------------------
+
+/** Motivos y tipos de contenido con su texto en español, para armar el menú "Reportar" (público). */
+export function getReportReasons() {
+  return apiRequest<ReportReasonsResponse>("/api/reports/reasons", { auth: false });
+}
+
+/**
+ * Reporta una reseña, un comentario en página, una obra o una lista curada.
+ * Errores esperados (ApiError.status): 400 propio contenido o datos inválidos · 404 ya no existe
+ * · 409 ya lo reportaste y sigue en revisión · 429 demasiados reportes hoy.
+ */
+export function reportContent(report: ReportRequest) {
+  return apiRequest<ReportResponse>("/api/reports", { method: "POST", body: report });
 }

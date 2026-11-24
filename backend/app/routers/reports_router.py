@@ -9,16 +9,16 @@ Para M7 (App Móvil) y W5 (Web Studio):
     POST /api/reports  {"target_type": "REVIEW", "target_id": 12, "reason": "SPOILER_SIN_MARCAR", "details": "..."}
     GET  /api/reports/reasons  → motivos válidos con su texto en español
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
-from sqlalchemy import func
 from sqlmodel import Session, select
 
 from ..auth import get_current_user
 from ..database import get_session
 from ..models import ContentReport, CuratedList, PageComment, TournamentVote, User, Work
+from ..validation import bad as _bad, check_rate, optional_text
 from ..visibility import is_author_or_admin, is_work_visible
 from .admin_router import REPORT_REASON_LABELS, REPORT_TARGET_LABELS
 
@@ -32,10 +32,6 @@ class ReportCreateRequest(BaseModel):
     target_id: int
     reason: str  # SPOILER_SIN_MARCAR | ACOSO | PLAGIO | CONTENIDO_PROHIBIDO | OTRO
     details: str = ""
-
-
-def _bad(detail: str, code: int = status.HTTP_400_BAD_REQUEST):
-    raise HTTPException(status_code=code, detail=detail)
 
 
 @router.get("/reasons")
@@ -57,9 +53,7 @@ def create_content_report(
     reason = (payload.reason or "").strip().upper()
     if reason not in REPORT_REASON_LABELS:
         _bad(f"Motivo no válido. Usa: {', '.join(REPORT_REASON_LABELS)}.")
-    details = (payload.details or "").strip()
-    if len(details) > 500:
-        _bad("El detalle admite hasta 500 caracteres.")
+    details = optional_text(payload.details, "El detalle", 500)
     if reason == "OTRO" and len(details) < 10:
         _bad("Cuéntanos brevemente qué pasa (mínimo 10 caracteres) cuando el motivo es 'Otro'.")
 
@@ -99,14 +93,8 @@ def create_content_report(
     ).first()
     if duplicate:
         _bad("Ya reportaste este contenido; el equipo de MangaLa lo está revisando.", status.HTTP_409_CONFLICT)
-    today_count = session.exec(
-        select(func.count(ContentReport.id)).where(
-            ContentReport.reporter_user_id == current_user.id,
-            ContentReport.created_at >= datetime.utcnow() - timedelta(hours=24),
-        )
-    ).one()
-    if today_count >= REPORTS_PER_DAY:
-        _bad("Enviaste muchos reportes hoy. Inténtalo de nuevo mañana.", status.HTTP_429_TOO_MANY_REQUESTS)
+    check_rate(session, ContentReport, ContentReport.reporter_user_id, current_user.id, REPORTS_PER_DAY,
+               timedelta(hours=24), "Enviaste muchos reportes hoy. Inténtalo de nuevo mañana.")
 
     report = ContentReport(
         reporter_user_id=current_user.id,

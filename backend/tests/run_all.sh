@@ -13,6 +13,8 @@ cd "$(dirname "$0")/.."
 : "${PG_ADMIN_URL:?Define PG_ADMIN_URL (ver el encabezado de este archivo)}"
 PY="${PYTHON:-python}"
 export PYTHONPATH="$PWD"
+# Las tareas automáticas (app/jobs.py) no corren solas durante las pruebas; se prueban a mano.
+export MANGALA_JOBS="${MANGALA_JOBS:-off}"
 
 total_ok=0
 suites_con_fallos=()
