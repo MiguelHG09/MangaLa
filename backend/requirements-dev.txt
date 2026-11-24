@@ -1,0 +1,3 @@
+# Dependencias solo para correr las pruebas (tests/run_all.sh). No se instalan en el Raspberry Pi.
+-r requirements.txt
+httpx==0.28.1

@@ -8,6 +8,18 @@
  */
 import { useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { QR } from "../web/StudioViews";
+
+/** Campo de solo lectura (vista previa del checkout simulado). */
+function Field({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <label className="web-field">
+      <span>{label}</span>
+      <input value={value} readOnly />
+      {note && <small>{note}</small>}
+    </label>
+  );
+}
 
 export type MobileView = "M1" | "M2" | "M3" | "M4" | "M5A" | "M6" | "M10" | "M7" | "M8" | "M9" | "M11";
 

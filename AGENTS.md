@@ -13,3 +13,4 @@ Antes de realizar cualquier cambio en este repositorio, **DEBES leer [`AI_CONTEX
    - **CERO archivos `.PDF`** (rechazar con HTTP 400; convertir imágenes a `.webp` + sello `SHA-256`).
    - **CERO emojis de sistema en UI** (usar siempre `<Icon name="..." />` de `src/components/ui.tsx`).
    - **Puertos fijos en Raspberry Pi (solo 127.0.0.1):** `8090` (FastAPI), `5439` (PostgreSQL 16), `8091` (Adminer). El acceso público es únicamente `https://mangala.miguelhg09.workers.dev/api` (Workers VPC).
+4. **Publicar sin acceso al Raspberry Pi:** trabaja en una rama y abre un Pull Request. GitHub Actions (`.github/workflows/pruebas.yml`) debe quedar en verde: pruebas del backend en PostgreSQL 16 (`backend/tests/run_all.sh`), `tsc` + build de la web y `tsc` del móvil. Si cambias `backend/app/models.py`, incluye su migración de Alembic. Si agregas reglas o rutas al backend, agrega sus comprobaciones en `backend/tests/`.
