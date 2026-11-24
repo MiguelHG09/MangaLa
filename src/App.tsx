@@ -1,7 +1,7 @@
 /**
  * ENTRYPOINT DEL FRONTEND WEB (CLOUDFLARE WORKERS)
  * Separa claramente los 3 módulos del cliente Web:
- * 1. `./web/StudioViews` -> Mangala Web Studio para Autores (W1, W3, W4, W5A, W6, W7)
+ * 1. `./web/Landing` -> Landing pública W1 · `./web/StudioViews` -> Mangala Web Studio (W3, W4, W5A, W6, W7)
  * 2. `./admin/SuperAdmin` -> Consola Central SuperAdmin (SA1-SA5) y Login Unificado (W2)
  * 3. `./simulator/MobilePreviewSimulator` -> Modal Simulador cuando el autor en W5A/W7 previsualiza su obra
  *
@@ -16,9 +16,7 @@ import {
   type SuperAdminTab,
 } from "./admin/SuperAdmin";
 import {
-  QR,
   StudioSession,
-  W1,
   W3,
   W4,
   W5,
@@ -27,6 +25,7 @@ import {
   type WebView,
 } from "./web/StudioViews";
 import { W2P } from "./web/MangalaProfileEditor";
+import { DownloadAppModal, W1 } from "./web/Landing";
 import { clearSessionToken, fetchCurrentUser, getSessionToken } from "./api/client";
 import {
   M1,
@@ -47,6 +46,8 @@ const VIEW_KEY = "mangala_web_view";
 
 function readSavedView(): WebView {
   try {
+    // HU-01.3: el enlace directo /studio/login abre el acceso al Mangala Web Studio (W2).
+    if (window.location.pathname.startsWith("/studio")) return "W2";
     return (sessionStorage.getItem(VIEW_KEY) as WebView | null) || "W1";
   } catch {
     return "W1";
@@ -88,7 +89,14 @@ export default function App() {
     };
   }, []);
   const [mobilePreviewModal, setMobilePreviewModal] = useState<MobileView | null>(null);
-  const [showDownloadAppModal, setShowDownloadAppModal] = useState(false);
+  // HU-01.1: el QR de la landing abre /?descargar=1 en el celular → se muestra la descarga.
+  const [showDownloadAppModal, setShowDownloadAppModal] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).has("descargar");
+    } catch {
+      return false;
+    }
+  });
   const [toast] = useState("");
   const [tokens, setTokens] = useState(250);
   const [checkoutCategory, setCheckoutCategory] = useState<"tokens" | "presale" | "pass">("tokens");
@@ -205,55 +213,13 @@ export default function App() {
       </div>
 
       {showDownloadAppModal && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setShowDownloadAppModal(false)}
-        >
-          <div
-            className="card publish-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="success-ring">
-              <Icon name="phone" size={34} />
-            </div>
-            <Badge tone="gold">APP MÓVIL LECTOR · REACT NATIVE (EXPO)</Badge>
-            <h2>Descarga MangaLa en tu Celular</h2>
-            <p>
-              La experiencia de lectura inmersiva, desbloqueo con Tokens y voto
-              Proof-of-Read vive en nuestra App Móvil oficial en la carpeta{" "}
-              <code>/mobile</code> (React Native + Expo para iOS y Android).
-            </p>
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                margin: "18px 0",
-              }}
-            >
-              <div className="qr-card" style={{ maxWidth: "320px" }}>
-                <QR />
-                <span>
-                  <b>Escanea con Expo Go / Cámara</b>
-                  Disponible para iOS y Android · 100% libre de anuncios
-                </span>
-              </div>
-            </div>
-            <div className="modal-actions">
-              <Button onClick={() => setShowDownloadAppModal(false)}>
-                Cerrar
-              </Button>
-              <Button
-                primary
-                onClick={() => {
-                  setShowDownloadAppModal(false);
-                  goWeb("W2");
-                }}
-              >
-                Soy Autor · Ir al Mangala Web Studio →
-              </Button>
-            </div>
-          </div>
-        </div>
+        <DownloadAppModal
+          onClose={() => setShowDownloadAppModal(false)}
+          onAuthor={() => {
+            setShowDownloadAppModal(false);
+            goWeb("W2");
+          }}
+        />
       )}
 
       {mobilePreviewModal && (

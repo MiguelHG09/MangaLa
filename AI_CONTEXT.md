@@ -167,6 +167,13 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 ## 6. Catálogo Completo de Endpoints REST (FastAPI)
 
+### 6.00 Público para la landing W1 — sin sesión ([`backend/app/routers/public_router.py`](./backend/app/routers/public_router.py))
+- `GET /api/public/tournament/top?limit=5` — HU-01.2: Top por liga de las ediciones activas, ordenado por el puntaje oficial (40 % votos · 35 % retención · 15 % estrellas · 10 % editorial). Trae `server_time` y `ends_at` para la cuenta regresiva. Excluye obras no publicadas y descalificadas.
+- `GET /api/public/presales` — Preventas abiertas (y las que ya van a imprenta) con copias en vivo y `progress_pct`.
+- `GET /api/public/works/{id}/preview` — HU-01.2 DoD-3: primeras 3 páginas (o 3 párrafos de novela) del capítulo 1, con `app_deep_link` y `download_url`. Las obras `PLUS_16` responden `age_gate: true` sin contenido.
+- Todas con `Cache-Control` público corto y sin datos privados del autor.
+- Web: [`src/web/Landing.tsx`](./src/web/Landing.tsx) (W1). Los enlaces de tiendas se configuran con `VITE_APP_ANDROID_URL`, `VITE_APP_IOS_URL` y `VITE_APP_APK_URL` (variables de build en Cloudflare); sin ellas la landing dice que la App está en beta. `/studio/login` abre el acceso al Web Studio y `/?descargar=1` abre el modal de descarga (es lo que abre el QR).
+
 ### 6.0 Salud, Estado 3FN y Auto-Deploy ([`backend/app/main.py`](./backend/app/main.py))
 - `GET /api/health` — Verifica el estado del servidor (sin credenciales ni datos de usuarios).
 - `GET /api/database/schema-status` — Devuelve el conteo en vivo de filas en todas las tablas normalizadas de PostgreSQL 16.
@@ -251,7 +258,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - **`SA5` (`HU-38`):** Seguridad de Usuarios (Crear, Suspender, Reactivar o Borrar Lectores y Autores), Verificación KYC Mangala y Bitácora Inmutable `security_audit_logs`.
 
 ### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx))
-- **`W1` (`HU-10`):** Landing Page Comercial + Showcase del Torneo en Vivo + Modal QR de Descarga de App Móvil (React Native Expo).
+- **`W1` (`HU-10`):** Landing pública ([`src/web/Landing.tsx`](./src/web/Landing.tsx)): Top 5 por liga del Torneo en vivo con cuenta regresiva, preventas en Balam Escrow, vista previa de 3 páginas con candado y QR real de descarga de la App (oculto en celulares, donde se prioriza la tienda del sistema).
 - **`W2` (`HU-03`, `HU-04`):** Login Unificado Web (`admin` → `SA1`, `prueba` → `W3` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)) + Activación KYC de Creador Mangala y Declaración Jurada.
 - **`W3` (`HU-24`, `HU-25`):** Dashboard de Analítica Editorial y Embudo de Retención Página por Página (`01` a `18`) con alerta de caída en Pág. 09.
 - **`W4` (`HU-12`, `HU-13`):** Creación de Ficha de Obra Original, selector de formato, clasificación de edad (`+18` prohibido), Categoría y `#Tags`.

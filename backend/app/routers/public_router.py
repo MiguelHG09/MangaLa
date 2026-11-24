@@ -1,0 +1,202 @@
+"""
+Datos públicos para la landing W1 (HU-10 · HU-01.1, HU-01.2, HU-01.3). Sin sesión y de solo lectura.
+
+- GET /api/public/tournament/top   → Top 5 por liga del Torneo Mensual con cuenta regresiva.
+- GET /api/public/presales         → Preventas físicas abiertas en Balam Escrow (copias en vivo).
+- GET /api/public/works/{id}/preview → Primeras 3 páginas o párrafos gratis para el modal de vista previa.
+
+Reglas:
+- Solo obras PUBLICADAS; nunca datos privados del autor (teléfono, banco, saldos).
+- Obras +16: aparecen en el ranking con la portada marcada, pero su vista previa NO se muestra
+  a visitantes anónimos (hay que abrirla en la App con una cuenta +16).
+- Respuestas con caché corta (Cache-Control) para que la landing cargue rápido.
+"""
+import re
+from datetime import datetime
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlmodel import Session, select
+
+from ..database import get_session
+from ..models import (
+    Chapter,
+    ChapterPage,
+    MangalaProfile,
+    PresaleCampaign,
+    TournamentEdition,
+    TournamentEnrollment,
+    User,
+    Work,
+)
+from .reader_router import _tournament_phase
+
+router = APIRouter(prefix="/api/public", tags=["0. Público · Landing W1 (sin sesión)"])
+
+PREVIEW_PAGES = 3
+PREVIEW_PARAGRAPHS = 3
+PUBLIC_SITE = "https://mangala.miguelhg09.workers.dev"
+
+
+def _cache(response: Response, seconds: int) -> None:
+    response.headers["Cache-Control"] = f"public, max-age={seconds}"
+
+
+def _author(session: Session, work: Work) -> dict:
+    profile = session.get(MangalaProfile, work.author_profile_id)
+    user = session.get(User, profile.user_id) if profile else None
+    return {
+        "pen_name": profile.pen_name if profile else None,
+        "display_name": profile.display_name if profile else None,
+        "country_code": user.country_code if user else None,
+    }
+
+
+def _work_card(session: Session, work: Work) -> dict:
+    return {
+        "id": work.id,
+        "title": work.title,
+        "slug": work.slug,
+        "cover_url": work.cover_url or None,
+        "format": work.format,
+        "age_rating": work.age_rating,
+        "is_plus16": work.age_rating == "PLUS_16",
+        "author": _author(session, work),
+    }
+
+
+@router.get("/tournament/top")
+def tournament_top(
+    response: Response,
+    limit: int = Query(default=5, ge=1, le=10),
+    session: Session = Depends(get_session),
+):
+    """
+    HU-01.2: Top por liga de las ediciones activas, ordenado por el puntaje oficial
+    (40 % votos verificados · 35 % retención · 15 % calificación · 10 % editorial).
+    Incluye server_time y ends_at para una cuenta regresiva sincronizada con el servidor.
+    """
+    now = datetime.utcnow()
+    editions = session.exec(
+        select(TournamentEdition).where(TournamentEdition.status == "ACTIVE").order_by(TournamentEdition.league)
+    ).all()
+    leagues: List[dict] = []
+    for edition in editions:
+        enrollments = session.exec(
+            select(TournamentEnrollment).where(
+                TournamentEnrollment.tournament_id == edition.id,
+                TournamentEnrollment.is_disqualified == False,  # noqa: E712
+            )
+        ).all()
+        rows = []
+        for enrollment in enrollments:
+            work = session.get(Work, enrollment.work_id)
+            if not work or work.moderation_status != "PUBLISHED":
+                continue
+            rows.append(
+                {
+                    "work": _work_card(session, work),
+                    "final_score": round(enrollment.final_score, 1),
+                    "verified_votes": enrollment.verified_votes,
+                    "verified_readers": enrollment.verified_readers,
+                    "rating_avg": round(enrollment.rating_avg, 2) if enrollment.rating_avg else None,
+                    "retention_rate": round(enrollment.retention_rate, 1),
+                }
+            )
+        rows.sort(key=lambda r: (-r["final_score"], -r["verified_votes"], -r["verified_readers"]))
+        for position, row in enumerate(rows, start=1):
+            row["rank"] = position
+        leagues.append(
+            {
+                "tournament_id": edition.id,
+                "name": edition.name,
+                "league": edition.league,
+                "format": edition.format,
+                "ends_at": edition.ends_at,
+                "prize_description": edition.prize_description,
+                "total_works": len(rows),
+                "top": rows[:limit],
+            }
+        )
+    _cache(response, 60)
+    return {"server_time": now, "phase": _tournament_phase(now), "leagues": leagues}
+
+
+@router.get("/presales")
+def open_presales(response: Response, session: Session = Depends(get_session)):
+    """HU-01.2 / HU-07: preventas físicas abiertas (meta de copias y avance en vivo) y las ya enviadas a imprenta."""
+    now = datetime.utcnow()
+    campaigns = session.exec(
+        select(PresaleCampaign).where(PresaleCampaign.escrow_status.in_(["COLLECTING_IN_ESCROW", "IN_PRINTING"]))
+    ).all()
+    result = []
+    for campaign in campaigns:
+        if campaign.escrow_status == "COLLECTING_IN_ESCROW" and campaign.closes_at and campaign.closes_at <= now:
+            continue
+        work = session.get(Work, campaign.work_id)
+        if not work or work.moderation_status != "PUBLISHED":
+            continue
+        goal = max(campaign.goal_copies, 1)
+        result.append(
+            {
+                "id": campaign.id,
+                "work": _work_card(session, work),
+                "edition_title": campaign.edition_title,
+                "reserved_copies": campaign.reserved_copies,
+                "goal_copies": campaign.goal_copies,
+                "progress_pct": min(100, round(campaign.reserved_copies * 100 / goal)),
+                "unit_price_usd": campaign.unit_price_usd,
+                "escrow_status": campaign.escrow_status,
+                "closes_at": campaign.closes_at,
+            }
+        )
+    result.sort(key=lambda c: (c["escrow_status"] != "COLLECTING_IN_ESCROW", -c["progress_pct"]))
+    _cache(response, 60)
+    return {"server_time": now, "presales": result}
+
+
+def _paragraphs(markdown: str, count: int) -> List[str]:
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", markdown or "") if b.strip()]
+    texto = [b for b in blocks if not b.startswith("#")]
+    return texto[:count]
+
+
+@router.get("/works/{work_id}/preview")
+def work_preview(work_id: int, response: Response, session: Session = Depends(get_session)):
+    """
+    HU-01.2 DoD-3: vista previa gratis (primeras 3 páginas o 3 párrafos del capítulo 1) y enlaces
+    para seguir leyendo y votar en la App. Las obras +16 no muestran contenido a visitantes anónimos.
+    """
+    work = session.get(Work, work_id)
+    if not work or work.moderation_status != "PUBLISHED":
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    first: Optional[Chapter] = session.exec(
+        select(Chapter)
+        .where(Chapter.work_id == work.id, Chapter.moderation_status == "PUBLISHED")
+        .order_by(Chapter.chapter_number)
+    ).first()
+
+    preview = {
+        "work": {**_work_card(session, work), "synopsis": work.synopsis, "publication_status": work.publication_status},
+        "age_gate": work.age_rating == "PLUS_16",
+        "chapter": None,
+        "pages": [],
+        "paragraphs": [],
+        "app_deep_link": f"mangala://work/{work.id}",
+        "download_url": f"{PUBLIC_SITE}/?descargar=1&obra={work.id}",
+    }
+    if first and not preview["age_gate"]:
+        preview["chapter"] = {"id": first.id, "number": first.chapter_number, "title": first.title}
+        if work.format == "NOVELA_LIGERA":
+            preview["paragraphs"] = _paragraphs(first.novel_content_md, PREVIEW_PARAGRAPHS)
+        else:
+            pages = session.exec(
+                select(ChapterPage).where(ChapterPage.chapter_id == first.id)
+                .order_by(ChapterPage.page_number).limit(PREVIEW_PAGES)
+            ).all()
+            preview["pages"] = [
+                {"number": p.page_number, "url": p.image_webp_url, "width": p.width_px, "height": p.height_px}
+                for p in pages
+            ]
+    _cache(response, 300)
+    return preview
