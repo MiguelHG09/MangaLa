@@ -26,6 +26,7 @@ import {
   W7,
   type WebView,
 } from "./web/StudioViews";
+import { W2P } from "./web/MangalaProfileEditor";
 import { clearSessionToken, fetchCurrentUser, getSessionToken } from "./api/client";
 import {
   M1,
@@ -124,7 +125,7 @@ export default function App() {
     webView === "SA3" ||
     webView === "SA4" ||
     webView === "SA5";
-  const isStudioView = ["W3", "W4", "W5A", "W6", "W7"].includes(webView);
+  const isStudioView = ["W2P", "W3", "W4", "W5A", "W6", "W7"].includes(webView);
   // Guardia de rol: SA1–SA5 solo para SUPERADMIN y el Estudio solo con sesión.
   // (El backend vuelve a validar el JWT con get_current_superadmin.)
   // HU-04: con sesión pero sin perfil Mangala, el Estudio pide activarlo en W2.
@@ -183,7 +184,14 @@ export default function App() {
             onOpenStudio={() => goWeb("W3")}
           />
         )}
-        <StudioSession.Provider value={{ user: sessionUser, logout }}>
+        <StudioSession.Provider
+          value={{
+            user: sessionUser,
+            logout,
+            updateUser: (patch) => setSessionUser((prev) => (prev ? { ...prev, ...patch } : prev)),
+          }}
+        >
+        {view === "W2P" && <W2P go={goWeb} />}
         {view === "W3" && <W3 go={goWeb} />}
         {view === "W4" && <W4 go={goWeb} />}
         {view === "W5A" && (

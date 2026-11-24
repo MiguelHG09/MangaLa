@@ -11,6 +11,13 @@
 import type {
   ChapterContent,
   CatalogEntry,
+  AuthOptions,
+  CheckoutRequest,
+  CheckoutResponse,
+  RegisterRequest,
+  RegisterResponse,
+  Subscription,
+  WalletResponse,
   ContinueReadingItem,
   LoginResponse,
   MeResponse,
@@ -107,6 +114,16 @@ export function getMe() {
   return apiRequest<MeResponse>("/api/auth/me");
 }
 
+/** HU-01: países, #Tags activos y reglas del formulario de registro (público). */
+export function getAuthOptions() {
+  return apiRequest<AuthOptions>("/api/auth/options", { auth: false });
+}
+
+/** HU-01 / HU-02: registro nativo. La edad (+16) la calcula el servidor; la fecha no se puede cambiar después. */
+export function register(payload: RegisterRequest) {
+  return apiRequest<RegisterResponse>("/api/auth/register", { method: "POST", body: payload, auth: false });
+}
+
 // ---------------------------------------------------------------------------
 // Catálogo y lector (works_router.py) — M2, M4, M5A/M5B, M7
 // ---------------------------------------------------------------------------
@@ -180,6 +197,24 @@ export function castVerifiedVote(payload: {
 export function unlockChapter(chapterId: number) {
   return apiRequest<{ status: string; new_token_balance?: number; token_balance?: number }>(
     `/api/payments/chapters/${chapterId}/unlock`,
+    { method: "POST" },
+  );
+}
+
+/** M10 (HU-05, HU-11): saldo, paquetes, planes, preventas abiertas, movimientos y recibos. */
+export function getWallet() {
+  return apiRequest<WalletResponse>("/api/payments/wallet");
+}
+
+/** M10 / M4: compra. Solo se envía QUÉ se compra; el precio lo calcula el servidor (pago simulado). */
+export function checkout(payload: CheckoutRequest) {
+  return apiRequest<CheckoutResponse>("/api/payments/checkout", { method: "POST", body: payload });
+}
+
+/** M10 (HU-11): cancela la renovación; los beneficios siguen hasta el fin del periodo pagado. */
+export function cancelSubscription(subscriptionId: number) {
+  return apiRequest<{ status: string; subscription: Subscription; benefits_until: string }>(
+    `/api/payments/subscriptions/${subscriptionId}/cancel`,
     { method: "POST" },
   );
 }

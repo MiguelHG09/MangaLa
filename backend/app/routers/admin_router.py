@@ -3,14 +3,19 @@ from datetime import date, datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
+from sqlalchemy import func
 from sqlmodel import Session, select
 
+from .. import finance
 from ..auth import calculate_is_over_16, get_current_superadmin, hash_password
 from ..database import get_session
 from ..models import (
     Category,
     Chapter,
     CommerceOrder,
+    CommerceOrderItem,
+    Country,
+    CreatorEarning,
     CreatorPayoutWithdrawal,
     EditorialModerationLog,
     MangalaProfile,
@@ -26,6 +31,7 @@ from ..models import (
     Work,
     WorkTag,
 )
+from ..visibility import public_profile
 
 router = APIRouter(
     prefix="/api/admin",
@@ -117,69 +123,106 @@ class PayoutReviewRequest(BaseModel):
 # ==============================================================================
 # SA1 — DASHBOARD DE INGRESOS DE PLATAFORMA, ESCROW Y RETIROS BANCARIOS
 # ==============================================================================
+# Cada fila del desglose: (fuente en creator_earnings, título, regla de reparto)
+REVENUE_STREAMS = [
+    ("CHAPTER_UNLOCK", "Desbloqueo de capítulos con Tokens", "70% Mangala / 30% Plataforma"),
+    ("TIP", "Propinas directas en votos", "90% Mangala / 10% Plataforma"),
+    ("PRESALE", "Balam Escrow — Preventa de tomos físicos", "90% Mangala / 10% Plataforma"),
+    ("DIGITAL_VOLUME", "Tomos digitales", "70% Mangala / 30% Plataforma"),
+    ("MERCH", "Merch oficial", "30% regalía Mangala / 70% Plataforma"),
+]
+# Transiciones válidas de un retiro (SA1).
+PAYOUT_TRANSITIONS = {
+    "PENDING_REVIEW": {"APPROVED", "PAID", "REJECTED"},
+    "APPROVED": {"PAID", "REJECTED"},
+}
+
+
 @router.get("/dashboard")
 def get_superadmin_revenue_dashboard(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA1: Vista inicial al ingresar como SuperAdmin. Devuelve ingresos brutos, comisiones netas, Balam Escrow y retiros."""
+    """
+    SA1 (HU-34): vista inicial del SuperAdmin. Todas las cifras salen de los libros reales:
+    commerce_orders (lo cobrado), creator_earnings (reparto) y presale_campaigns (escrow).
+    """
     orders = session.exec(select(CommerceOrder).order_by(CommerceOrder.id.desc())).all()
-    presales = session.exec(select(PresaleCampaign)).all()
-    withdrawals = session.exec(
-        select(CreatorPayoutWithdrawal).order_by(CreatorPayoutWithdrawal.id.desc())
-    ).all()
-    works = session.exec(select(Work)).all()
-    users = session.exec(select(User)).all()
+    valid_orders = [o for o in orders if o.refunded_at is None and o.escrow_status != "REFUNDED"]
+    gmv = sum(o.total_usd for o in valid_orders)
+    store_fees = sum(o.store_fee_usd for o in valid_orders)
+    subs_orders = [o for o in valid_orders if o.order_category in ("SUBSCRIPTION", "PASS")]
+    subs_gross = sum(o.total_usd for o in subs_orders)
+    subs_net = subs_gross - sum(o.store_fee_usd for o in subs_orders)
 
-    gross_orders_usd = round(sum(o.total_usd for o in orders), 2)
-    escrow_held_usd = round(
-        sum(p.reserved_copies * p.unit_price_usd for p in presales), 2
-    )
-    total_gmv_usd = round(gross_orders_usd + escrow_held_usd + 1845.50, 2)
-    platform_net_commission_usd = round(total_gmv_usd * 0.24, 2)  # Promedio ponderado 30% capítulos / 10% propinas y preventas
+    sums = {
+        src: (g or 0.0, s or 0.0, p or 0.0, n or 0.0)
+        for src, g, s, p, n in session.exec(
+            select(CreatorEarning.source_type, func.sum(CreatorEarning.gross_usd), func.sum(CreatorEarning.store_fee_usd),
+                   func.sum(CreatorEarning.platform_fee_usd), func.sum(CreatorEarning.net_usd))
+            .group_by(CreatorEarning.source_type)
+        ).all()
+    }
+    revenue_breakdown = []
+    platform_commission = 0.0
+    creator_net = 0.0
+    for source, title, rule in REVENUE_STREAMS:
+        gross, _store, platform, net = sums.get(source, (0.0, 0.0, 0.0, 0.0))
+        platform_commission += platform
+        creator_net += net
+        revenue_breakdown.append({
+            "stream": f"{title} ({rule})", "source_type": source, "gross_usd": finance.usd(gross),
+            "platform_fee_usd": finance.usd(platform), "creator_net_usd": finance.usd(net),
+        })
+    revenue_breakdown.append({
+        "stream": "Suscripciones Pase MangaLa y Mangala Pro (100% Plataforma, tras comisión de tienda)",
+        "source_type": "SUBSCRIPTION", "gross_usd": finance.usd(subs_gross),
+        "platform_fee_usd": finance.usd(subs_net), "creator_net_usd": 0.0,
+    })
 
-    pending_withdrawals = [
-        {
+    presales = session.exec(select(PresaleCampaign).order_by(PresaleCampaign.id)).all()
+    presales.sort(key=lambda p: p.escrow_status != "COLLECTING_IN_ESCROW")  # las abiertas primero
+    escrow_held = sum(p.reserved_copies * p.unit_price_usd for p in presales if p.escrow_status == "COLLECTING_IN_ESCROW")
+
+    withdrawals = session.exec(select(CreatorPayoutWithdrawal).order_by(CreatorPayoutWithdrawal.id.desc())).all()
+    withdrawals.sort(key=lambda w: w.status not in ("PENDING_REVIEW", "APPROVED"))  # pendientes primero
+    payout_rows = []
+    for w in withdrawals:
+        author = session.get(MangalaProfile, w.mangala_profile_id)
+        payout_rows.append({
             "withdrawal": w,
-            "author": session.get(MangalaProfile, w.mangala_profile_id),
-        }
-        for w in withdrawals
-    ]
+            "author": public_profile(author),
+            "author_balance": finance.author_balance(session, author.id) if author else None,
+            "allowed_decisions": sorted(PAYOUT_TRANSITIONS.get(w.status, set())),
+        })
 
+    users = session.exec(select(User)).all()
+    tokens_outstanding = sum(u.token_balance for u in users if u.role != "SUPERADMIN")
+    rate = finance.config(session, "EXCHANGE_RATE_HNL")
+    net_revenue = platform_commission + subs_net
+    pending = [w for w in withdrawals if w.status in ("PENDING_REVIEW", "APPROVED")]
     return {
         "kpis": {
-            "total_gmv_usd": total_gmv_usd,
-            "total_gmv_hnl": round(total_gmv_usd * 24.75, 2),
-            "platform_net_revenue_usd": platform_net_commission_usd,
-            "platform_net_revenue_hnl": round(platform_net_commission_usd * 24.75, 2),
-            "balam_escrow_held_usd": escrow_held_usd,
-            "balam_escrow_held_hnl": round(escrow_held_usd * 24.75, 2),
+            "total_gmv_usd": finance.usd(gmv),
+            "total_gmv_hnl": finance.usd(gmv * rate),
+            "platform_net_revenue_usd": finance.usd(net_revenue),
+            "platform_net_revenue_hnl": finance.usd(net_revenue * rate),
+            "store_fees_usd": finance.usd(store_fees),
+            "creator_net_usd": finance.usd(creator_net),
+            "balam_escrow_held_usd": finance.usd(escrow_held),
+            "balam_escrow_held_hnl": finance.usd(escrow_held * rate),
+            "tokens_outstanding": tokens_outstanding,
+            "tokens_outstanding_usd": finance.usd(tokens_outstanding * finance.config(session, "TOKEN_VALUE_USD")),
+            "pending_payouts_count": len(pending),
+            "pending_payouts_usd": finance.usd(sum(w.amount_usd for w in pending)),
             "active_users_count": len([u for u in users if u.status == "ACTIVE"]),
-            "works_in_review_count": len([w for w in works if w.moderation_status == "IN_REVIEW"]),
+            "works_in_review_count": len(session.exec(select(Work.id).where(Work.moderation_status == "IN_REVIEW")).all()),
         },
-        "revenue_breakdown": [
-            {
-                "stream": "Recargas de Tokens y Desbloqueo de Capítulos (Comisión 30% Plataforma / 70% Mangala)",
-                "gross_usd": 1240.00,
-                "platform_fee_usd": 372.00,
-                "creator_net_usd": 868.00,
-            },
-            {
-                "stream": "Balam Escrow — Preventa Tomos Físicos 86/100 (Comisión 10% / 90% Imprenta + Mangala)",
-                "gross_usd": escrow_held_usd,
-                "platform_fee_usd": round(escrow_held_usd * 0.10, 2),
-                "creator_net_usd": round(escrow_held_usd * 0.90, 2),
-            },
-            {
-                "stream": "Propinas Directas y Suscripción MangaLa Pass ($2.99/mes)",
-                "gross_usd": 649.00,
-                "platform_fee_usd": 114.80,
-                "creator_net_usd": 534.20,
-            },
-        ],
+        "revenue_breakdown": revenue_breakdown,
         "presale_campaigns": presales,
-        "payout_withdrawals": pending_withdrawals,
+        "payout_withdrawals": payout_rows,
         "recent_orders": orders[:10],
+        "simulated_payments": True,
     }
 
 
@@ -190,28 +233,124 @@ def review_creator_payout(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA1: Aprueba, marca como pagada o rechaza una solicitud de retiro bancario de un Mangala."""
-    withdrawal = session.get(CreatorPayoutWithdrawal, withdrawal_id)
+    """
+    SA1 (HU-34): decide un retiro. PENDING_REVIEW → APPROVED | PAID | REJECTED; APPROVED → PAID | REJECTED.
+    PAID y REJECTED son finales. Al rechazar, el monto vuelve al saldo disponible del autor.
+    """
+    decision = (payload.decision or "").upper()
+    if decision not in ("APPROVED", "PAID", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Decisión inválida (APPROVED, PAID o REJECTED).")
+    withdrawal = session.exec(
+        select(CreatorPayoutWithdrawal).where(CreatorPayoutWithdrawal.id == withdrawal_id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).first()
     if not withdrawal:
         raise HTTPException(status_code=404, detail="Solicitud de retiro no encontrada.")
+    if decision not in PAYOUT_TRANSITIONS.get(withdrawal.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"El retiro {withdrawal.withdrawal_folio} ya está en {withdrawal.status}: no se puede pasar a {decision}.",
+        )
 
-    withdrawal.status = payload.decision
+    previous = withdrawal.status
+    withdrawal.status = decision
     withdrawal.reviewed_by_admin_id = admin.id
-    withdrawal.review_note = payload.review_note
+    withdrawal.review_note = (payload.review_note or "").strip()[:500]
     withdrawal.reviewed_at = datetime.utcnow()
     session.add(withdrawal)
-
+    profile = session.get(MangalaProfile, withdrawal.mangala_profile_id)
     session.add(
         SecurityAuditLog(
             actor_user_id=admin.id,
             action="PAYOUT_REVIEWED",
-            severity="INFO",
-            details=f"Retiro {withdrawal.withdrawal_folio} (${withdrawal.amount_usd} USD) actualizado a {payload.decision}.",
+            target_user_id=profile.user_id if profile else None,
+            severity="WARN" if decision == "REJECTED" else "INFO",
+            details=f"Retiro {withdrawal.withdrawal_folio} (${withdrawal.amount_usd:.2f} USD): {previous} -> {decision}.",
+        )
+    )
+    session.flush()
+    balance = finance.sync_profile_cache(session, profile) if profile else None
+    session.commit()
+    session.refresh(withdrawal)
+    return {"status": "ok", "withdrawal": withdrawal, "author_balance": balance}
+
+
+@router.post("/presales/{campaign_id}/settle")
+def settle_presale_campaign(
+    campaign_id: int,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA1 / SA3 (HU-07): cierra una preventa de Balam Escrow.
+    - Meta alcanzada → IN_PRINTING (orden a la imprenta; las regalías se liberan en la fecha de cierre).
+    - Meta no alcanzada al vencer el plazo → REFUNDED: reembolso del 100 % y se compensan las ganancias.
+    """
+    campaign = session.exec(
+        select(PresaleCampaign).where(PresaleCampaign.id == campaign_id)
+        .with_for_update().execution_options(populate_existing=True)
+    ).first()
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaña de preventa no encontrada.")
+    if campaign.escrow_status != "COLLECTING_IN_ESCROW":
+        raise HTTPException(status_code=409, detail=f"La campaña ya se cerró ({campaign.escrow_status}).")
+    now = datetime.utcnow()
+    goal_reached = campaign.reserved_copies >= campaign.goal_copies
+    if not goal_reached and campaign.closes_at is not None and campaign.closes_at > now:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La campaña sigue abierta hasta {campaign.closes_at:%Y-%m-%d} y aún no llega a la meta "
+                   f"({campaign.reserved_copies}/{campaign.goal_copies}).",
+        )
+
+    order_ids = session.exec(
+        select(CommerceOrderItem.order_id).where(CommerceOrderItem.presale_campaign_id == campaign.id)
+    ).all()
+    orders = session.exec(
+        select(CommerceOrder).where(CommerceOrder.id.in_(list(set(order_ids))), CommerceOrder.escrow_status == "HELD_ESCROW")
+    ).all() if order_ids else []
+
+    refunded_usd = 0.0
+    if goal_reached:
+        campaign.escrow_status = "IN_PRINTING"
+        for order in orders:
+            order.escrow_status = "COMPLETED"
+            session.add(order)
+    else:
+        campaign.escrow_status = "REFUNDED"
+        for order in orders:
+            order.escrow_status = "REFUNDED"
+            order.refunded_at = now
+            refunded_usd += order.total_usd
+            session.add(order)
+            # creator_earnings es de solo inserción: se inserta la fila contraria de cada ganancia.
+            for e in session.exec(
+                select(CreatorEarning).where(CreatorEarning.order_id == order.id, CreatorEarning.source_type == "PRESALE")
+            ).all():
+                session.add(CreatorEarning(
+                    mangala_profile_id=e.mangala_profile_id, source_type="PRESALE", work_id=e.work_id,
+                    order_id=order.id, gross_usd=-e.gross_usd, store_fee_usd=-e.store_fee_usd,
+                    platform_fee_usd=-e.platform_fee_usd, split_pct=e.split_pct, net_usd=-e.net_usd,
+                    available_at=e.available_at,
+                ))
+    session.add(campaign)
+    session.add(
+        SecurityAuditLog(
+            actor_user_id=admin.id,
+            action="PRESALE_SETTLED",
+            severity="INFO" if goal_reached else "WARN",
+            details=f"Preventa '{campaign.edition_title}': {campaign.reserved_copies}/{campaign.goal_copies} copias -> "
+                    f"{campaign.escrow_status}. Pedidos: {len(orders)}. Reembolsado: ${refunded_usd:.2f} USD.",
         )
     )
     session.commit()
-    session.refresh(withdrawal)
-    return {"status": "ok", "withdrawal": withdrawal}
+    session.refresh(campaign)
+    return {
+        "status": campaign.escrow_status,
+        "campaign": campaign,
+        "orders_affected": len(orders),
+        "refunded_usd": finance.usd(refunded_usd),
+    }
 
 
 # ==============================================================================
@@ -534,6 +673,15 @@ def update_pricing_configs(
             )
         ).first()
         if cfg:
+            # Validaciones: nada negativo, porcentajes de 0 a 100, precios en Tokens enteros y mayores que cero.
+            if item.numeric_value < 0:
+                raise HTTPException(status_code=400, detail=f"{item.config_key} no puede ser negativo.")
+            if cfg.unit == "PCT" and item.numeric_value > 100:
+                raise HTTPException(status_code=400, detail=f"{item.config_key} es un porcentaje (0 a 100).")
+            if cfg.unit == "TOKENS" and (item.numeric_value < 1 or item.numeric_value != int(item.numeric_value)):
+                raise HTTPException(status_code=400, detail=f"{item.config_key} debe ser un número entero de Tokens mayor que cero.")
+            if item.config_key in ("EXCHANGE_RATE_HNL", "TOKEN_VALUE_USD") and item.numeric_value <= 0:
+                raise HTTPException(status_code=400, detail=f"{item.config_key} debe ser mayor que cero.")
             cfg.numeric_value = item.numeric_value
             cfg.updated_by_admin_id = admin.id
             cfg.updated_at = datetime.utcnow()
@@ -547,6 +695,13 @@ def update_pricing_configs(
                 for ch in paid_chapters:
                     ch.token_cost = int(item.numeric_value)
                     session.add(ch)
+
+            # La tasa de Honduras vive también en countries (se usa para cobrar en moneda local).
+            if item.config_key == "EXCHANGE_RATE_HNL":
+                honduras = session.get(Country, "HN")
+                if honduras:
+                    honduras.exchange_rate_usd = item.numeric_value
+                    session.add(honduras)
 
     session.add(
         SecurityAuditLog(
@@ -571,7 +726,21 @@ def update_token_package(
     pkg = session.get(TokenPackage, package_id)
     if not pkg:
         raise HTTPException(status_code=404, detail="Paquete de Tokens no encontrado.")
+    if payload.base_tokens < 1 or payload.bonus_tokens < 0 or payload.price_usd <= 0 or not payload.name.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="El paquete necesita nombre, al menos 1 Token base, bono de 0 o más y precio mayor que cero.",
+        )
 
+    session.add(
+        SecurityAuditLog(
+            actor_user_id=admin.id,
+            action="TOKEN_PACKAGE_UPDATED",
+            severity="INFO",
+            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a ${pkg.price_usd} -> "
+                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a ${payload.price_usd}.",
+        )
+    )
     pkg.name = payload.name
     pkg.base_tokens = payload.base_tokens
     pkg.bonus_tokens = payload.bonus_tokens

@@ -73,6 +73,7 @@ export interface Category {
 
 export interface PresaleCampaign {
   id: number;
+  work_id?: number;
   edition_title: string;
   unit_price_usd: number;
   goal_copies: number;
@@ -224,4 +225,169 @@ export interface Review {
 export interface ReviewsResponse {
   rating: RatingSummary;
   reviews: Review[];
+}
+
+// ---------------------------------------------------------------------------
+// Billetera y checkout (payments_router.py) — M10, M4
+// ---------------------------------------------------------------------------
+export type SalesChannel = "WEB" | "APP_STORE" | "PLAY_STORE";
+export type PaymentMethod = "CARD_HN" | "TIGO_KASH_HN";
+export type SubscriptionPlan = "PASE_LECTOR" | "MANGALA_PRO";
+
+export interface TokenPackageOffer {
+  id: number;
+  code: string;
+  name: string;
+  base_tokens: number;
+  bonus_tokens: number;
+  price_usd: number;
+  price_local: number;
+  tokens_in_app: number;
+  tokens_on_web: number;
+  web_bonus_tokens: number;
+}
+
+export interface Subscription {
+  id: number;
+  plan: SubscriptionPlan;
+  status: "ACTIVE" | "CANCELLED" | "EXPIRED" | "PAST_DUE";
+  price_usd: number;
+  sales_channel: SalesChannel;
+  started_at: string;
+  current_period_end: string;
+  cancelled_at: string | null;
+}
+
+export interface PlanOffer {
+  plan: SubscriptionPlan;
+  label: string;
+  price_usd: number;
+  price_local: number;
+  active_subscription: Subscription | null;
+}
+
+export interface PresaleOffer {
+  campaign: PresaleCampaign;
+  work_title: string;
+  your_unit_price_usd: number;
+  your_unit_price_local: number;
+  pass_discount_pct: number;
+}
+
+export interface LedgerEntry {
+  id: number;
+  tx_type: string;
+  tokens_delta: number;
+  balance_after: number;
+  description: string;
+  created_at: string;
+}
+
+export interface OrderItem {
+  id: number;
+  item_type: string;
+  description: string;
+  quantity: number;
+  unit_price_usd: number;
+}
+
+export interface Order {
+  id: number;
+  receipt_folio: string;
+  order_category: string;
+  payment_method: PaymentMethod;
+  total_usd: number;
+  total_local: number;
+  currency_code: string;
+  tokens_added: number;
+  escrow_status: "HELD_ESCROW" | "COMPLETED" | "REFUNDED";
+  sales_channel: SalesChannel;
+  store_fee_usd: number;
+  delivery_city: string | null;
+  created_at: string;
+  refunded_at: string | null;
+}
+
+export interface OrderView {
+  order: Order;
+  items: OrderItem[];
+}
+
+/** GET /api/payments/wallet (M10). */
+export interface WalletResponse {
+  token_balance: number;
+  has_mangala_pass: boolean;
+  currency: { code: string; rate: number };
+  token_value_usd: number;
+  pricing: {
+    chapter_unlock_tokens: number;
+    suggested_tip_tokens: number;
+    web_topup_bonus_pct: number;
+    pass_presale_discount_pct: number;
+  };
+  payment_methods: PaymentMethod[];
+  packages: TokenPackageOffer[];
+  plans: PlanOffer[];
+  presales: PresaleOffer[];
+  subscriptions: Subscription[];
+  ledger: LedgerEntry[];
+  orders: OrderView[];
+  simulated_payments: boolean;
+}
+
+/** POST /api/payments/checkout: el cliente dice QUÉ compra, nunca el precio. */
+export interface CheckoutRequest {
+  item_type: "TOKEN_PACK" | "SUBSCRIPTION" | "PRESALE" | "MERCH" | "DIGITAL_VOLUME";
+  token_package_id?: number;
+  plan?: SubscriptionPlan;
+  presale_campaign_id?: number;
+  merch_item_id?: number;
+  volume_id?: number;
+  quantity?: number;
+  payment_method: PaymentMethod;
+  sales_channel: SalesChannel;
+  delivery_city?: string;
+}
+
+export interface CheckoutResponse {
+  status: "approved";
+  simulated_payment: boolean;
+  receipt_folio: string;
+  escrow_status: Order["escrow_status"];
+  tokens_added: number;
+  new_token_balance: number;
+  has_mangala_pass: boolean;
+  subscription: Subscription | null;
+  order: Order;
+  items: OrderItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Registro con candado de edad (auth_router.py) — M1, HU-01 / HU-02
+// ---------------------------------------------------------------------------
+export interface AuthOptions {
+  countries: { code: string; name: string; currency_code: string; phone_prefix: string | null }[];
+  tags: { slug: string; display_name: string; tag_type: "THEME" | "REGION" | "MOOD" }[];
+  rules: {
+    min_favorite_tags: number;
+    max_favorite_tags: number;
+    password_min_length: number;
+    min_age: number;
+    plus16_age: number;
+  };
+}
+
+export interface RegisterRequest {
+  username: string;
+  email: string;
+  password: string;
+  full_name: string;
+  /** AAAA-MM-DD. Inmutable después del registro. */
+  birth_date: string;
+  country_code: string;
+  favorite_tags: string[];
+}
+
+export interface RegisterResponse extends LoginResponse {
+  is_over_16: boolean;
 }

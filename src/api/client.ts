@@ -188,8 +188,54 @@ export interface StudioFinance {
     goal_copies: number;
     unit_price_usd: number;
     escrow_status: string;
+    work_title?: string;
+    closes_at?: string | null;
+    /** Lo que te tocaría a ti (90 % del neto, con tu parte del Smart Split) si la campaña llega a la meta. */
+    your_expected_net_usd?: number;
   }[];
   withdrawal_history: WithdrawalRecord[];
+  /** Ganancias que aún no se liberan (preventas en escrow hasta su fecha de cierre). */
+  pending_usd?: number;
+  /** Desglose real por fuente desde creator_earnings. */
+  breakdown?: FinanceBreakdownRow[];
+  fast_pass_chapters?: FastPassChapter[];
+  min_payout_usd?: number;
+  can_withdraw?: boolean;
+  /** Por qué no puedes retirar todavía (KYC pendiente, saldo menor al mínimo…). */
+  withdraw_blocked_reason?: string;
+  currency?: { code: string; rate: number };
+}
+
+export interface FinanceBreakdownRow {
+  source_type: string;
+  label: string;
+  gross_usd: number;
+  store_fee_usd: number;
+  platform_fee_usd: number;
+  net_usd: number;
+}
+
+export interface FastPassChapter {
+  work_id: number;
+  work_title: string;
+  publication_status: string;
+  chapter_id: number;
+  chapter_number: number;
+  title: string;
+  published_at: string;
+  token_cost: number;
+  fast_pass_until: string | null;
+  is_free: boolean;
+  can_enable: boolean;
+  can_release: boolean;
+}
+
+/** HU-08 · W6: activa el Fast-Pass de un capítulo reciente o lo libera antes de tiempo. */
+export function setFastPass(chapterId: number, enabled: boolean) {
+  return apiRequest<{ status: string; chapter_id: number; is_free: boolean; fast_pass_until: string | null }>(
+    `/api/payments/studio/chapters/${chapterId}/fast-pass`,
+    { method: "PUT", body: JSON.stringify({ enabled }) },
+  );
 }
 
 /** HU-08 · W6: GET /api/payments/studio/finance */
@@ -232,24 +278,117 @@ export function fetchCurrentUser() {
   return apiRequest<MeResponse>("/api/auth/me");
 }
 
-export interface ActivateMangalaPayload {
+export type CreatorRole = "INTEGRAL" | "ILUSTRADOR" | "ESCRITOR";
+export type CollabStatus = "ABIERTO_GUIONISTA" | "ABIERTO_ILUSTRADOR" | "CERRADO";
+
+export interface MangalaProfileData {
+  id: number;
   pen_name: string;
   display_name: string;
-  creator_role: "INTEGRAL" | "ILUSTRADOR" | "ESCRITOR";
+  creator_role: CreatorRole;
+  bio: string;
   phone_sms_verified: string;
   bank_name: string;
   bank_account_masked: string;
   bank_currency: string;
+  verification_status: "PENDING" | "VERIFIED" | "REJECTED";
+  collab_status: CollabStatus;
+  open_to_collab: boolean;
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  social_links: Record<string, string>;
+  phone_verified_at?: string | null;
+}
+
+export interface ActivateMangalaPayload {
+  pen_name: string;
+  display_name: string;
+  creator_role: CreatorRole;
+  /** Teléfono ya verificado con OTP (POST /api/auth/phone/verify), p. ej. +50499001122. */
+  phone_e164: string;
+  bank_name: string;
+  /** Solo los últimos 4 dígitos: MangaLa guarda la cuenta enmascarada. */
+  bank_account_last4: string;
+  bank_currency: string;
   bio?: string;
+  collab_status?: CollabStatus;
+  social_links?: Record<string, string>;
   sworn_originality: boolean;
 }
 
-/** HU-04 · W2: POST /api/auth/activate-mangala (crea o actualiza el perfil y promueve el rol a MANGALA). */
+/** HU-04 · W2: POST /api/auth/activate-mangala (exige OTP verificado; el KYC queda en revisión). */
 export function activateMangala(payload: ActivateMangalaPayload) {
-  return apiRequest<{ status: string; mangala_profile: { pen_name: string; display_name: string } }>(
-    "/api/auth/activate-mangala",
-    { method: "POST", body: JSON.stringify(payload) },
+  return apiRequest<{ status: string; mangala_profile: MangalaProfileData }>("/api/auth/activate-mangala", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** HU-04 · W2: edita SOLO campos editables; verificación, saldos y estadísticas se rechazan con 400. */
+export function updateMangalaProfile(payload: Partial<Omit<ActivateMangalaPayload, "sworn_originality">> & {
+  avatar_url?: string | null;
+  banner_url?: string | null;
+}) {
+  return apiRequest<{ status: string; mangala_profile: MangalaProfileData; kyc_reset: boolean }>(
+    "/api/auth/mangala-profile",
+    { method: "PATCH", body: JSON.stringify(payload) },
   );
+}
+
+/** GET /api/auth/me completo (perfil Mangala con sus campos editables). */
+export function fetchMyProfile() {
+  return apiRequest<{ user: MeResponse["user"]; mangala_profile: MangalaProfileData | null }>("/api/auth/me");
+}
+
+export interface AuthOptions {
+  countries: { code: string; name: string; currency_code: string; phone_prefix: string | null }[];
+  tags: { slug: string; display_name: string; tag_type: "THEME" | "REGION" | "MOOD" }[];
+  creator_roles: CreatorRole[];
+  collab_statuses: CollabStatus[];
+  social_keys: string[];
+  rules: { min_favorite_tags: number; max_favorite_tags: number; password_min_length: number; min_age: number; plus16_age: number };
+  otp: { delivery: "demo" | "log" | string; ttl_seconds: number };
+}
+
+/** HU-01: países, #Tags y reglas para los formularios (público). */
+export function fetchAuthOptions() {
+  return apiRequest<AuthOptions>("/api/auth/options");
+}
+
+export interface RegisterPayload {
+  username: string;
+  email: string;
+  password: string;
+  full_name: string;
+  birth_date: string; // AAAA-MM-DD (inmutable después del registro)
+  country_code: string;
+  favorite_tags: string[];
+}
+
+/** HU-01 / HU-02: POST /api/auth/register — la edad (+16) la calcula el servidor. */
+export function registerAccount(payload: RegisterPayload) {
+  return apiRequest<{
+    access_token: string;
+    role: MeResponse["user"]["role"];
+    is_over_16: boolean;
+    user: MeResponse["user"];
+  }>("/api/auth/register", { method: "POST", body: JSON.stringify(payload) });
+}
+
+/** HU-04: envía un código OTP de 6 dígitos. En modo de prueba (sin SMS) el código viene en demo_code. */
+export function requestPhoneOtp(phoneE164: string) {
+  return apiRequest<{ status: string; phone_e164: string; expires_in_seconds: number; delivery: string; demo_code?: string }>(
+    "/api/auth/phone/request-otp",
+    { method: "POST", body: JSON.stringify({ phone_e164: phoneE164 }) },
+  );
+}
+
+/** HU-04: confirma el código OTP. */
+export function verifyPhoneOtp(phoneE164: string, code: string) {
+  return apiRequest<{ status: string; phone_e164: string }>("/api/auth/phone/verify", {
+    method: "POST",
+    body: JSON.stringify({ phone_e164: phoneE164, code }),
+  });
 }
 
 // ---------------------------------------------------------------------------

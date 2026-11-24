@@ -173,17 +173,41 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `POST /api/webhook/github` — Webhook de GitHub con firma HMAC obligatoria (`GITHUB_WEBHOOK_SECRET`); deja `.deploy/solicitud` para que el host haga el `git pull`.
 
 ### 6.1 Autenticación y Perfiles ([`backend/app/routers/auth_router.py`](./backend/app/routers/auth_router.py))
-- `POST /api/auth/register` — Registro nativo con validación inmutable de edad (`+16`) y `#Tags` favoritos.
+**Reglas de identidad (HU-01 a HU-04):**
+- Registro: usuario de 3–30 caracteres (letras, números, `_`), correo válido, contraseña de 8+ con letras y números, edad mínima 13 años, país de Centroamérica y de 3 a 10 `#Tags` **del catálogo** (no se crean tags nuevos). Bono de bienvenida de 120 Tokens asentado en `token_ledger`.
+- `birth_date` es inmutable (trigger) y define `is_over_16`: los menores de 16 no ven obras `PLUS_16`.
+- Login: tras 5 intentos fallidos en 15 minutos la cuenta se bloquea temporalmente (`429`).
+- Perfil Mangala: exige un teléfono verificado por OTP (1 teléfono = 1 cuenta), Declaración Jurada y solo guarda los últimos 4 dígitos de la cuenta. Nace con KYC `PENDING`; cambiar la cuenta de cobro de un perfil `VERIFIED` lo devuelve a `PENDING`.
+- OTP sin proveedor de SMS: `OTP_DELIVERY=demo` (por defecto) devuelve el código en `demo_code` para poder probar; `OTP_DELIVERY=log` solo lo escribe en el log del backend. En producción hay que conectar un proveedor de SMS / WhatsApp.
+
+- `GET /api/auth/options` — Público: países (con prefijo telefónico), `#Tags` activos, roles, estados de dupla y reglas de los formularios.
+- `POST /api/auth/register` — Registro nativo con las validaciones de arriba. Devuelve JWT e `is_over_16`.
 - `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` o `"W3"` si es `MANGALA` con perfil. Todos los endpoints con `get_current_user` exigen JWT (sin token → `401`); los de `/api/admin` exigen rol `SUPERADMIN` (`403`).
 - `GET /api/auth/me` — Devuelve el perfil normalizado completo (usuario, país, perfil Mangala, `#Tags`, Top 4 Pasaporte, medallas, bóveda AES-256 e historial de `Tokens`).
-- `POST /api/auth/activate-mangala` — Activa o actualiza el perfil de creador Mangala con teléfono único y declaración jurada.
+- `PATCH /api/auth/me` — Edita nombre, avatar, banner, bio y preferencias del lector (tema, letra, interlineado). Cualquier otro campo (`birth_date`, correo, saldo…) → `400`.
+- `POST /api/auth/phone/request-otp` — Envía un código de 6 dígitos (vence en 10 min; máximo 3 cada 10 min y 1 por minuto). El código se guarda como HMAC, nunca en claro.
+- `POST /api/auth/phone/verify` — Confirma el código (5 intentos por código).
+- `POST /api/auth/activate-mangala` — Crea el perfil Mangala (`409` si ya existe). Exige OTP verificado en las últimas 24 h y Declaración Jurada.
+- `PATCH /api/auth/mangala-profile` — Edita solo campos editables (pseudónimo, nombre, rol, dupla, bio, avatar, banner, redes, cuenta de cobro y teléfono con OTP nuevo). Verificación, saldos y estadísticas → `400`.
 
-### 6.2 Motor Financiero: Tokens, Pre-orden y Merch ([`backend/app/routers/payments_router.py`](./backend/app/routers/payments_router.py))
-- `GET /api/payments/catalog` — Devuelve `pricing_configs`, `token_packages`, `presale_campaigns` y `merch_items`.
-- `POST /api/payments/checkout` — Procesa compra unificada (`TOKENS`, `WINNER_PRESALE`, `MERCH`, `PASS`) generando recibo `#ML-XXXXX` y asiento en `token_ledger`.
-- `POST /api/payments/chapters/{chapter_id}/unlock` — Desbloquea capítulo con `Tokens` (`70%` autor / `30%` plataforma) y habilita voto.
-- `GET /api/payments/studio/finance` — Estado financiero del Mangala (`W6`).
-- `POST /api/payments/studio/withdraw` — Solicita retiro bancario local (queda en `PENDING_REVIEW` para aprobación en `SA1`).
+### 6.2 Motor Financiero: Tokens, Suscripciones, Preventa, Merch y Retiros ([`backend/app/routers/payments_router.py`](./backend/app/routers/payments_router.py) + reglas en [`backend/app/finance.py`](./backend/app/finance.py))
+**Reglas de dinero (no se rompen):**
+- **El precio lo pone SIEMPRE el servidor.** El cliente solo dice QUÉ compra (`item_type` + id); nunca envía montos ni Tokens.
+- **Comisiones en orden:** primero la tienda (15 % `APP_STORE`/`PLAY_STORE`) o la pasarela web (3.5 %), después el reparto sobre ese neto: capítulos y tomos 70/30, propinas y preventa 90/10, merch = regalía del autor (30 %). Con *Smart Split* el neto del autor se divide entre la dupla.
+- **Recarga web:** +10 % de Tokens de bono (`WEB_TOPUP_BONUS_PCT`). En la app no hay bono.
+- **Saldo del autor = `creator_earnings` (liberadas) − retiros (`PENDING_REVIEW`, `APPROVED`, `PAID`).** Nunca se escribe a mano; `mangala_profiles.available_earnings_usd` es solo una copia.
+- **Pagos simulados:** no hay pasarela real; los pedidos se aprueban al instante (`simulated_payments: true`). Al conectar una pasarela, solo cambia `finance.py`.
+
+**Endpoints:**
+- `GET /api/payments/catalog` — Público: paquetes activos, planes, preventas abiertas y merch activo.
+- `GET /api/payments/wallet` — `M10`: saldo, paquetes (Tokens en app y en web), planes, preventas abiertas (con descuento del Pase), movimientos y recibos.
+- `POST /api/payments/checkout` — Compra de `TOKEN_PACK`, `SUBSCRIPTION` (`PASE_LECTOR` / `MANGALA_PRO`), `PRESALE` (queda en `HELD_ESCROW`), `MERCH` (descuenta inventario) o `DIGITAL_VOLUME`. Recibo `#ML-XXXXXX`.
+- `GET /api/payments/orders/{order_id}` — Recibo digital (solo el dueño o un SuperAdmin).
+- `POST /api/payments/subscriptions/{id}/cancel` — Cancela la renovación; los beneficios siguen hasta el fin del periodo.
+- `POST /api/payments/chapters/{chapter_id}/unlock` — Desbloquea un estreno con Tokens (70 % al autor). Gratis: caps. 1–3, Fast-Pass vencido y el propio autor. Respeta el candado +16.
+- `GET /api/payments/studio/finance` — `W6`: saldo real, pendiente por liberar, desglose por fuente, preventas, retiros y capítulos con Fast-Pass.
+- `POST /api/payments/studio/withdraw` — `W6`: retiro a la cuenta del perfil. Exige KYC `VERIFIED`, mínimo `MIN_PAYOUT_USD` ($25) y saldo suficiente.
+- `PUT /api/payments/studio/chapters/{chapter_id}/fast-pass` — `W6`: activa el Fast-Pass en uno de los últimos 3 capítulos (obra en curso, publicado hace menos de `FAST_PASS_DAYS`) o lo libera antes de tiempo.
 
 ### 6.3 Catálogo Editorial y Subida WebP ([`backend/app/routers/works_router.py`](./backend/app/routers/works_router.py))
 - `GET /api/works` — Lista obras filtradas por formato, `#Tag`, `moderation_status` (`PUBLISHED` por defecto) o *Joyas Ocultas* (`<300` lectores).
@@ -205,13 +229,14 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `GET /api/reader/retention/{work_id}` — Devuelve el embudo de retención página por página (`01` a `18`) para `W3`.
 
 ### 6.5 Consola SuperAdmin ([`backend/app/routers/admin_router.py`](./backend/app/routers/admin_router.py))
-- `GET /api/admin/dashboard` — Datos de `SA1` (GMV, comisiones netas, *Balam Escrow* y cola de retiros bancarios).
-- `POST /api/admin/payouts/{withdrawal_id}/review` — Aprueba (`PAID`) o rechaza (`REJECTED`) un retiro bancario en `SA1`.
+- `GET /api/admin/dashboard` — `SA1`: cifras reales desde `commerce_orders` y `creator_earnings` (GMV, comisiones de tienda, ingreso neto de plataforma, *Balam Escrow*, Tokens en circulación y retiros pendientes primero).
+- `POST /api/admin/payouts/{withdrawal_id}/review` — `SA1`: `PENDING_REVIEW` → `APPROVED` / `PAID` / `REJECTED`; `APPROVED` → `PAID` / `REJECTED`. `PAID` y `REJECTED` son finales; rechazar devuelve el monto al saldo del autor.
+- `POST /api/admin/presales/{campaign_id}/settle` — Cierra una preventa: meta alcanzada → `IN_PRINTING`; sin meta al vencer el plazo → `REFUNDED` (reembolso del 100 % y ganancias compensadas).
 - `GET /api/admin/catalog` — Catálogo maestro por autor, categorías, `#Tags` y bitácora editorial para `SA2`.
 - `PUT /api/admin/works/{work_id}/moderation` — Pone una obra en `"En Revisión"` (`IN_REVIEW`), la libera/publica (`PUBLISHED`) o edita su ficha en `SA2`.
 - `POST /api/admin/categories`, `POST /api/admin/tags`, `DELETE /api/admin/tags/{tag_id}` — Gestión de categorías y `#Tags` en `SA2`.
 - `GET /api/admin/tournaments`, `POST /api/admin/tournaments`, `POST /api/admin/tournaments/{id}/declare-winner` — Gestión de torneos y certificación de ganador en `SA3`.
-- `GET /api/admin/pricing`, `PUT /api/admin/pricing`, `PUT /api/admin/token-packages/{id}` — Configuración de precios por `Tokens` y comisiones en `SA4`.
+- `GET /api/admin/pricing`, `PUT /api/admin/pricing`, `PUT /api/admin/token-packages/{id}` — Configuración de precios por `Tokens` y comisiones en `SA4`. Valida: nada negativo, porcentajes 0–100, Tokens enteros ≥ 1, paquetes con precio > 0. Cambiar `EXCHANGE_RATE_HNL` actualiza también `countries` (HN).
 - `GET /api/admin/users`, `POST /api/admin/users`, `PUT /api/admin/users/{id}/status`, `DELETE /api/admin/users/{id}` — Gestión de usuarios, KYC y bitácora `security_audit_logs` en `SA5`.
 
 ---

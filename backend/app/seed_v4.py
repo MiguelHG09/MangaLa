@@ -530,3 +530,10 @@ def seed_v4(session: Session, hash_password, demo_password: str) -> None:
         )
     )
     session.commit()
+
+    # 8. Los saldos de ejemplo de los autores se crearon antes que el libro de ganancias:
+    #    se agrega un 'SALDO_INICIAL' para que el saldo calculado (ganancias - retiros) sea el mismo.
+    from .finance import reconcile_opening_balances
+
+    reconcile_opening_balances(session)
+    session.commit()

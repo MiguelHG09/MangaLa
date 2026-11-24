@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
 import { MangalaActivation } from "../web/MangalaActivation";
+import { WebRegister } from "../web/WebRegister";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
 import {
   type AdminCategoryRow,
@@ -24,7 +25,9 @@ import {
   fetchPricing,
   fetchTournaments,
   fetchUsers,
+  formatDate,
   reviewPayout,
+  settlePresale,
   savePricing,
   saveTokenPackage,
   toggleTag,
@@ -64,6 +67,8 @@ export function WebLogin({
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
+  // HU-01: "Crear cuenta" en la web; al terminar sigue la activación Mangala (HU-04).
+  const [mode, setMode] = useState<"login" | "register">("login");
 
   // Autocompletan solo el usuario: las contraseñas de las cuentas semilla viven en el .env
   // del Raspberry Pi y se comparten en privado (nunca dentro del código público del Web Studio).
@@ -218,6 +223,17 @@ export function WebLogin({
         )}
 
         {!pendingUser && (
+          <div className="mode-switch" role="tablist" aria-label="Acceso">
+            <Button primary={mode === "login"} onClick={() => setMode("login")}>
+              Iniciar sesión
+            </Button>
+            <Button primary={mode === "register"} onClick={() => setMode("register")}>
+              Crear cuenta nueva
+            </Button>
+          </div>
+        )}
+
+        {!pendingUser && mode === "login" && (
         <section
           className="card"
           style={{
@@ -255,7 +271,9 @@ export function WebLogin({
         </section>
         )}
 
-        {pendingUser ? (
+        {!pendingUser && mode === "register" ? (
+          <WebRegister onRegistered={(user) => setPendingUser(user)} />
+        ) : pendingUser ? (
           <MangalaActivation
             user={pendingUser}
             onActivated={(user) => onLoginSuccess(user, "W3")}
@@ -469,6 +487,9 @@ export function SuperAdminConsole({
   ]);
   const [escrowCopies, setEscrowCopies] = useState(86);
   const [escrowState, setEscrowState] = useState("COLLECTING_IN_ESCROW");
+  const [escrowId, setEscrowId] = useState<number | null>(null);
+  const [escrowClosesAt, setEscrowClosesAt] = useState<string | null>(null);
+  const [settling, setSettling] = useState(false);
 
   // SA2 State — Obras por Autor, Moderación, Categorías y #Tags
   const [authorFilter, setAuthorFilter] = useState("ALL");
@@ -890,6 +911,8 @@ export function SuperAdminConsole({
         setEscrowCopies(d.escrow.reservedCopies);
         setEscrowGoal(d.escrow.goalCopies);
         setEscrowState(d.escrow.status);
+        setEscrowId(d.escrow.id);
+        setEscrowClosesAt(d.escrow.closesAt);
         setEscrowTitle(d.escrow.title);
       }
     },
@@ -1515,7 +1538,9 @@ export function SuperAdminConsole({
                       {escrowTitle}: {escrowCopies} / {escrowGoal} copias reservadas
                     </h3>
                     <small style={{ color: "#a7c4bc" }}>
-                      Estado actual: <b>{escrowState}</b> · Simulador local: los botones no modifican la base de datos.
+                      Estado actual: <b>{escrowState}</b>
+                      {escrowClosesAt ? ` · cierra el ${formatDate(escrowClosesAt)}` : ""} · Los botones "Simular" no
+                      modifican la base de datos; "Cerrar campaña" sí (meta alcanzada → imprenta; sin meta → reembolso).
                     </small>
                   </div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -1547,6 +1572,42 @@ export function SuperAdminConsole({
                     >
                       <Icon name="check" size={16} /> Simular Liberación a Imprenta
                     </Button>
+                    {escrowId !== null && escrowState === "COLLECTING_IN_ESCROW" && (
+                      <Button
+                        disabled={
+                          settling ||
+                          (escrowCopies < escrowGoal &&
+                            (escrowClosesAt === null || new Date(`${escrowClosesAt.replace(/Z$/, "")}Z`) > new Date()))
+                        }
+                        onClick={async () => {
+                          const reached = escrowCopies >= escrowGoal;
+                          const ok = window.confirm(
+                            reached
+                              ? `¿Cerrar la preventa "${escrowTitle}" y enviar la orden a la imprenta? No se puede deshacer.`
+                              : `La preventa "${escrowTitle}" no llegó a la meta. ¿Cerrarla y REEMBOLSAR el 100 % a los compradores? No se puede deshacer.`,
+                          );
+                          if (!ok) return;
+                          setSettling(true);
+                          try {
+                            const res = await settlePresale(escrowId);
+                            notify(
+                              res.status === "IN_PRINTING"
+                                ? `Preventa "${escrowTitle}" cerrada: orden enviada a la imprenta (${res.orders_affected} pedidos).`
+                                : `Preventa "${escrowTitle}" cerrada sin meta: se reembolsaron ${usd(res.refunded_usd)}.`,
+                              "PRESALE_SETTLED",
+                              escrowTitle,
+                            );
+                            refresh("dashboard");
+                          } catch (error) {
+                            notifyError("No se pudo cerrar la preventa", error);
+                          } finally {
+                            setSettling(false);
+                          }
+                        }}
+                      >
+                        {settling ? "Cerrando…" : "Cerrar campaña (real)"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </section>
