@@ -1,0 +1,37 @@
+/** Pestañas principales de la App Lector: Inicio (M2), Torneo (M3), Comunidad (M7), Tokens (M10) y Pasaporte (M8). */
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Tabs } from "expo-router";
+import React from "react";
+import { BrandLogo } from "../../src/components/BrandLogo";
+import { TokenPill } from "../../src/components/TokenPill";
+import { colors } from "../../src/theme/palettes";
+
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
+
+const tab = (title: string, icon: IconName) => ({
+  title,
+  tabBarIcon: ({ color, size }: { color: string; size: number }) => <Ionicons name={icon} color={color} size={size} />,
+});
+
+export default function TabsLayout() {
+  return (
+    <Tabs
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.header },
+        headerTintColor: colors.text,
+        headerTitle: () => <BrandLogo />,
+        headerRight: () => <TokenPill />,
+        tabBarStyle: { backgroundColor: colors.header, borderTopColor: colors.border },
+        tabBarActiveTintColor: colors.primaryBright,
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarLabelStyle: { fontWeight: "700" },
+      }}
+    >
+      <Tabs.Screen name="index" options={tab("Inicio", "home")} />
+      <Tabs.Screen name="tournament" options={tab("Torneo", "trophy")} />
+      <Tabs.Screen name="community" options={tab("Comunidad", "people")} />
+      <Tabs.Screen name="wallet" options={tab("Tokens", "wallet")} />
+      <Tabs.Screen name="passport" options={tab("Pasaporte", "person-circle")} />
+    </Tabs>
+  );
+}

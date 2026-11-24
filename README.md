@@ -109,6 +109,7 @@ MangaLa/
 │       ├── database.py                 # Motor PostgreSQL 16 + Migración automática + Semilla ('admin' y 'prueba')
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
+│       ├── visibility.py               # Reglas de visibilidad: perfil público del autor, candado +16, caps. gratis
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
@@ -118,14 +119,14 @@ MangaLa/
 │
 ├── mobile/                             # [FRONTEND MÓVIL] App Lector en React Native + Expo (M1–M11)
 │   ├── README.md                       # Guía para correr la App Móvil en Expo Go
-│   ├── package.json                    # Configuración React Native + Expo SDK 54
+│   ├── package.json                    # React Native + Expo SDK 54 + expo-router
 │   ├── app.json                        # Manifiesto Expo iOS / Android
-│   ├── tsconfig.json                   # TypeScript para React Native
-│   ├── App.tsx                         # Navegador Móvil (Bottom Tabs + 11 pantallas M1–M11)
+│   ├── app/                            # Rutas expo-router (pestañas, obra, lector, voto…)
 │   └── src/
-│       ├── api/mangalaClient.ts        # Cliente HTTP hacia el Raspberry Pi (FastAPI)
-│       ├── screens/ReaderScreens.tsx   # Pantallas nativas M1 a M11 (React Native StyleSheet)
-│       └── theme/jadeAncestral.ts      # Tokens Jade Ancestral + Temas de lectura OLED/Sepia/Papel
+│       ├── screens/                    # Una pantalla por archivo: M1LoginScreen.tsx … M11OfflineVaultScreen.tsx
+│       ├── api/client.ts               # Cliente HTTP (JWT + todas las rutas) y api/types.ts
+│       ├── session/SessionProvider.tsx # Sesión segura en el teléfono (expo-secure-store)
+│       └── theme/palettes.ts           # Paletas "jade" (actual) y "crema" (propuesta) + estilos compartidos
 │
 ├── src/                                # [FRONTEND WEB] Mangala Web Studio (W1–W7) + SuperAdmin (SA1–SA5)
 │   ├── README.md                       # Documentación de la arquitectura modular del Frontend Web

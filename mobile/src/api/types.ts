@@ -1,0 +1,225 @@
+/**
+ * Tipos de las respuestas del backend FastAPI que usa la App Móvil.
+ * Reflejan los modelos de backend/app/models.py y las rutas de lectura (works_router / reader_router).
+ */
+export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA";
+export type ReadingDirection = "RTL" | "LTR";
+export type AgeRating = "ATP" | "PLUS_13" | "PLUS_16";
+export type UserRole = "READER" | "MANGALA" | "SUPERADMIN";
+
+export interface User {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string;
+  birth_date: string;
+  is_over_16: boolean;
+  country_code: string;
+  role: UserRole;
+  status: string;
+  token_balance: number;
+  has_mangala_pass: boolean;
+  reader_theme_pref: "OLED" | "SEPIA" | "PAPEL";
+  reader_font_size: number;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  role: UserRole;
+  landing_view: string;
+  user: User;
+}
+
+export interface MeResponse {
+  user: User;
+  favorite_tags: string[];
+}
+
+export interface PublicAuthor {
+  id: number;
+  pen_name: string;
+  display_name: string;
+  creator_role: string;
+  bio: string;
+  open_to_collab: boolean;
+  verification_status: string;
+}
+
+export interface Work {
+  id: number;
+  title: string;
+  slug: string;
+  format: WorkFormat;
+  reading_dir: ReadingDirection;
+  age_rating: AgeRating;
+  synopsis: string;
+  cover_url: string;
+  moderation_status: string;
+  is_tournament_winner: boolean;
+  boost_48h_active: boolean;
+  hiatus_active: boolean;
+  hiatus_return_note: string | null;
+  verified_votes_count: number;
+  verified_readers_count: number;
+  published_at: string | null;
+}
+
+export interface Category {
+  id: number;
+  slug: string;
+  name: string;
+}
+
+export interface PresaleCampaign {
+  id: number;
+  edition_title: string;
+  unit_price_usd: number;
+  goal_copies: number;
+  reserved_copies: number;
+  escrow_status: string;
+  closes_at: string | null;
+}
+
+export interface GlossaryTerm {
+  id: number;
+  min_chapter_number: number;
+  term: string;
+  definition: string;
+}
+
+/** Elemento de GET /api/works (catálogo). */
+export interface CatalogEntry {
+  work: Work;
+  category: Category | null;
+  tags: string[];
+  author: PublicAuthor | null;
+  presale_campaign: PresaleCampaign | null;
+}
+
+export interface RatingSummary {
+  average: number | null;
+  count: number;
+  /** Claves "0.5" … "5.0". */
+  histogram: Record<string, number>;
+}
+
+export interface ChapterListItem {
+  id: number;
+  chapter_number: number;
+  title: string;
+  is_free: boolean;
+  token_cost: number;
+  is_unlocked: boolean;
+  pages_count: number;
+  published_at: string;
+}
+
+/** GET /api/works/{id} (M4). */
+export interface WorkDetail {
+  work: Work;
+  category: Category | null;
+  tags: string[];
+  author: PublicAuthor | null;
+  content_warning: boolean;
+  chapters: ChapterListItem[];
+  presale_campaign: PresaleCampaign | null;
+  glossary_terms: GlossaryTerm[];
+  rating: RatingSummary;
+  progress: {
+    chapter_id: number;
+    chapter_number: number | null;
+    last_page_read: number;
+    total_pages: number;
+    progress_pct: number;
+  } | null;
+}
+
+export interface ChapterPage {
+  page_number: number;
+  /** Ruta relativa (/media/...); conviértela con mediaUrl(). */
+  image_url: string;
+  width_px: number;
+  height_px: number;
+  is_double_spread: boolean;
+}
+
+/** GET /api/works/{workId}/chapters/{chapterId} (M5A/M5B). */
+export interface ChapterContent {
+  work: { id: number; title: string; format: WorkFormat; reading_dir: ReadingDirection; age_rating: AgeRating };
+  chapter: { id: number; chapter_number: number; title: string; sha256_authorship_seal: string };
+  pages: ChapterPage[];
+  novel_content_md: string;
+  glossary_terms: GlossaryTerm[];
+  prev_chapter_id: number | null;
+  next_chapter_id: number | null;
+  is_last_chapter: boolean;
+  progress: { last_page_read: number; progress_pct: number } | null;
+}
+
+export interface WorkSummary {
+  id: number;
+  title: string;
+  slug: string;
+  cover_url: string;
+  format: WorkFormat;
+  reading_dir: ReadingDirection;
+  age_rating: AgeRating;
+  author_pen_name: string | null;
+}
+
+/** GET /api/reader/continue (M2 "Seguir leyendo"). */
+export interface ContinueReadingItem {
+  work: WorkSummary;
+  chapter: { id: number; chapter_number: number; title: string };
+  last_page_read: number;
+  total_pages: number;
+  progress_pct: number;
+  updated_at: string;
+}
+
+export interface TournamentRankingRow {
+  rank: number;
+  work: WorkSummary;
+  verified_votes: number;
+  verified_readers: number;
+  final_rank: number | null;
+  is_winner: boolean;
+}
+
+export interface TournamentEdition {
+  id: number;
+  name: string;
+  league: "NOVATOS" | "SERIALIZADOS" | "ABIERTA";
+  format: string;
+  starts_at: string;
+  ends_at: string;
+  days_left: number;
+  min_verified_readers: number;
+  proof_min_scroll_pct: number;
+  proof_min_seconds: number;
+  prize_description: string;
+  ranking: TournamentRankingRow[];
+}
+
+/** GET /api/reader/tournament (M3). */
+export interface TournamentResponse {
+  phase: { code: "CLASIFICATORIA" | "FINALISTAS" | "AUDITORIA"; label: string };
+  editions: TournamentEdition[];
+}
+
+export interface Review {
+  id: number;
+  stars: number;
+  review_text: string;
+  has_spoilers: boolean;
+  likes_count: number;
+  created_at: string;
+  author_username: string | null;
+}
+
+/** GET /api/works/{id}/reviews. */
+export interface ReviewsResponse {
+  rating: RatingSummary;
+  reviews: Review[];
+}
