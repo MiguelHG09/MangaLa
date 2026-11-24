@@ -6,24 +6,36 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from PIL import Image
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlmodel import Session, select
 
-from ..auth import get_current_user
+from ..auth import get_current_user, get_optional_user
 from ..database import get_session
 from ..models import (
     Category,
     Chapter,
     ChapterPage,
+    ChapterUnlock,
     GlossaryTerm,
     MangalaProfile,
     MerchItem,
     PresaleCampaign,
+    ReadingTelemetry,
     SmartSplitContract,
     Tag,
     TournamentEnrollment,
+    TournamentVote,
     User,
     Work,
     WorkTag,
+)
+from ..visibility import (
+    is_age_blocked,
+    is_author_or_admin,
+    is_chapter_free,
+    is_work_visible,
+    public_profile,
+    rating_summary,
 )
 
 router = APIRouter(
@@ -37,12 +49,7 @@ os.makedirs(MEDIA_DIR, exist_ok=True)
 
 def exigir_autoria(work: Work, user: User, session: Session) -> None:
     """Solo el autor de la obra (su perfil Mangala) o un SUPERADMIN pueden modificarla."""
-    if user.role == "SUPERADMIN":
-        return
-    perfil = session.exec(
-        select(MangalaProfile).where(MangalaProfile.user_id == user.id)
-    ).first()
-    if not perfil or perfil.id != work.author_profile_id:
+    if not is_author_or_admin(work, user, session):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo el autor de esta obra puede modificarla.",
@@ -74,13 +81,21 @@ def list_works_normalized(
     tag: Optional[str] = None,
     moderation_status: Optional[str] = "PUBLISHED",
     hidden_gems_only: bool = False,
+    current_user: Optional[User] = Depends(get_optional_user),
     session: Session = Depends(get_session),
 ):
-    """M2 / M3 / M4 / M7 / W1: Lista obras uniendo sus tablas normalizadas (3FN). Por defecto solo PUBLISHED para lectores."""
+    """
+    M2 / M3 / M4 / M7 / W1: Lista obras uniendo sus tablas normalizadas (3FN). Por defecto solo PUBLISHED.
+    - Obras no publicadas (borradores, en revisión): solo las ve su autor o un SUPERADMIN.
+    - Candado +16: las obras PLUS_16 no aparecen para cuentas menores de 16 años.
+    - El autor se devuelve con su perfil público (sin teléfono, banco ni saldos).
+    """
     works = session.exec(select(Work)).all()
     result = []
     for w in works:
         if moderation_status and moderation_status != "ALL" and w.moderation_status != moderation_status:
+            continue
+        if not is_work_visible(w, current_user, session) or is_age_blocked(w, current_user):
             continue
         if format and w.format != format:
             continue
@@ -122,7 +137,7 @@ def list_works_normalized(
                 "work": w,
                 "category": category,
                 "tags": tag_slugs,
-                "author": author,
+                "author": public_profile(author),
                 "chapters": chapters,
                 "presale_campaign": presale,
                 "merch_items": merch,
@@ -310,3 +325,270 @@ def update_collab_and_hiatus(
 
     session.commit()
     return {"status": "updated", "work": work, "smart_split_contract": contract}
+
+
+# ==============================================================================
+# Rutas de lectura para la App Móvil (M4 Ficha de Obra, M5A/M5B Lector, Reseñas)
+# ==============================================================================
+
+
+def _get_visible_work(work_id: int, user: Optional[User], session: Session) -> Work:
+    """Obra visible para el usuario o 404; si el candado +16 la bloquea, 403."""
+    work = session.get(Work, work_id)
+    if not work or not is_work_visible(work, user, session):
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    if is_age_blocked(work, user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Esta obra es +16 y no está disponible para tu cuenta.",
+        )
+    return work
+
+
+def _latest_progress(session: Session, user: Optional[User], chapter_ids: List[int]):
+    """Último registro de telemetría del usuario entre esos capítulos (para 'Seguir leyendo')."""
+    if user is None or not chapter_ids:
+        return None
+    return session.exec(
+        select(ReadingTelemetry)
+        .where(
+            ReadingTelemetry.user_id == user.id,
+            ReadingTelemetry.chapter_id.in_(chapter_ids),
+        )
+        .order_by(ReadingTelemetry.updated_at.desc())
+    ).first()
+
+
+@router.get("/{work_id}")
+def get_work_detail(
+    work_id: int,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M4 (HU-06, HU-07, HU-19): Ficha completa de una obra.
+    Incluye capítulos con su estado de acceso para el usuario (gratis / desbloqueado / costo),
+    preventa física, merch, glosario, resumen de calificaciones y el progreso de lectura.
+    """
+    work = _get_visible_work(work_id, current_user, session)
+    can_manage = is_author_or_admin(work, current_user, session)
+
+    category = session.get(Category, work.category_id)
+    tag_links = session.exec(select(WorkTag).where(WorkTag.work_id == work.id)).all()
+    tags = [t.slug for t in (session.get(Tag, link.tag_id) for link in tag_links) if t]
+    author = session.get(MangalaProfile, work.author_profile_id)
+
+    chapters = session.exec(
+        select(Chapter).where(Chapter.work_id == work.id).order_by(Chapter.chapter_number)
+    ).all()
+    if not can_manage:
+        chapters = [c for c in chapters if c.moderation_status == "PUBLISHED"]
+    chapter_ids = [c.id for c in chapters]
+
+    page_counts = dict(
+        session.exec(
+            select(ChapterPage.chapter_id, func.count(ChapterPage.id))
+            .where(ChapterPage.chapter_id.in_(chapter_ids))
+            .group_by(ChapterPage.chapter_id)
+        ).all()
+    ) if chapter_ids else {}
+    unlocked_ids = set()
+    if current_user is not None and chapter_ids:
+        unlocked_ids = set(
+            session.exec(
+                select(ChapterUnlock.chapter_id).where(
+                    ChapterUnlock.user_id == current_user.id,
+                    ChapterUnlock.chapter_id.in_(chapter_ids),
+                )
+            ).all()
+        )
+
+    chapter_list = []
+    for c in chapters:
+        free = is_chapter_free(c)
+        chapter_list.append(
+            {
+                "id": c.id,
+                "chapter_number": c.chapter_number,
+                "title": c.title,
+                "is_free": free,
+                "token_cost": 0 if free else c.token_cost,
+                # Fecha en que el estreno se libera gratis (cuenta regresiva del Fast-Pass en M4)
+                "fast_pass_until": None if free else c.fast_pass_until,
+                "is_unlocked": free or can_manage or c.id in unlocked_ids,
+                "pages_count": int(page_counts.get(c.id, 0)),
+                "published_at": c.published_at,
+            }
+        )
+
+    progress = _latest_progress(session, current_user, chapter_ids)
+    progress_chapter = next((c for c in chapters if progress and c.id == progress.chapter_id), None)
+    # Glosario sin spoilers: solo términos habilitados hasta el capítulo que el lector ya alcanzó.
+    glossary_limit = progress_chapter.chapter_number if progress_chapter else 1
+
+    return {
+        "work": work,
+        "category": category,
+        "tags": tags,
+        "author": public_profile(author),
+        "content_warning": work.age_rating == "PLUS_16",
+        "chapters": chapter_list,
+        "presale_campaign": session.exec(
+            select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)
+        ).first(),
+        "merch_items": session.exec(select(MerchItem).where(MerchItem.work_id == work.id)).all(),
+        "glossary_terms": session.exec(
+            select(GlossaryTerm)
+            .where(
+                GlossaryTerm.work_id == work.id,
+                GlossaryTerm.min_chapter_number <= glossary_limit,
+            )
+            .order_by(GlossaryTerm.min_chapter_number)
+        ).all(),
+        "rating": rating_summary(session, work.id),
+        "progress": (
+            {
+                "chapter_id": progress.chapter_id,
+                "chapter_number": progress_chapter.chapter_number if progress_chapter else None,
+                "last_page_read": progress.last_page_read,
+                "total_pages": progress.total_pages,
+                "progress_pct": round(min(100.0, progress.scroll_pct)),
+            }
+            if progress
+            else None
+        ),
+    }
+
+
+@router.get("/{work_id}/chapters/{chapter_id}")
+def get_chapter_content(
+    work_id: int,
+    chapter_id: int,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M5A / M5B (HU-20, HU-22): Contenido de un capítulo para el lector.
+    - Manga / Webtoon: páginas WebP en orden (las URL /media/... se sirven desde el mismo dominio).
+    - Novela Ligera: texto Markdown.
+    - Capítulos de estreno (4+): requieren sesión y desbloqueo con Tokens (HTTP 402 si falta).
+    - Glosario sin spoilers: solo términos habilitados hasta este capítulo.
+    """
+    work = _get_visible_work(work_id, current_user, session)
+    can_manage = is_author_or_admin(work, current_user, session)
+
+    chapter = session.get(Chapter, chapter_id)
+    if (
+        not chapter
+        or chapter.work_id != work.id
+        or (chapter.moderation_status != "PUBLISHED" and not can_manage)
+    ):
+        raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
+
+    if not is_chapter_free(chapter) and not can_manage:
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Inicia sesión para leer los capítulos de estreno.",
+            )
+        unlocked = session.exec(
+            select(ChapterUnlock).where(
+                ChapterUnlock.user_id == current_user.id,
+                ChapterUnlock.chapter_id == chapter.id,
+            )
+        ).first()
+        if not unlocked:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Capítulo de estreno: desbloquéalo con {chapter.token_cost} Tokens para leerlo.",
+            )
+
+    pages = session.exec(
+        select(ChapterPage).where(ChapterPage.chapter_id == chapter.id).order_by(ChapterPage.page_number)
+    ).all()
+    siblings = session.exec(
+        select(Chapter)
+        .where(Chapter.work_id == work.id, Chapter.moderation_status == "PUBLISHED")
+        .order_by(Chapter.chapter_number)
+    ).all()
+    numbers = [c.chapter_number for c in siblings]
+    prev_ch = next((c for c in reversed(siblings) if c.chapter_number < chapter.chapter_number), None)
+    next_ch = next((c for c in siblings if c.chapter_number > chapter.chapter_number), None)
+    progress = _latest_progress(session, current_user, [chapter.id])
+
+    return {
+        "work": {
+            "id": work.id,
+            "title": work.title,
+            "format": work.format,
+            "reading_dir": work.reading_dir,
+            "age_rating": work.age_rating,
+        },
+        "chapter": {
+            "id": chapter.id,
+            "chapter_number": chapter.chapter_number,
+            "title": chapter.title,
+            "sha256_authorship_seal": chapter.sha256_authorship_seal,
+        },
+        "pages": [
+            {
+                "page_number": p.page_number,
+                "image_url": p.image_webp_url,
+                "width_px": p.width_px,
+                "height_px": p.height_px,
+                "is_double_spread": p.has_double_spread_warning,
+            }
+            for p in pages
+        ],
+        "novel_content_md": chapter.novel_content_md,
+        "glossary_terms": session.exec(
+            select(GlossaryTerm).where(
+                GlossaryTerm.work_id == work.id,
+                GlossaryTerm.min_chapter_number <= chapter.chapter_number,
+            )
+        ).all(),
+        "prev_chapter_id": prev_ch.id if prev_ch else None,
+        "next_chapter_id": next_ch.id if next_ch else None,
+        "is_last_chapter": bool(numbers) and chapter.chapter_number == max(numbers),
+        "progress": (
+            {"last_page_read": progress.last_page_read, "progress_pct": round(min(100.0, progress.scroll_pct))}
+            if progress
+            else None
+        ),
+    }
+
+
+@router.get("/{work_id}/reviews")
+def get_work_reviews(
+    work_id: int,
+    limit: int = 30,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """M4 / M7 (HU-08.1, HU-28): Reseñas visibles con marca de spoiler e histograma de calificaciones."""
+    work = _get_visible_work(work_id, current_user, session)
+    votes = session.exec(
+        select(TournamentVote)
+        .where(
+            TournamentVote.work_id == work.id,
+            TournamentVote.is_hidden_by_admin == False,  # noqa: E712
+            TournamentVote.review_text != "",
+        )
+        .order_by(TournamentVote.created_at.desc())
+        .limit(max(1, min(limit, 100)))
+    ).all()
+    reviews = []
+    for v in votes:
+        reviewer = session.get(User, v.user_id)
+        reviews.append(
+            {
+                "id": v.id,
+                "stars": v.stars,
+                "review_text": v.review_text,
+                "has_spoilers": v.has_spoilers,
+                "likes_count": v.likes_count,
+                "created_at": v.created_at,
+                "author_username": reviewer.username if reviewer else None,
+            }
+        )
+    return {"rating": rating_summary(session, work.id), "reviews": reviews}

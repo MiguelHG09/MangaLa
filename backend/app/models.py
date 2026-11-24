@@ -1,10 +1,11 @@
 """
 Esquema relacional oficial de MangaLa — PostgreSQL 16, Tercera Forma Normal (3FN).
 
-33 tablas agrupadas en 8 módulos. Este archivo es la FUENTE DE VERDAD del esquema:
-- Cualquier cambio de columnas/tablas DEBE subir SCHEMA_VERSION en database.py
-  (eso reconstruye la base en el Raspberry Pi y vuelve a sembrar los datos de prueba).
-- Las vistas SQL, funciones y triggers viven en backend/sql/*.sql.
+44 tablas agrupadas en 8 módulos (esquema v4). Este archivo es la FUENTE DE VERDAD del esquema:
+- Cualquier cambio de columnas o tablas se acompaña de una MIGRACIÓN de Alembic
+  (backend/app/migrations/versions/). Ver la guía en README.md, sección "Cambiar la base de datos".
+- Los triggers de PostgreSQL (fecha de nacimiento inmutable, is_over_16 automático y
+  bitácoras de solo inserción) viven en la migración 0001_esquema_v4.
 
 Convenciones:
 - Nombres de tablas en snake_case plural; PK entera `id` (salvo countries.code).
@@ -15,7 +16,7 @@ Convenciones:
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -66,6 +67,10 @@ class User(SQLModel, table=True):
     """Cuenta nativa (correo/usuario + contraseña bcrypt). Roles: lector, Mangala o SuperAdmin."""
 
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('READER', 'MANGALA', 'SUPERADMIN')", name="ck_users_role"),
+        CheckConstraint("reader_font_size BETWEEN 14 AND 24", name="ck_users_font_size"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True, unique=True)  # prueba | admin | carlos_hn
@@ -81,7 +86,13 @@ class User(SQLModel, table=True):
     token_balance: int = Field(default=0)
     has_mangala_pass: bool = Field(default=False)
     reader_theme_pref: str = Field(default="OLED")  # OLED | SEPIA | PAPEL
-    reader_font_size: int = Field(default=18)  # 16 | 18 | 21
+    reader_font_size: int = Field(default=18)  # 14 a 24 px (HU-22)
+    reader_font_family: str = Field(default="SANS")  # SANS | SERIF (HU-22)
+    reader_line_height: float = Field(default=1.5)  # Interlineado del lector de novela (HU-22)
+    # Perfil público del lector — Pasaporte M8 (HU-31)
+    avatar_url: Optional[str] = Field(default=None)
+    banner_url: Optional[str] = Field(default=None)
+    bio: str = Field(default="")
     last_login_at: Optional[datetime] = Field(default=None)
     deleted_at: Optional[datetime] = Field(default=None)  # Borrado lógico (SA5)
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -107,6 +118,13 @@ class MangalaProfile(SQLModel, table=True):
     verified_by_admin_id: Optional[int] = Field(default=None, foreign_key="users.id")
     verified_at: Optional[datetime] = Field(default=None)
     open_to_collab: bool = Field(default=False)  # M9: "Abierto a Dupla Creativa"
+    collab_status: str = Field(default="CERRADO")
+    # ABIERTO_GUIONISTA | ABIERTO_ILUSTRADOR | CERRADO (HU-04 / M9)
+    avatar_url: Optional[str] = Field(default=None)
+    banner_url: Optional[str] = Field(default=None)
+    social_links: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
+    # {"instagram": "...", "tiktok": "...", "web": "..."}
+    phone_verified_at: Optional[datetime] = Field(default=None)  # OTP confirmado (HU-04)
     available_earnings_usd: float = Field(default=0.0)  # Saldo retirable (W6)
     pending_escrow_usd: float = Field(default=0.0)  # Retenido en Balam Escrow
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -130,6 +148,18 @@ class Work(SQLModel, table=True):
     """Ficha maestra de obra. Solo moderation_status=PUBLISHED aparece en la App Móvil."""
 
     __tablename__ = "works"
+    __table_args__ = (
+        # Regla de negocio: +18 / NSFW prohibido en toda la plataforma.
+        CheckConstraint("age_rating IN ('ATP', 'PLUS_13', 'PLUS_16')", name="ck_works_age_rating"),
+        CheckConstraint(
+            "format IN ('MANGA_COMIC', 'WEBTOON_VERTICAL', 'NOVELA_LIGERA', 'ONE_SHOT')",
+            name="ck_works_format",
+        ),
+        CheckConstraint(
+            "publication_status IN ('ONGOING', 'COMPLETED', 'HIATUS')",
+            name="ck_works_publication_status",
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     author_profile_id: int = Field(foreign_key="mangala_profiles.id", index=True)
@@ -139,6 +169,10 @@ class Work(SQLModel, table=True):
     format: str = Field(default="MANGA_COMIC")  # MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA
     reading_dir: str = Field(default="RTL")  # RTL | LTR (Webtoon/Novela siempre LTR)
     age_rating: str = Field(default="ATP")  # ATP | PLUS_13 | PLUS_16 (+18 prohibido)
+    publication_status: str = Field(default="ONGOING", index=True)
+    # ONGOING | COMPLETED | HIATUS — filtro "Completados" del catálogo (HU-17)
+    content_warnings: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    # Advertencias que se muestran antes del primer capítulo de una obra +16 (HU-19)
     synopsis: str = Field(default="")
     cover_url: str = Field(default="")
     moderation_status: str = Field(default="IN_REVIEW", index=True)
@@ -177,6 +211,9 @@ class Chapter(SQLModel, table=True):
     title: str
     requires_tokens: bool = Field(default=False)
     token_cost: int = Field(default=0)  # Default global: platform_pricing_configs
+    fast_pass_until: Optional[datetime] = Field(default=None, index=True)
+    # Fast-Pass (HU-06/HU-08): el capítulo de estreno queda GRATIS para todos desde esta fecha
+    # (publicación + 7 días). NULL = sin liberación programada.
     novel_content_md: str = Field(default="")  # Solo NOVELA_LIGERA
     sha256_authorship_seal: str = Field(default="")
     moderation_status: str = Field(default="PUBLISHED", index=True)
@@ -212,12 +249,16 @@ class GlossaryTerm(SQLModel, table=True):
     min_chapter_number: int = Field(default=1)
     term: str
     definition: str
+    image_url: Optional[str] = Field(default=None)  # Ficha de personaje con imagen (M4 / M5B)
 
 
 class SmartSplitContract(SQLModel, table=True):
     """W7 / W6: Dupla creativa con reparto automático de regalías (suma = 100)."""
 
     __tablename__ = "smart_split_contracts"
+    __table_args__ = (
+        CheckConstraint("primary_share_pct + collaborator_share_pct = 100", name="ck_split_total_100"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     work_id: int = Field(foreign_key="works.id", unique=True, index=True)
@@ -361,6 +402,9 @@ class CommerceOrder(SQLModel, table=True):
     tokens_added: int = Field(default=0)
     delivery_city: Optional[str] = Field(default=None)
     escrow_status: str = Field(default="COMPLETED")  # HELD_ESCROW | COMPLETED | REFUNDED
+    sales_channel: str = Field(default="WEB")  # APP_STORE | PLAY_STORE | WEB (HU-05)
+    store_fee_usd: float = Field(default=0.0)  # Comisión de tienda (15 %) o pasarela web (~3.5 %)
+    refunded_at: Optional[datetime] = Field(default=None)  # Reembolso de preventa fallida (HU-07)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -437,6 +481,11 @@ class TournamentEnrollment(SQLModel, table=True):
     work_id: int = Field(foreign_key="works.id", index=True)
     verified_votes: int = Field(default=0)
     verified_readers: int = Field(default=0)
+    # Componentes del puntaje oficial (HU-21/HU-23): 40 % votos + 35 % retención + 15 % rating + 10 % editorial
+    retention_rate: float = Field(default=0.0)  # 0 a 100
+    rating_avg: float = Field(default=0.0)  # 0.5 a 5.0
+    editorial_score: float = Field(default=0.0)  # 0 a 100, lo asigna el SuperAdmin en SA3
+    final_score: float = Field(default=0.0)  # 0 a 100
     final_rank: Optional[int] = Field(default=None)
     is_winner: bool = Field(default=False)
     is_disqualified: bool = Field(default=False)
@@ -464,7 +513,12 @@ class TournamentVote(SQLModel, table=True):
     """M6 / M7: Voto verificado + calificación + reseña con Spoiler-Blur."""
 
     __tablename__ = "tournament_votes_and_reviews"
-    __table_args__ = (UniqueConstraint("user_id", "chapter_id", name="uq_user_chapter_vote"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "chapter_id", name="uq_user_chapter_vote"),
+        # Antifraude (HU-23): máximo 1 voto por obra en cada edición mensual del torneo.
+        UniqueConstraint("user_id", "work_id", "tournament_id", name="uq_vote_user_work_tournament"),
+        CheckConstraint("stars >= 0.5 AND stars <= 5.0", name="ck_votes_stars"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id", index=True)
@@ -477,6 +531,11 @@ class TournamentVote(SQLModel, table=True):
     tip_tokens: int = Field(default=0)
     likes_count: int = Field(default=0)
     is_hidden_by_admin: bool = Field(default=False)
+    # Antifraude del torneo (HU-23)
+    device_fingerprint: Optional[str] = Field(default=None, index=True)
+    ip_address: Optional[str] = Field(default=None)
+    views_at_vote: int = Field(default=0)  # Lecturas verificadas de la obra al votar (medalla Cazatalentos < 100)
+    is_quarantined: bool = Field(default=False)  # Ráfaga sospechosa: no cuenta hasta revisión
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -561,6 +620,7 @@ class OfflineEncryptedDownload(SQLModel, table=True):
     chapter_id: int = Field(foreign_key="chapters.id", index=True)
     aes256_key_fingerprint: str
     file_size_mb: float = Field(default=4.0)
+    volume_id: Optional[int] = Field(default=None, foreign_key="digital_volumes.id")  # Si viene de un tomo comprado
     expires_at: Optional[datetime] = Field(default=None)
     downloaded_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -583,3 +643,189 @@ class SecurityAuditLog(SQLModel, table=True):
     ip_address: Optional[str] = Field(default=None)
     details: str = Field(default="")
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+# ==============================================================================
+# MÓDULO 8 — AMPLIACIÓN v4 (HU de Dev 1: identidad, finanzas y admin · HU móviles de lector y comunidad)
+# ==============================================================================
+class PhoneVerification(SQLModel, table=True):
+    """W2 (HU-04): Código OTP por SMS/WhatsApp para activar el perfil Mangala (1 teléfono = 1 cuenta)."""
+
+    __tablename__ = "phone_verifications"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    phone_e164: str = Field(index=True)  # +50499001122
+    code_hash: str  # Nunca se guarda el código en claro
+    attempts: int = Field(default=0)
+    expires_at: datetime
+    verified_at: Optional[datetime] = Field(default=None)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class Subscription(SQLModel, table=True):
+    """M10 / W6 (HU-11): Pase MangaLa (lector, $2.99) y Mangala Pro (autor, $4.99)."""
+
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        CheckConstraint("plan IN ('PASE_LECTOR', 'MANGALA_PRO')", name="ck_subscriptions_plan"),
+        CheckConstraint("status IN ('ACTIVE', 'CANCELLED', 'EXPIRED', 'PAST_DUE')", name="ck_subscriptions_status"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    plan: str = Field(index=True)  # PASE_LECTOR | MANGALA_PRO
+    status: str = Field(default="ACTIVE", index=True)  # ACTIVE | CANCELLED | EXPIRED | PAST_DUE
+    price_usd: float
+    sales_channel: str = Field(default="WEB")  # APP_STORE | PLAY_STORE | WEB
+    started_at: datetime = Field(default_factory=datetime.utcnow)
+    current_period_end: datetime
+    cancelled_at: Optional[datetime] = Field(default=None)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CreatorEarning(SQLModel, table=True):
+    """
+    W6 / SA1 (HU-08, HU-09, HU-34): Libro de ganancias del autor, una fila por ingreso. SOLO INSERCIÓN (trigger).
+    net_usd ya descuenta la comisión de tienda/pasarela y la de plataforma, y aplica el Smart Split de la dupla.
+    Saldo disponible = suma de net_usd con available_at <= ahora − retiros pagados.
+    """
+
+    __tablename__ = "creator_earnings"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    mangala_profile_id: int = Field(foreign_key="mangala_profiles.id", index=True)
+    source_type: str = Field(index=True)  # CHAPTER_UNLOCK | TIP | DIGITAL_VOLUME | PRESALE | MERCH
+    work_id: Optional[int] = Field(default=None, foreign_key="works.id", index=True)
+    chapter_id: Optional[int] = Field(default=None, foreign_key="chapters.id")
+    order_id: Optional[int] = Field(default=None, foreign_key="commerce_orders.id")
+    token_ledger_id: Optional[int] = Field(default=None, foreign_key="token_ledger.id")
+    gross_usd: float  # Lo que pagó el lector
+    store_fee_usd: float = Field(default=0.0)  # App Store / Play (15 %) o pasarela web (~3.5 %)
+    platform_fee_usd: float = Field(default=0.0)  # 30 % (capítulos, tomos) o 10 % (propinas, preventa)
+    split_pct: int = Field(default=100)  # Porcentaje de la dupla que le toca a este autor
+    net_usd: float  # Neto final para este autor
+    available_at: datetime = Field(default_factory=datetime.utcnow)  # Preventas: al liberarse el escrow
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ContentReport(SQLModel, table=True):
+    """SA2 / M7 (HU-28, HU-35): Reportes de reseñas, comentarios u obras para la cola de moderación."""
+
+    __tablename__ = "content_reports"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    reporter_user_id: int = Field(foreign_key="users.id", index=True)
+    target_type: str = Field(index=True)  # REVIEW | PAGE_COMMENT | WORK | CURATED_LIST
+    target_id: int = Field(index=True)
+    reason: str  # SPOILER_SIN_MARCAR | ACOSO | PLAGIO | CONTENIDO_PROHIBIDO | OTRO
+    details: str = Field(default="")
+    status: str = Field(default="OPEN", index=True)  # OPEN | RESOLVED_HIDDEN | RESOLVED_KEPT
+    resolved_by_admin_id: Optional[int] = Field(default=None, foreign_key="users.id")
+    resolved_at: Optional[datetime] = Field(default=None)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class PageComment(SQLModel, table=True):
+    """M5A (HU-20): Comentarios anclados a una página del capítulo (se pueden ocultar con un interruptor)."""
+
+    __tablename__ = "page_comments"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    chapter_id: int = Field(foreign_key="chapters.id", index=True)
+    page_number: int
+    text: str
+    has_spoilers: bool = Field(default=False)
+    likes_count: int = Field(default=0)
+    is_hidden_by_admin: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ReviewLike(SQLModel, table=True):
+    """M7 (HU-28): "Me gusta" a una reseña (uno por lector)."""
+
+    __tablename__ = "review_likes"
+    __table_args__ = (UniqueConstraint("user_id", "vote_id", name="uq_review_like"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    vote_id: int = Field(foreign_key="tournament_votes_and_reviews.id", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CuratedListReaction(SQLModel, table=True):
+    """M7 (HU-29): Lectores que dan "me gusta" o guardan una lista curada pública."""
+
+    __tablename__ = "curated_list_reactions"
+    __table_args__ = (UniqueConstraint("user_id", "list_id", name="uq_list_reaction"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    list_id: int = Field(foreign_key="curated_lists.id", index=True)
+    liked: bool = Field(default=False)
+    saved: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ReadingShelf(SQLModel, table=True):
+    """M8 (HU-31): Estantería del Pasaporte — Leyendo, Completados o Por leer."""
+
+    __tablename__ = "reading_shelves"
+    __table_args__ = (
+        UniqueConstraint("user_id", "work_id", name="uq_shelf_user_work"),
+        CheckConstraint("shelf IN ('READING', 'COMPLETED', 'TO_READ')", name="ck_shelf_value"),
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    work_id: int = Field(foreign_key="works.id", index=True)
+    shelf: str = Field(index=True)  # READING | COMPLETED | TO_READ
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AuthorFollow(SQLModel, table=True):
+    """M9 (HU-32): Lectores que siguen a un Mangala (contador de seguidores y avisos de estreno)."""
+
+    __tablename__ = "author_follows"
+    __table_args__ = (UniqueConstraint("follower_user_id", "mangala_profile_id", name="uq_author_follow"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    follower_user_id: int = Field(foreign_key="users.id", index=True)
+    mangala_profile_id: int = Field(foreign_key="mangala_profiles.id", index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class DigitalVolume(SQLModel, table=True):
+    """M11 / M4 (HU-33): Tomo digital compilado (rango de capítulos + extras), comprable para siempre."""
+
+    __tablename__ = "digital_volumes"
+    __table_args__ = (UniqueConstraint("work_id", "volume_number", name="uq_work_volume"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    work_id: int = Field(foreign_key="works.id", index=True)
+    volume_number: int
+    title: str
+    from_chapter: int
+    to_chapter: int
+    includes_extras: bool = Field(default=True)  # Bocetos e ilustraciones inéditas
+    price_usd: float = Field(default=4.99)
+    token_price: int = Field(default=120)
+    cover_url: str = Field(default="")
+    is_active: bool = Field(default=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class VolumePurchase(SQLModel, table=True):
+    """M11 (HU-33): Compra de un tomo digital (permiso de descarga offline permanente)."""
+
+    __tablename__ = "volume_purchases"
+    __table_args__ = (UniqueConstraint("user_id", "volume_id", name="uq_volume_purchase"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    volume_id: int = Field(foreign_key="digital_volumes.id", index=True)
+    order_id: Optional[int] = Field(default=None, foreign_key="commerce_orders.id")
+    tokens_paid: int = Field(default=0)
+    price_usd: float = Field(default=0.0)
+    purchased_at: datetime = Field(default_factory=datetime.utcnow)

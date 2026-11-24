@@ -6,7 +6,7 @@
 
 ## Documentación Maestra para Desarrolladores e IAs
 
-Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravity**, **Claude Code**, **Cursor** o **GitHub Copilot** asistiendo a un integrante del equipo en una Historia de Usuario), **lee primero [`AI_CONTEXT.md`](./AI_CONTEXT.md)**. Ahí se encuentra el **100% del contexto técnico, reglas de negocio, diseño visual, las 33 tablas en 3FN, todos los endpoints y el desglose de las 38 Historias de Usuario**.
+Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravity**, **Claude Code**, **Cursor** o **GitHub Copilot** asistiendo a un integrante del equipo en una Historia de Usuario), **lee primero [`AI_CONTEXT.md`](./AI_CONTEXT.md)**. Ahí se encuentra el **100% del contexto técnico, reglas de negocio, diseño visual, las 44 tablas en 3FN, todos los endpoints y el desglose de las 38 Historias de Usuario**.
 
 ---
 
@@ -16,7 +16,7 @@ Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravit
 | :--- | :--- | :--- |
 | **Frontend Web (`W1–W7` + `SA1–SA5`)** | React 19 + TypeScript + Vite (Cloudflare Workers) | [`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev) |
 | **Backend API (`FastAPI` + Hot-Reload)** | Python 3.12 + FastAPI + SQLModel (Docker en Raspberry Pi 8GB). Público solo a través del Worker (Workers VPC) | [`https://mangala.miguelhg09.workers.dev/api/health`](https://mangala.miguelhg09.workers.dev/api/health) |
-| **Estado del Esquema 3FN (`33 Tablas`)** | Inspector en vivo de PostgreSQL 16 | [`https://mangala.miguelhg09.workers.dev/api/database/schema-status`](https://mangala.miguelhg09.workers.dev/api/database/schema-status) |
+| **Estado del Esquema 3FN (`44 Tablas`)** | Inspector en vivo de PostgreSQL 16 | [`https://mangala.miguelhg09.workers.dev/api/database/schema-status`](https://mangala.miguelhg09.workers.dev/api/database/schema-status) |
 | **Swagger UI (`/docs`)** | Documentación interactiva de FastAPI | Solo dentro del RPi: `http://127.0.0.1:8090/docs` (o con `ssh -L 8090:127.0.0.1:8090 usuario@ip-del-rpi`) |
 | **Visor Web de Base de Datos (`Adminer`)** | Contenedor `mangala_db_viewer` en Raspberry Pi | Solo dentro del RPi: `http://127.0.0.1:8091` (credenciales en el `.env` del RPi) |
 | **App Móvil Lector (`M1–M11`)** | React Native + Expo SDK 54 (Expo Go) | Consume `https://mangala.miguelhg09.workers.dev/api` desde cualquier red |
@@ -30,13 +30,16 @@ Al levantar el contenedor por primera vez, la base de datos se inicializa y siem
 | Rol | Usuario (`username`) | Correo (`email`) | Contraseña | Vista de Destino al Iniciar Sesión en Web (`W2`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `SEED_ADMIN_PASSWORD` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Tokens y `SA5` Seguridad/Usuarios) |
-| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos, 18 páginas WebP, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
+| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos —el 4 con Fast-Pass—, 42 páginas WebP de ejemplo, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
 
 Además existen cuentas de autores y lectores del ecosistema centroamericano (todas con `SEED_DEMO_PASSWORD`):
 - `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
-- `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* y co-autora en *Smart Split* (`50% / 50%`).
+- `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* (novela con texto real), del one-shot *Luz de Lempira* (Liga Novatos) y co-autora en *Smart Split* (`50% / 50%`).
 - `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC en estado `PENDING` para probar verificación en `SA5`.
-- `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras.
+- `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras (tiene "Continuar leyendo", votos y estantería).
+- `@joven_lector` (`joven.hn@mangala.lat`) — Lector de **15 años**: sirve para probar el candado `+16` (no ve las obras `PLUS_16`).
+
+Las imágenes de ejemplo (portadas, páginas, avatares, banners y glosario) las genera el backend al arrancar en `media/` si faltan; nunca sobrescribe archivos subidos de verdad.
 
 ---
 
@@ -60,7 +63,7 @@ flowchart LR
     subgraph RPi["Raspberry Pi 8GB (/home/admin/proyectos/MangaLa)"]
         CFD["mangala_tunnel\ncloudflared"]
         API["mangala_backend 127.0.0.1:8090\nFastAPI + Uvicorn (--reload)"]
-        DB[("mangala_postgres :5439\nPostgreSQL 16 (33 Tablas en 3FN)")]
+        DB[("mangala_postgres :5439\nPostgreSQL 16 (44 Tablas en 3FN)")]
         ADM["mangala_db_viewer :8091\nAdminer UI"]
         WEBP[["Volumen WebP + AES-256\n/app/media"]]
     end
@@ -91,7 +94,7 @@ Para que los 4 integrantes del equipo trabajen en paralelo sin pisarse archivos,
 | :--- | :--- | :---: | :--- |
 | **[`src/`](./src/README.md)**<br>*(con `src/web/` y `src/admin/`)* | **1. Frontend Web**<br>*(Mangala Web Studio + Consola SuperAdmin)* | **`W1` a `W7`** + **`SA1` a `SA5`** | Se despliega automáticamente en **Cloudflare Workers** ([`https://mangala.miguelhg09.workers.dev`](https://mangala.miguelhg09.workers.dev)) en cada `git push origin main`. Local: `pnpm run dev`. |
 | **[`mobile/`](./mobile/README.md)**<br>*(con `mobile/src/screens/`)* | **2. Frontend Móvil Lector**<br>*(App Nativa iOS/Android en React Native + Expo)* | **`M1` a `M11`** | Se ejecuta en la app **Expo Go** (SDK 54) del celular: `cd mobile && npm install && npm run start:tunel`. Consume el API del RPi a través del Worker desde cualquier red. |
-| **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **33 Tablas en 3FN** | Se actualiza en segundos en el **Raspberry Pi 8GB** (`127.0.0.1:8090` / `5439`) mediante el webhook firmado de GitHub en cada push a `main`. |
+| **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **44 Tablas en 3FN** | Se actualiza en segundos en el **Raspberry Pi 8GB** (`127.0.0.1:8090` / `5439`) mediante el webhook firmado de GitHub en cada push a `main`. |
 
 ### Árbol Completo de Archivos
 
@@ -102,13 +105,18 @@ MangaLa/
 │
 ├── backend/                            # [BACKEND] FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi
 │   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP)
-│   ├── requirements.txt                # FastAPI, SQLModel, Psycopg2, PyJWT, Bcrypt, Pillow
+│   ├── requirements.txt                # FastAPI, SQLModel, Alembic, Psycopg2, PyJWT, Bcrypt, Pillow
+│   ├── alembic.ini                     # Configuración de las migraciones (ver "Cambiar la base de datos")
 │   └── app/
 │       ├── main.py                     # Entrypoint FastAPI v3.0, CORS, /api/health, /api/database/schema-status y webhook
-│       ├── models.py                   # 33 Tablas Relacionales en Tercera Forma Normal (3FN)
-│       ├── database.py                 # Motor PostgreSQL 16 + Migración automática + Semilla ('admin' y 'prueba')
+│       ├── models.py                   # 44 Tablas Relacionales en Tercera Forma Normal (3FN) — esquema v4
+│       ├── database.py                 # Motor PostgreSQL 16 + aplica migraciones al arrancar + Semilla base
+│       ├── migrations/versions/        # Migraciones Alembic (0001_esquema_v4 crea tablas, triggers y reglas)
+│       ├── seed_v4.py                  # Semilla completa del producto (torneo, comunidad, dinero, tomos…)
+│       ├── demo_media.py               # Genera las imágenes WebP de ejemplo que falten en media/
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
+│       ├── visibility.py               # Reglas de visibilidad: perfil público del autor, candado +16, caps. gratis
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
@@ -118,14 +126,14 @@ MangaLa/
 │
 ├── mobile/                             # [FRONTEND MÓVIL] App Lector en React Native + Expo (M1–M11)
 │   ├── README.md                       # Guía para correr la App Móvil en Expo Go
-│   ├── package.json                    # Configuración React Native + Expo SDK 54
+│   ├── package.json                    # React Native + Expo SDK 54 + expo-router
 │   ├── app.json                        # Manifiesto Expo iOS / Android
-│   ├── tsconfig.json                   # TypeScript para React Native
-│   ├── App.tsx                         # Navegador Móvil (Bottom Tabs + 11 pantallas M1–M11)
+│   ├── app/                            # Rutas expo-router (pestañas, obra, lector, voto…)
 │   └── src/
-│       ├── api/mangalaClient.ts        # Cliente HTTP hacia el Raspberry Pi (FastAPI)
-│       ├── screens/ReaderScreens.tsx   # Pantallas nativas M1 a M11 (React Native StyleSheet)
-│       └── theme/jadeAncestral.ts      # Tokens Jade Ancestral + Temas de lectura OLED/Sepia/Papel
+│       ├── screens/                    # Una pantalla por archivo: M1LoginScreen.tsx … M11OfflineVaultScreen.tsx
+│       ├── api/client.ts               # Cliente HTTP (JWT + todas las rutas) y api/types.ts
+│       ├── session/SessionProvider.tsx # Sesión segura en el teléfono (expo-secure-store)
+│       └── theme/palettes.ts           # Paletas "jade" (actual) y "crema" (propuesta) + estilos compartidos
 │
 ├── src/                                # [FRONTEND WEB] Mangala Web Studio (W1–W7) + SuperAdmin (SA1–SA5)
 │   ├── README.md                       # Documentación de la arquitectura modular del Frontend Web
@@ -155,9 +163,9 @@ MangaLa/
 
 ---
 
-## 5. Esquema Relacional de Base de Datos en 3FN (`33 Tablas` en PostgreSQL 16)
+## 5. Esquema Relacional de Base de Datos en 3FN (`44 Tablas` en PostgreSQL 16)
 
-La base de datos fue diseñada desde cero en **Tercera Forma Normal (`3FN`)** para cubrir los **3 frentes del ecosistema** (**App Móvil Lector `M1–M11`**, **Mangala Web Studio `W1–W7`** y **Consola SuperAdmin `SA1–SA5`**) sin arreglos separados por comas, sin redundancia de divisas y con libros mayores inmutables (*append-only*):
+La base de datos fue diseñada desde cero en **Tercera Forma Normal (`3FN`)** para cubrir los **3 frentes del ecosistema** (**App Móvil Lector `M1–M11`**, **Mangala Web Studio `W1–W7`** y **Consola SuperAdmin `SA1–SA5`**) sin arreglos separados por comas, sin redundancia de divisas y con libros mayores inmutables (*append-only*, protegidos por triggers de PostgreSQL):
 
 ```mermaid
 erDiagram
@@ -200,18 +208,55 @@ erDiagram
     USERS ||--o{ PANEL_CLIPS : "comparte clip 9:16 (M5A)"
     USERS ||--o{ OFFLINE_ENCRYPTED_DOWNLOADS : "bóveda AES-256 (M11)"
     USERS ||--o{ SECURITY_AUDIT_LOGS : "auditoría SA5"
+
+    USERS ||--o{ PHONE_VERIFICATIONS : "OTP del teléfono (W2)"
+    USERS ||--o{ SUBSCRIPTIONS : "Pase Lector o Mangala Pro"
+    MANGALA_PROFILES ||--o{ CREATOR_EARNINGS : "ganancias inmutables (W6, SA1)"
+    USERS ||--o{ CONTENT_REPORTS : "reporta contenido (SA2)"
+    CHAPTERS ||--o{ PAGE_COMMENTS : "comentarios por página (M5A)"
+    TOURNAMENT_VOTES_AND_REVIEWS ||--o{ REVIEW_LIKES : "me gusta a la reseña (M7)"
+    CURATED_LISTS ||--o{ CURATED_LIST_REACTIONS : "me gusta o guardar (M7)"
+    USERS ||--o{ READING_SHELVES : "estantería (M8)"
+    MANGALA_PROFILES ||--o{ AUTHOR_FOLLOWS : "seguidores (M9)"
+    WORKS ||--o{ DIGITAL_VOLUMES : "tomos digitales"
+    DIGITAL_VOLUMES ||--o{ VOLUME_PURCHASES : "compras (M11)"
 ```
 
-### Inventario de las 33 Tablas por Módulo
+### Inventario de las 44 Tablas por Módulo
 1. **Módulo 1 — Catálogos Base (`3 tablas`):** `countries`, `categories`, `tags`.
-2. **Módulo 2 — Identidad, Roles y Perfiles (`3 tablas`):** `users` (`READER | MANGALA | SUPERADMIN`), `mangala_profiles`, `user_favorite_tags`.
-3. **Módulo 3 — Catálogo Editorial y Moderación (`7 tablas`):** `works` (`DRAFT | IN_REVIEW | PUBLISHED | REJECTED | SUSPENDED`), `work_tags`, `chapters`, `chapter_pages`, `glossary_terms`, `smart_split_contracts`, `editorial_moderation_logs`.
-4. **Módulo 4 — Motor Financiero, Tokens, Balam Escrow y Merch (`9 tablas`):** `platform_pricing_configs`, `token_packages`, `token_ledger`, `chapter_unlocks`, `presale_campaigns`, `merch_items`, `commerce_orders`, `commerce_order_items`, `creator_payout_withdrawals`.
-5. **Módulo 5 — Torneo Mensual y *Proof-of-Read* (`4 tablas`):** `tournament_editions`, `tournament_enrollments`, `reading_telemetry`, `tournament_votes_and_reviews`.
-6. **Módulo 6 — Comunidad, Pasaporte Lector y Bóveda Offline (`6 tablas`):** `user_top_favorites`, `user_badges`, `curated_lists`, `curated_list_items`, `panel_clips`, `offline_encrypted_downloads`.
+2. **Módulo 2 — Identidad, Roles y Perfiles (`4 tablas`):** `users` (`READER | MANGALA | SUPERADMIN`), `mangala_profiles`, `user_favorite_tags`, `phone_verifications`.
+3. **Módulo 3 — Catálogo Editorial y Moderación (`8 tablas`):** `works` (`DRAFT | IN_REVIEW | PUBLISHED | REJECTED | SUSPENDED`; formato `MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA | ONE_SHOT`), `work_tags`, `chapters` (con `fast_pass_until`), `chapter_pages`, `glossary_terms`, `smart_split_contracts`, `editorial_moderation_logs`, `content_reports`.
+4. **Módulo 4 — Motor Financiero, Tokens, Balam Escrow y Merch (`13 tablas`):** `platform_pricing_configs`, `token_packages`, `token_ledger`, `chapter_unlocks`, `presale_campaigns`, `merch_items`, `commerce_orders`, `commerce_order_items`, `creator_payout_withdrawals`, `creator_earnings`, `subscriptions`, `digital_volumes`, `volume_purchases`.
+5. **Módulo 5 — Torneo Mensual y *Proof-of-Read* (`4 tablas`):** `tournament_editions`, `tournament_enrollments` (puntaje 40/35/15/10), `reading_telemetry`, `tournament_votes_and_reviews` (un voto por obra y torneo, campos antifraude).
+6. **Módulo 6 — Comunidad, Pasaporte Lector y Bóveda Offline (`11 tablas`):** `user_top_favorites`, `user_badges`, `curated_lists`, `curated_list_items`, `curated_list_reactions`, `review_likes`, `page_comments`, `reading_shelves`, `author_follows`, `panel_clips`, `offline_encrypted_downloads`.
 7. **Módulo 7 — Seguridad y Auditoría SuperAdmin (`1 tabla`):** `security_audit_logs`.
 
-*(Nota: En total son 26 clases declaradas en [`backend/app/models.py`](./backend/app/models.py) que materializan el esquema relacional completo en PostgreSQL 16).*
+*(Nota: son 44 clases declaradas en [`backend/app/models.py`](./backend/app/models.py); PostgreSQL además tiene la tabla interna `alembic_version`, que guarda qué migraciones ya se aplicaron).*
+
+### Reglas que impone la propia base de datos
+Estas reglas viven en PostgreSQL (migración `0001_esquema_v4`), así que se cumplen aunque un router tenga un error:
+- **Fecha de nacimiento inmutable (HU-01):** el trigger `trg_users_guard` rechaza cualquier cambio de `users.birth_date` y recalcula `is_over_16` solo, a partir de la fecha.
+- **Libros solo de inserción:** `token_ledger`, `creator_earnings` y `security_audit_logs` no aceptan `UPDATE` ni `DELETE` (triggers `trg_<tabla>_append_only`). Para corregir un movimiento se inserta otro que lo compense.
+- **Valores válidos (`CHECK`):** rol del usuario, tamaño de letra del lector (14–24), clasificación de edad, formato y estado de publicación de la obra, estrellas del voto (0.5–5.0), plan y estado de la suscripción, estantería, y que el *Smart Split* sume 100 %.
+- **Unicidad (`UNIQUE`):** un voto por lector, obra y torneo; un "me gusta" por reseña; una reacción por lista; una estantería por obra; seguir a un autor una sola vez; un tomo comprado una sola vez.
+
+### Cambiar la base de datos (migraciones)
+El esquema **ya no se crea con `create_all`**: lo crean las migraciones de Alembic en `backend/app/migrations/versions/`. El backend las aplica solo al arrancar, así que el Raspberry Pi se actualiza con cada merge a `main` sin borrar datos.
+
+**Regla de oro:** nunca edites una migración que ya está en `main`. Si algo cambió, crea otra migración nueva.
+
+Pasos para agregar o cambiar una tabla o columna:
+1. Cambia el modelo en `backend/app/models.py`.
+2. Levanta tu entorno local (`docker compose up -d db backend`) y genera la migración comparando el modelo con la base:
+   ```bash
+   docker compose exec backend alembic revision --autogenerate --rev-id 0002 -m "agrega x"
+   ```
+   El archivo aparece en `backend/app/migrations/versions/0002_agrega_x.py` (la carpeta `app` está montada en el contenedor). Usa números seguidos (`0002`, `0003`…) en `--rev-id` para que el orden se entienda a simple vista.
+3. **Revisa el archivo generado.** Alembic no detecta triggers, renombres de columnas ni datos que haya que mover; eso se escribe a mano con `op.execute("...")`. Si agregas una columna obligatoria a una tabla con datos, dale un `server_default`.
+4. Aplica y prueba en local: `docker compose exec backend alembic upgrade head` (o reinicia el backend). Para confirmar que el modelo y la base coinciden: `docker compose exec backend alembic check`.
+5. Haz commit de **los dos archivos** (`models.py` y la migración) en tu rama y abre el Pull Request. Al fusionarlo, el Pi se actualiza solo.
+
+Si dos personas crean migraciones en paralelo, Alembic avisará de "multiple heads". Se arregla en la rama que entra segunda: cambia su `down_revision` para que apunte a la migración que ya está en `main`.
 
 ---
 

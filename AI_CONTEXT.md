@@ -17,7 +17,7 @@
 - **Tres Frentes del Ecosistema (Separados Físicamente por Carpeta en el Repositorio) Conectados a una Misma Base de Datos PostgreSQL 16:**
   1. **Frontend Web — Portal Público + Mangala Web Studio (`W1` a `W7` en [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx)):** Desplegado en Cloudflare Workers (`https://mangala.miguelhg09.workers.dev`). Es una aplicación **100% de escritorio/web a pantalla completa** para aterrizaje comercial (`W1`), login/activación (`W2`), analítica de retención (`W3`), creación de obra (`W4`), subida de capítulos WebP sin PDF (`W5A`), finanzas/retiros (`W6`) y contratos *Smart Split* + glosario (`W7`).
   2. **Frontend Web — Consola Central SuperAdmin (`SA1` a `SA5` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)):** Vive integrada en el Frontend Web (`src/admin/`) y el Backend FastAPI (`backend/app/routers/admin_router.py`). Al iniciar sesión en `W2` con credenciales de SuperAdmin (usuario `admin`; contraseña en el `.env` del RPi), el sistema redirige **directamente a `SA1` (Dashboard de Ingresos de Plataforma, Comisiones y Balam Escrow)**.
-  3. **Frontend Móvil — App Lector en React Native + Expo (`M1` a `M11` en [`mobile/`](./mobile/README.md)):** Vive en su propia carpeta raíz **`/mobile`** (`mobile/App.tsx`, `mobile/src/screens/ReaderScreens.tsx`, `mobile/src/api/mangalaClient.ts`). Se ejecuta en dispositivos iOS y Android mediante **Expo Go** (`cd mobile && npx expo start`). *(Adicionalmente, el Web Studio cuenta en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx) con un modal de previsualización para cuando el autor en `W5A` o `W7` pulsa "Ver en App Móvil").*
+  3. **Frontend Móvil — App Lector en React Native + Expo (`M1` a `M11` en [`mobile/`](./mobile/README.md)):** Vive en su propia carpeta raíz **`/mobile`** (Expo SDK 54 + expo-router: rutas en `mobile/app/`, una pantalla por archivo en `mobile/src/screens/`, cliente en `mobile/src/api/client.ts`, sesión en `mobile/src/session/`). Se ejecuta en dispositivos iOS y Android mediante **Expo Go para SDK 54** (`cd mobile && npm run start:tunel`). *(Adicionalmente, el Web Studio cuenta en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx) con un modal de previsualización para cuando el autor en `W5A` o `W7` pulsa "Ver en App Móvil").*
 
 ---
 
@@ -95,7 +95,7 @@
 
 ## 5. Esquema Completo de Base de Datos en 3FN ([`backend/app/models.py`](./backend/app/models.py))
 
-La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Forma Normal (`3FN`)** que se crean y pueblan automáticamente en [`backend/app/database.py`](./backend/app/database.py):
+La base de datos PostgreSQL 16 consta de **44 tablas en Tercera Forma Normal (`3FN`) — esquema v4**. Las tablas, triggers y reglas los crean las **migraciones de Alembic** (`backend/app/migrations/versions/`), que el backend aplica solo al arrancar ([`backend/app/database.py`](./backend/app/database.py)). Los datos de ejemplo salen de `database.py` + [`backend/app/seed_v4.py`](./backend/app/seed_v4.py), y las imágenes WebP de ejemplo de [`backend/app/demo_media.py`](./backend/app/demo_media.py):
 
 | # | Nombre de Tabla SQL | Modelo Python (`models.py`) | Propósito y Claves Principales |
 | :-: | :--- | :--- | :--- |
@@ -132,6 +132,36 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 | 31 | `panel_clips` | `PanelClip` | Recortes virales 9:16 con código QR generados desde el lector móvil (`M5A`). |
 | 32 | `offline_encrypted_downloads` | `OfflineEncryptedDownload` | Bóveda de capítulos descargados con cifrado `AES-256` (`M11`). |
 | 33 | `security_audit_logs` | `SecurityAuditLog` | Bitácora de seguridad *append-only* (`SA5`: inicios de sesión, altas/bajas de usuarios, cambios de precios y moderación). |
+| 34 | `phone_verifications` | `PhoneVerification` | `W2` (`HU-04`): código OTP por SMS/WhatsApp para activar el perfil Mangala (`phone_e164`, `code_hash`, `attempts`, `expires_at`, `verified_at`). |
+| 35 | `subscriptions` | `Subscription` | `M10` / `W6` (`HU-11`): `plan`: `PASE_LECTOR` ($2.99) \| `MANGALA_PRO` ($4.99); `status`: `ACTIVE \| CANCELLED \| EXPIRED \| PAST_DUE`; `sales_channel`. |
+| 36 | `creator_earnings` | `CreatorEarning` | `W6` / `SA1` (`HU-08`, `HU-09`, `HU-34`): ganancias del autor, una fila por ingreso, **solo inserción** (`gross_usd`, `store_fee_usd`, `platform_fee_usd`, `split_pct`, `net_usd`, `available_at`). |
+| 37 | `content_reports` | `ContentReport` | `SA2` / `M7` (`HU-28`, `HU-35`): reportes de reseñas, comentarios u obras (`target_type`, `target_id`, `reason`, `status`). |
+| 38 | `page_comments` | `PageComment` | `M5A` (`HU-20`): comentarios anclados a una página (`chapter_id`, `page_number`, `has_spoilers`, `is_hidden_by_admin`). |
+| 39 | `review_likes` | `ReviewLike` | `M7` (`HU-28`): "me gusta" a una reseña, uno por lector. |
+| 40 | `curated_list_reactions` | `CuratedListReaction` | `M7` (`HU-29`): "me gusta" o "guardar" en una lista curada. |
+| 41 | `reading_shelves` | `ReadingShelf` | `M8` (`HU-31`): estantería del Pasaporte (`READING \| COMPLETED \| TO_READ`). |
+| 42 | `author_follows` | `AuthorFollow` | `M9` (`HU-32`): lectores que siguen a un Mangala. |
+| 43 | `digital_volumes` | `DigitalVolume` | `M11` / `M4` (`HU-33`): tomo digital compilado (`from_chapter`, `to_chapter`, `includes_extras`, `price_usd`, `token_price`). |
+| 44 | `volume_purchases` | `VolumePurchase` | `M11` (`HU-33`): compra de un tomo (permiso de descarga offline permanente). |
+
+**Columnas agregadas en v4 a tablas existentes:**
+- `users`: `reader_font_family`, `reader_line_height`, `avatar_url`, `banner_url`, `bio`.
+- `mangala_profiles`: `collab_status` (insignia "Abierto a Dupla Creativa"), `avatar_url`, `banner_url`, `social_links` (JSON), `phone_verified_at`.
+- `works`: formato `ONE_SHOT`, `publication_status` (`ONGOING \| COMPLETED \| HIATUS`), `content_warnings` (lista JSON).
+- `chapters`: `fast_pass_until` — el estreno pasa a ser gratis en esa fecha (Fast-Pass).
+- `glossary_terms`: `image_url`. `offline_encrypted_downloads`: `volume_id`.
+- `commerce_orders`: `sales_channel`, `store_fee_usd` (15 % tiendas de apps / 3.5 % pasarela web), `refunded_at`.
+- `tournament_enrollments`: `retention_rate`, `rating_avg`, `editorial_score`, `final_score` (puntaje 40/35/15/10).
+- `tournament_votes_and_reviews`: `device_fingerprint`, `ip_address`, `views_at_vote`, `is_quarantined` (antifraude).
+- `platform_pricing_configs` (filas nuevas): `TOKEN_VALUE_USD=0.025`, `APP_STORE_FEE_PCT=15`, `WEB_GATEWAY_FEE_PCT=3.5`, `WEB_TOPUP_BONUS_PCT=10`, `MIN_PAYOUT_USD=25`, `VOTES_PER_MONTH=10`, `PASS_EXTRA_VOTES=3`, `FAST_PASS_DAYS=7`, `MANGALA_PRO_USD=4.99`.
+
+### 5.1 Reglas que impone PostgreSQL (no solo el código)
+- `users.birth_date` es **inmutable** y `is_over_16` se calcula solo (trigger `trg_users_guard`).
+- `token_ledger`, `creator_earnings` y `security_audit_logs` son **solo de inserción** (triggers `trg_<tabla>_append_only`): para corregir, inserta un movimiento que compense.
+- `CHECK` en rol, tamaño de letra (14–24), clasificación de edad, formato, estado de publicación, estrellas (0.5–5.0), plan/estado de suscripción, estantería y *Smart Split* = 100 %.
+- `UNIQUE`: un voto por lector + obra + torneo; un "me gusta" por reseña; una reacción por lista; una estantería por obra; seguir una vez; comprar un tomo una vez.
+
+Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)"** del [`README.md`](./README.md).
 
 ---
 
@@ -161,7 +191,15 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 - `POST /api/works/{work_id}/chapters` — Rechaza `.PDF`, convierte imágenes a `.webp`, genera sello `SHA-256` y guarda páginas en `chapter_pages`.
 - `PUT /api/works/{work_id}/collab` — Actualiza contrato *Smart Split* y Modo Pausa Ética (*Hiatus*).
 
+### 6.3b Lectura para la App Móvil ([`backend/app/routers/works_router.py`](./backend/app/routers/works_router.py) + reglas en [`backend/app/visibility.py`](./backend/app/visibility.py))
+- `GET /api/works/{work_id}` — Ficha (M4): capítulos con `is_free` / `is_unlocked` / `token_cost`, preventa, merch, glosario sin spoilers, histograma de calificaciones y progreso del lector.
+- `GET /api/works/{work_id}/chapters/{chapter_id}` — Contenido (M5A/M5B): páginas WebP o texto de novela. Caps. 1–3 gratis; estreno sin sesión → `401`, sin desbloquear → `402`.
+- `GET /api/works/{work_id}/reviews` — Reseñas visibles con `has_spoilers` + histograma.
+- Candado +16 en catálogo, ficha, torneo y "seguir leyendo"; el autor siempre se devuelve con su **perfil público** (sin teléfono, banco ni saldos).
+
 ### 6.4 Lector Inmersivo, Telemetría y Torneo ([`backend/app/routers/reader_router.py`](./backend/app/routers/reader_router.py))
+- `GET /api/reader/continue` — "Seguir leyendo" (M2): última obra/capítulo/página por obra (requiere JWT).
+- `GET /api/reader/tournament?league=&format=` — Arena del torneo (M3): ediciones activas, fase del mes y ranking por votos verificados.
 - `POST /api/reader/telemetry` — Guarda progreso de lectura y certifica `proof_of_read_ok` (`>=75%` y `>=45s`).
 - `POST /api/reader/vote` — Registra voto verificado, reseña (con o sin *Spoiler-Blur*) y propina en `Tokens`.
 - `GET /api/reader/retention/{work_id}` — Devuelve el embudo de retención página por página (`01` a `18`) para `W3`.
@@ -196,7 +234,7 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 - **`W6` (`HU-08`, `HU-09`):** Centro Financiero del Mangala (`70%` Tokens, `90%` Propinas/Preventa) y Solicitud de Retiro a Banco Local.
 - **`W7` (`HU-26`):** Contratos Automáticos *Smart Split* de Dupla Creativa (`50/50` o `60/40`), Glosario Oficial sin Spoilers y Modo Pausa Ética (*Hiatus*).
 
-### C. App Móvil Lector (`M1` a `M11` — React Native Expo en [`mobile/src/screens/ReaderScreens.tsx`](./mobile/src/screens/ReaderScreens.tsx) + Simulador Web en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx))
+### C. App Móvil Lector (`M1` a `M11` — React Native Expo + expo-router: una pantalla por archivo en [`mobile/src/screens/`](./mobile/src/screens/), rutas en [`mobile/app/`](./mobile/app/), colores en [`mobile/src/theme/palettes.ts`](./mobile/src/theme/palettes.ts) + Simulador Web en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx))
 - **`M1` (`HU-01`, `HU-02`):** Onboarding y Registro/Login Nativo con Candado de Edad (`+16`) y selección de `#Tags`.
 - **`M2` (`HU-17`, `HU-18`):** Home Lector con Hero *Continúa Leyendo* (sincronizado con `reading_telemetry`), Carrusel *Boost 48h* y Top Torneo.
 - **`M3` (`HU-21`):** Hub del Torneo Mensual con filtro por Liga (`Novatos` / `Serializados`) y barra de progreso *Proof-of-Read*.
@@ -216,9 +254,9 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
    - Usa siempre `Session = Depends(get_session)` de SQLModel.
-   - Si agregas una tabla o columna nueva en `backend/app/models.py`, agrégala también al chequeo `required_v3_tables` en `backend/app/database.py` para que el Raspberry Pi actualice el esquema automáticamente al recibir tu `git push`.
+   - Si agregas o cambias una tabla o columna en `backend/app/models.py`, genera una **migración de Alembic** (`docker compose exec backend alembic revision --autogenerate --rev-id 000N -m "..."`), revísala y haz commit de los dos archivos. El Raspberry Pi la aplica solo al arrancar tras el merge. Guía completa: README → "Cambiar la base de datos (migraciones)". **Nunca** edites una migración que ya está en `main`.
 3. **Si trabajas en Frontend Web (`src/App.tsx` o `src/admin/SuperAdmin.tsx`) o App Móvil (Expo):**
-   - Web: llama a rutas relativas `/api/...` con `apiRequest` de `src/api/client.ts` (mismo dominio del Worker). Móvil: usa `API_BASE_URL` de `mobile/src/api/mangalaClient.ts` (`https://mangala.miguelhg09.workers.dev`, o `EXPO_PUBLIC_API_URL`).
+   - Web: llama a rutas relativas `/api/...` con `apiRequest` de `src/api/client.ts` (mismo dominio del Worker). Móvil: usa las funciones de `mobile/src/api/client.ts`, que apuntan a `https://mangala.miguelhg09.workers.dev` (o a `EXPO_PUBLIC_API_URL`).
    - Usa únicamente los componentes compartidos de `src/components/ui.tsx` (`Icon`, `Balam`, `Logo`, `Cover`, `Badge`, `Button`, `Toast`).
 4. **Al terminar tu HU:**
    - Trabaja en una rama (`feat/hu-XX-...`), haz commit y abre un Pull Request hacia `main`.

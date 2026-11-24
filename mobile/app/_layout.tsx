@@ -1,0 +1,52 @@
+/**
+ * Layout raíz (expo-router). Sin sesión solo existe la pantalla de login (M1); con sesión,
+ * las pestañas y las pantallas de detalle. Stack.Protected hace el cambio automáticamente.
+ */
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import React from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { LoadingView } from "../src/components/StateViews";
+import { SessionProvider, useSession } from "../src/session/SessionProvider";
+import { colors } from "../src/theme/palettes";
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <SessionProvider>
+        <StatusBar style={colors.mode === "dark" ? "light" : "dark"} />
+        <RootNavigator />
+      </SessionProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function RootNavigator() {
+  const { status } = useSession();
+  if (status === "loading") return <LoadingView message="Abriendo MangaLa…" />;
+  const signedIn = status === "signedIn";
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.header },
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontWeight: "800" },
+        contentStyle: { backgroundColor: colors.background },
+        headerBackTitle: "Atrás",
+      }}
+    >
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="work/[id]" options={{ title: "Obra" }} />
+        <Stack.Screen name="reader/[workId]/[chapterId]" options={{ title: "Lector" }} />
+        <Stack.Screen name="vote" options={{ title: "Voto verificado" }} />
+        <Stack.Screen name="author/[id]" options={{ title: "Perfil del Mangala" }} />
+        <Stack.Screen name="vault" options={{ title: "Bóveda offline" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}

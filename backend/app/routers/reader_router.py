@@ -1,8 +1,11 @@
+from datetime import datetime
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from ..auth import get_current_user
+from ..auth import get_current_user, get_optional_user
 from ..database import get_session
 from ..models import (
     Chapter,
@@ -10,10 +13,13 @@ from ..models import (
     ChapterUnlock,
     ReadingTelemetry,
     TokenLedger,
+    TournamentEdition,
+    TournamentEnrollment,
     TournamentVote,
     User,
     Work,
 )
+from ..visibility import is_age_blocked, work_summary
 
 router = APIRouter(
     prefix="/api/reader",
@@ -168,3 +174,130 @@ def get_page_retention_funnel(
         "chapter_number": latest_ch.chapter_number,
         "pages_funnel": pages,
     }
+
+
+# ==============================================================================
+# Rutas de lectura para la App Móvil (M2 Seguir leyendo, M3 Arena del Torneo)
+# ==============================================================================
+
+
+@router.get("/continue")
+def get_continue_reading(
+    limit: int = 10,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M2 (HU-17): Fila "Seguir leyendo". Una entrada por obra con el último capítulo y página
+    registrados por la telemetría del lector, de la más reciente a la más antigua.
+    """
+    rows = session.exec(
+        select(ReadingTelemetry)
+        .where(ReadingTelemetry.user_id == current_user.id)
+        .order_by(ReadingTelemetry.updated_at.desc())
+    ).all()
+    seen_works = set()
+    items = []
+    for t in rows:
+        chapter = session.get(Chapter, t.chapter_id)
+        if not chapter or chapter.work_id in seen_works:
+            continue
+        work = session.get(Work, chapter.work_id)
+        if not work or work.moderation_status != "PUBLISHED" or is_age_blocked(work, current_user):
+            continue
+        seen_works.add(work.id)
+        items.append(
+            {
+                "work": work_summary(work, session),
+                "chapter": {
+                    "id": chapter.id,
+                    "chapter_number": chapter.chapter_number,
+                    "title": chapter.title,
+                },
+                "last_page_read": t.last_page_read,
+                "total_pages": t.total_pages,
+                "progress_pct": round(min(100.0, t.scroll_pct)),
+                "updated_at": t.updated_at,
+            }
+        )
+        if len(items) >= max(1, min(limit, 50)):
+            break
+    return items
+
+
+def _tournament_phase(now: datetime) -> dict:
+    """HU-07.1 DoD-1: fases del calendario mensual del torneo."""
+    if now.day <= 21:
+        return {"code": "CLASIFICATORIA", "label": "Fase Clasificatoria (días 1–21)"}
+    if now.day <= 28:
+        return {"code": "FINALISTAS", "label": "Semana de Finalistas — Top 10 (días 22–28)"}
+    return {"code": "AUDITORIA", "label": "Auditoría y Anuncio de Ganadores (días 29–30)"}
+
+
+@router.get("/tournament")
+def get_current_tournament(
+    league: Optional[str] = None,
+    format: Optional[str] = None,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M3 (HU-21): Arena del Torneo Mensual. Ediciones activas (filtrables por liga y formato)
+    con su ranking por votos verificados Proof-of-Read. No hay voto directo desde aquí:
+    la App lleva a "Leer para Votar".
+    """
+    now = datetime.utcnow()
+    editions = session.exec(
+        select(TournamentEdition)
+        .where(TournamentEdition.status == "ACTIVE")
+        .order_by(TournamentEdition.starts_at.desc())
+    ).all()
+    if league:
+        editions = [e for e in editions if e.league == league.upper()]
+    if format:
+        editions = [e for e in editions if e.format in (format.upper(), "ALL")]
+
+    result = []
+    for edition in editions:
+        enrollments = session.exec(
+            select(TournamentEnrollment).where(
+                TournamentEnrollment.tournament_id == edition.id,
+                TournamentEnrollment.is_disqualified == False,  # noqa: E712
+            )
+        ).all()
+        ranking = []
+        for enrollment in enrollments:
+            work = session.get(Work, enrollment.work_id)
+            if not work or work.moderation_status != "PUBLISHED" or is_age_blocked(work, current_user):
+                continue
+            if format and work.format != format.upper():
+                continue
+            ranking.append(
+                {
+                    "work": work_summary(work, session),
+                    "verified_votes": enrollment.verified_votes,
+                    "verified_readers": enrollment.verified_readers,
+                    "final_rank": enrollment.final_rank,
+                    "is_winner": enrollment.is_winner,
+                }
+            )
+        ranking.sort(key=lambda r: (-r["verified_votes"], -r["verified_readers"]))
+        for position, row in enumerate(ranking, start=1):
+            row["rank"] = position
+        result.append(
+            {
+                "id": edition.id,
+                "name": edition.name,
+                "league": edition.league,
+                "format": edition.format,
+                "starts_at": edition.starts_at,
+                "ends_at": edition.ends_at,
+                "days_left": max(0, (edition.ends_at - now).days),
+                "min_verified_readers": edition.min_verified_readers,
+                "proof_min_scroll_pct": edition.proof_min_scroll_pct,
+                "proof_min_seconds": edition.proof_min_seconds,
+                "prize_description": edition.prize_description,
+                "ranking": ranking,
+            }
+        )
+    return {"phase": _tournament_phase(now), "editions": result}

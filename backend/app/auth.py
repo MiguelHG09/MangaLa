@@ -98,6 +98,23 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    session: Session = Depends(get_session),
+) -> Optional[User]:
+    """
+    Para rutas públicas que personalizan la respuesta si hay sesión (candado +16, desbloqueos).
+    Sin token, o con un token vencido o inválido, se responde como visitante anónimo en lugar
+    de fallar: así un JWT viejo guardado en el navegador no rompe el catálogo público.
+    """
+    if not credentials:
+        return None
+    try:
+        return get_current_user(credentials, session)
+    except HTTPException:
+        return None
+
+
 def get_current_superadmin(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     session: Session = Depends(get_session),
