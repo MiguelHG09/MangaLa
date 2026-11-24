@@ -19,6 +19,7 @@ from .routers import (
     admin_router,
     auth_router,
     payments_router,
+    public_router,
     reader_router,
     works_router,
 )
@@ -100,6 +101,7 @@ media_dir = os.path.join(os.path.dirname(__file__), "..", "media")
 os.makedirs(media_dir, exist_ok=True)
 app.mount("/media", StaticFiles(directory=media_dir), name="media")
 
+app.include_router(public_router.router)
 app.include_router(auth_router.router)
 app.include_router(payments_router.router)
 app.include_router(works_router.router)

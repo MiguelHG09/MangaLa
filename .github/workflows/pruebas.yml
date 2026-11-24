@@ -20,7 +20,8 @@ on:
 
 concurrency:
   group: pruebas-${{ github.ref }}
-  cancel-in-progress: true
+  # En un PR, un push nuevo cancela la corrida anterior; en main nunca se cancela (cada commit queda probado).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
