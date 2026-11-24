@@ -1,22 +1,29 @@
 /**
  * Paletas de color de la App Móvil MangaLa.
  *
- * Toda la app toma sus colores de `colors` (al final de este archivo), así que cambiar
- * de paleta es cambiar UNA línea: ACTIVE_PALETTE.
+ * Toda la app toma sus colores de `colors` (al final de este archivo).
+ *
+ * La paleta se elige SIN tocar código con la variable EXPO_PUBLIC_PALETA al arrancar Expo
+ * (ver mobile/README.md, "Probar la paleta crema"). Si no se indica, se usa "jade".
+ * app.config.js lee la misma variable y ajusta los colores del sistema (modo claro/oscuro).
  *
  * - "jade":  Jade Ancestral Inmersivo — manual de marca actual (fondo oscuro). PREDETERMINADA.
  * - "crema": propuesta de Sofía — fondo crema predominante, café espresso y ámbar, con el
  *            logo de Balam en crema (assets/brand/). Pendiente de aprobación porque cambia
  *            el manual de marca y ya no coincidiría con los mockups.
- *
- * Al cambiar a "crema" revisa también app.json: "userInterfaceStyle": "light" y
- * "backgroundColor": "#F7EBDB".
  */
 import type { ImageSourcePropType } from "react-native";
 
 export type PaletteName = "jade" | "crema";
 
-export const ACTIVE_PALETTE: PaletteName = "jade";
+/** Lee EXPO_PUBLIC_PALETA ("jade" o "crema"); cualquier otro valor o ninguno → "jade". */
+function paletteFromEnv(): PaletteName {
+  // Expo incrusta EXPO_PUBLIC_* al empaquetar: hay que escribir process.env.EXPO_PUBLIC_PALETA tal cual.
+  const value = (process.env.EXPO_PUBLIC_PALETA ?? "").trim().toLowerCase();
+  return value === "crema" ? "crema" : "jade";
+}
+
+export const ACTIVE_PALETTE: PaletteName = paletteFromEnv();
 
 export interface Palette {
   /** "dark" usa barra de estado clara; "light", oscura. */
@@ -31,8 +38,10 @@ export interface Palette {
   textMuted: string;
   /** Botones principales y estados activos. */
   primary: string;
-  /** Etiquetas, enlaces y pestaña activa. */
+  /** Etiquetas y enlaces. */
   primaryBright: string;
+  /** Ícono y texto de la pestaña activa (debe distinguirse bien de textMuted, que usan las inactivas). */
+  tabActive: string;
   onPrimary: string;
   primarySoft: string;
   /** Acento dorado/ámbar: preventas, Tokens, avisos destacados. */
@@ -59,6 +68,7 @@ const jade: Palette = {
   textMuted: "#A7C4BC",
   primary: "#2E9E7B",
   primaryBright: "#5CC4A4",
+  tabActive: "#5CC4A4",
   onPrimary: "#F4FBF7",
   primarySoft: "rgba(46, 158, 123, 0.22)",
   accent: "#D99B26",
@@ -83,10 +93,11 @@ const crema: Palette = {
   textMuted: "#7A5F4C",
   primary: "#2D1C15",
   primaryBright: "#6B4226",
+  tabActive: "#2D1C15",
   onPrimary: "#F6E2C9",
   primarySoft: "rgba(45, 28, 21, 0.10)",
   accent: "#E49A37",
-  accentText: "#9A5B0C",
+  accentText: "#925609",
   onAccent: "#2D1C15",
   accentSoft: "rgba(228, 154, 55, 0.22)",
   coral: "#D9481A",

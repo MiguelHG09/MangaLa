@@ -43,12 +43,13 @@ mobile/
 │   ├── vote.tsx                      # M6
 │   ├── author/[id].tsx               # M9
 │   └── vault.tsx                     # M11
+├── app.config.js                     # Lee app.json y pasa a modo claro si EXPO_PUBLIC_PALETA=crema
 ├── src/
 │   ├── screens/M1LoginScreen.tsx … M11OfflineVaultScreen.tsx   # Una pantalla por archivo (aquí se programa cada HU)
 │   ├── api/client.ts                 # Cliente HTTP (JWT, errores en español, todas las rutas del backend)
 │   ├── api/types.ts                  # Tipos de las respuestas del backend
 │   ├── session/SessionProvider.tsx   # Sesión segura (expo-secure-store) y useSession()
-│   ├── theme/palettes.ts             # Paletas "jade" (actual) y "crema" (propuesta) — cambiar ACTIVE_PALETTE
+│   ├── theme/palettes.ts             # Paletas "jade" (actual) y "crema" (propuesta) — se elige con EXPO_PUBLIC_PALETA
 │   ├── theme/styles.ts               # Estilos compartidos (ui.card, ui.h1, ui.btnPrimary…)
 │   └── components/                   # BrandLogo, TokenPill, LoadingView/ErrorView, useAsync
 └── assets/brand/                     # Logo de Balam en crema (paleta "crema")
@@ -58,20 +59,37 @@ mobile/
 
 | Pantalla | Estado |
 | :--- | :--- |
-| **M1** Login | Real (JWT guardado en el teléfono; sin "login falso"). Registro +16: pendiente (HU-01/02). |
+| **M1** Login y registro | Real: JWT guardado en el teléfono; registro con edad mínima y 3 #Tags (`/register`). |
 | **M2** Inicio | Real: "Seguir leyendo" (`/api/reader/continue`) y obras publicadas. |
 | **M3** Torneo | Real: ranking por liga (`/api/reader/tournament`). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Tokens, calificaciones y preventa (`/api/works/{id}`). |
 | **M7** Comunidad | Joyas ocultas reales; #Tags, reseñas y listas: pendiente. |
 | **M8** Pasaporte | Cuenta real y cerrar sesión; Top 4 y medallas: pendiente. |
-| **M5, M6, M9, M10, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
+| **M10** Tokens | Real: saldo, paquetes, suscripciones y compras simuladas (`/api/payments/wallet` y `/checkout`). |
+| **M5, M6, M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
 
-## Cambiar la paleta de colores
+## Probar la paleta crema
 
-Toda la app toma sus colores de `src/theme/palettes.ts`. Para probar la propuesta **crema** (fondo crema, café espresso y ámbar, con el logo de Balam):
+Toda la app toma sus colores de `src/theme/palettes.ts`. Hay dos paletas:
 
-```ts
-export const ACTIVE_PALETTE: PaletteName = "crema";
+- **jade** (predeterminada): Jade Ancestral, fondo oscuro, la del manual de marca y los mockups.
+- **crema** (propuesta de Sofía): fondo crema, café espresso y ámbar, con el logo de Balam.
+
+Se elige **sin tocar código**, con la variable `EXPO_PUBLIC_PALETA` al arrancar Expo:
+
+```powershell
+# Windows (PowerShell), dentro de mobile/
+$env:EXPO_PUBLIC_PALETA = "crema"
+npx expo start -c          # -c borra la caché para que tome la paleta nueva
 ```
 
-Y en `app.json` cambia `"userInterfaceStyle": "light"` y `"backgroundColor": "#F7EBDB"`.
+```bash
+# macOS / Linux
+EXPO_PUBLIC_PALETA=crema npx expo start -c
+```
+
+Para volver a jade: cierra esa terminal (o `Remove-Item Env:EXPO_PUBLIC_PALETA` en PowerShell) y arranca de nuevo con `npx expo start -c`.
+
+Si prefieres dejarla fija en tu computadora, crea `mobile/.env.local` con la línea `EXPO_PUBLIC_PALETA=crema` (Git lo ignora, no se sube). `app.config.js` lee la misma variable y pone la barra de estado, el fondo y las alertas en modo claro.
+
+Mientras no se apruebe el cambio de manual de marca, `main` sigue en **jade**: nadie ve crema si no la pide.
