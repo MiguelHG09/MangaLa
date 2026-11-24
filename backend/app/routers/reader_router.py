@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from .. import finance
 from ..auth import get_current_user, get_optional_user
 from ..database import get_session
 from ..models import (
@@ -12,7 +13,6 @@ from ..models import (
     ChapterPage,
     ChapterUnlock,
     ReadingTelemetry,
-    TokenLedger,
     TournamentEdition,
     TournamentEnrollment,
     TournamentVote,
@@ -109,22 +109,25 @@ def cast_verified_vote(
             detail="Candado Proof-of-Read no completado: requiere >=75% de lectura y >=45s activos.",
         )
 
+    already_voted = session.exec(
+        select(TournamentVote).where(
+            TournamentVote.user_id == current_user.id,
+            TournamentVote.chapter_id == payload.chapter_id,
+        )
+    ).first()
+    if already_voted:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya votaste por este capítulo.")
+
     if payload.tip_tokens > 0:
-        if current_user.token_balance < payload.tip_tokens:
-            raise HTTPException(status_code=402, detail="Saldo insuficiente para propina.")
-        current_user.token_balance -= payload.tip_tokens
-        session.add(current_user)
-        session.add(
-            TokenLedger(
-                user_id=current_user.id,
-                tx_type="AUTHOR_TIP",
-                tokens_delta=-payload.tip_tokens,
-                balance_after=current_user.token_balance,
-                related_work_id=payload.work_id,
-                related_chapter_id=payload.chapter_id,
-                creator_net_share_pct=90,
-                description=f"Propina al autor ({payload.tip_tokens} Tokens)",
-            )
+        # Propina (HU-23): pasa por el motor financiero → 90 % del neto al autor (o a la dupla), 10 % plataforma.
+        tipped_work = session.get(Work, chapter.work_id)
+        locked_user = finance.lock_user(session, current_user.id)
+        tip_platform_pct = finance.config(session, "PLATFORM_TIP_FEE_PCT")
+        finance.spend_tokens(
+            session, locked_user, payload.tip_tokens, tx_type="AUTHOR_TIP", work=tipped_work,
+            chapter_id=chapter.id, earning_source="TIP", platform_pct=tip_platform_pct,
+            creator_share_pct=int(100 - tip_platform_pct),
+            description=f"Propina al autor ({payload.tip_tokens} Tokens)",
         )
 
     work = session.get(Work, payload.work_id)

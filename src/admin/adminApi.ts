@@ -112,6 +112,9 @@ export interface DashboardKpis {
 }
 
 export interface EscrowCampaign {
+  /** null si el dato viene del modo sin conexión. */
+  id: number | null;
+  closesAt: string | null;
   title: string;
   reservedCopies: number;
   goalCopies: number;
@@ -227,6 +230,8 @@ export async function fetchDashboard(): Promise<DashboardSnapshot> {
     }),
     escrow: presale
       ? {
+          id: presale.id != null ? Number(presale.id) : null,
+          closesAt: presale.closes_at ? String(presale.closes_at) : null,
           title: String(presale.edition_title ?? "Preventa física"),
           reservedCopies: Number(presale.reserved_copies ?? 0),
           goalCopies: Number(presale.goal_copies ?? 100),
@@ -236,6 +241,17 @@ export async function fetchDashboard(): Promise<DashboardSnapshot> {
         }
       : null,
   };
+}
+
+/**
+ * HU-07: cierra una preventa de Balam Escrow. Meta alcanzada → IN_PRINTING; meta no alcanzada al vencer
+ * el plazo → REFUNDED (reembolso del 100 % a los compradores). No se puede deshacer.
+ */
+export function settlePresale(campaignId: number) {
+  return apiRequest<{ status: string; orders_affected: number; refunded_usd: number }>(
+    `/api/admin/presales/${campaignId}/settle`,
+    { method: "POST" },
+  );
 }
 
 export function reviewPayout(id: number, decision: "PAID" | "REJECTED", note: string) {

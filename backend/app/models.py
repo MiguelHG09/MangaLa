@@ -388,11 +388,16 @@ class CommerceOrder(SQLModel, table=True):
     """M10: Encabezado de orden/recibo (#ML-XXXXX)."""
 
     __tablename__ = "commerce_orders"
+    __table_args__ = (
+        CheckConstraint("sales_channel IN ('WEB', 'APP_STORE', 'PLAY_STORE')", name="ck_orders_sales_channel"),
+        CheckConstraint("escrow_status IN ('HELD_ESCROW', 'COMPLETED', 'REFUNDED')", name="ck_orders_escrow_status"),
+        CheckConstraint("total_usd >= 0", name="ck_orders_total_positive"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id", index=True)
     receipt_folio: str = Field(index=True, unique=True)
-    order_category: str  # TOKENS | WINNER_PRESALE | MERCH | PASS | MIXED
+    order_category: str  # TOKENS | SUBSCRIPTION | WINNER_PRESALE | MERCH | DIGITAL_VOLUME (PASS: pedidos viejos)
     payment_method: str = Field(default="CARD_HN")  # CARD_HN | TIGO_KASH_HN
     subtotal_usd: float = Field(default=0.0)
     shipping_usd: float = Field(default=0.0)
@@ -428,6 +433,10 @@ class CreatorPayoutWithdrawal(SQLModel, table=True):
     """W6 / SA1: Retiros a banco local; el SuperAdmin aprueba o rechaza."""
 
     __tablename__ = "creator_payout_withdrawals"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING_REVIEW', 'APPROVED', 'PAID', 'REJECTED')", name="ck_withdrawals_status"),
+        CheckConstraint("amount_usd > 0", name="ck_withdrawals_amount_positive"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     mangala_profile_id: int = Field(foreign_key="mangala_profiles.id", index=True)
@@ -695,7 +704,7 @@ class CreatorEarning(SQLModel, table=True):
 
     id: Optional[int] = Field(default=None, primary_key=True)
     mangala_profile_id: int = Field(foreign_key="mangala_profiles.id", index=True)
-    source_type: str = Field(index=True)  # CHAPTER_UNLOCK | TIP | DIGITAL_VOLUME | PRESALE | MERCH
+    source_type: str = Field(index=True)  # CHAPTER_UNLOCK | TIP | DIGITAL_VOLUME | PRESALE | MERCH | SALDO_INICIAL
     work_id: Optional[int] = Field(default=None, foreign_key="works.id", index=True)
     chapter_id: Optional[int] = Field(default=None, foreign_key="chapters.id")
     order_id: Optional[int] = Field(default=None, foreign_key="commerce_orders.id")

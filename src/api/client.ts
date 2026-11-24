@@ -188,8 +188,54 @@ export interface StudioFinance {
     goal_copies: number;
     unit_price_usd: number;
     escrow_status: string;
+    work_title?: string;
+    closes_at?: string | null;
+    /** Lo que te tocaría a ti (90 % del neto, con tu parte del Smart Split) si la campaña llega a la meta. */
+    your_expected_net_usd?: number;
   }[];
   withdrawal_history: WithdrawalRecord[];
+  /** Ganancias que aún no se liberan (preventas en escrow hasta su fecha de cierre). */
+  pending_usd?: number;
+  /** Desglose real por fuente desde creator_earnings. */
+  breakdown?: FinanceBreakdownRow[];
+  fast_pass_chapters?: FastPassChapter[];
+  min_payout_usd?: number;
+  can_withdraw?: boolean;
+  /** Por qué no puedes retirar todavía (KYC pendiente, saldo menor al mínimo…). */
+  withdraw_blocked_reason?: string;
+  currency?: { code: string; rate: number };
+}
+
+export interface FinanceBreakdownRow {
+  source_type: string;
+  label: string;
+  gross_usd: number;
+  store_fee_usd: number;
+  platform_fee_usd: number;
+  net_usd: number;
+}
+
+export interface FastPassChapter {
+  work_id: number;
+  work_title: string;
+  publication_status: string;
+  chapter_id: number;
+  chapter_number: number;
+  title: string;
+  published_at: string;
+  token_cost: number;
+  fast_pass_until: string | null;
+  is_free: boolean;
+  can_enable: boolean;
+  can_release: boolean;
+}
+
+/** HU-08 · W6: activa el Fast-Pass de un capítulo reciente o lo libera antes de tiempo. */
+export function setFastPass(chapterId: number, enabled: boolean) {
+  return apiRequest<{ status: string; chapter_id: number; is_free: boolean; fast_pass_until: string | null }>(
+    `/api/payments/studio/chapters/${chapterId}/fast-pass`,
+    { method: "PUT", body: JSON.stringify({ enabled }) },
+  );
 }
 
 /** HU-08 · W6: GET /api/payments/studio/finance */

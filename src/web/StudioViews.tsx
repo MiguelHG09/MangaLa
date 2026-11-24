@@ -25,6 +25,7 @@ import {
   type UploadChapterResult,
   fetchWorks,
   requestWithdrawal,
+  setFastPass,
   type StudioFinance,
   type AgeRating,
   type CreatedWork,
@@ -1862,7 +1863,6 @@ const HNL_RATE = 24.75;
 const moneyUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moneyHnl = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtUsd = (n: number) => `$${moneyUsd.format(n)} USD`;
-const fmtHnl = (usd: number) => `L ${moneyHnl.format(usd * HNL_RATE)} HNL`;
 const fmtDay = (iso?: string | null) => {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -1903,7 +1903,15 @@ function W6({ go }: { go: (v: WebView) => void }) {
   }, []);
 
   const profile = finance?.profile ?? null;
-  // Sin perfil Mangala el backend responde con un saldo de ejemplo; no se muestra como propio.
+  // La tasa viene del backend (países / SA4); 24.75 solo si el servidor no la envía.
+  const rate = finance?.currency?.rate ?? HNL_RATE;
+  const fmtLocal = (usd: number) => `L ${moneyHnl.format(usd * rate)} HNL`;
+  const minPayout = finance?.min_payout_usd ?? 25;
+  const blockedReason = finance?.withdraw_blocked_reason ?? "";
+  const breakdown = finance?.breakdown ?? [];
+  const fastPass = finance?.fast_pass_chapters ?? [];
+  const [fastPassBusy, setFastPassBusy] = useState<number | null>(null);
+  const [fastPassMsg, setFastPassMsg] = useState("");
   const available = profile ? finance?.available_usd ?? 0 : 0;
   const bankName = profile?.bank_name || "Banco local";
   const bankAccount = profile?.bank_account_masked ? ` · ${profile.bank_account_masked}` : "";
@@ -1920,9 +1928,25 @@ function W6({ go }: { go: (v: WebView) => void }) {
       ? "Escribe el monto a retirar."
       : !Number.isFinite(parsedAmount) || parsedAmount <= 0
         ? "El monto debe ser mayor que cero."
-        : parsedAmount > available
-          ? `No puedes retirar más de tu saldo disponible (${fmtUsd(available)}).`
-          : "";
+        : parsedAmount < minPayout
+          ? `El retiro mínimo es ${fmtUsd(minPayout)}.`
+          : parsedAmount > available
+            ? `No puedes retirar más de tu saldo disponible (${fmtUsd(available)}).`
+            : "";
+
+  const toggleFastPass = async (chapterId: number, enabled: boolean) => {
+    setFastPassBusy(chapterId);
+    setFastPassMsg("");
+    try {
+      await setFastPass(chapterId, enabled);
+      setFastPassMsg(enabled ? "Fast-Pass activado." : "Capítulo liberado: ya es gratis para todos.");
+      void load();
+    } catch (error) {
+      setFastPassMsg(describeFinanceError(error));
+    } finally {
+      setFastPassBusy(null);
+    }
+  };
 
   const openWithdraw = () => {
     setAmount(available > 0 ? available.toFixed(2) : "");
@@ -1955,7 +1979,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
     [
       "Saldo Disponible para Retiro",
       loadState === "ready" ? fmtUsd(available) : "—",
-      loadState === "ready" ? `${fmtHnl(available)} · Tokens + Propinas + Merch` : "Cargando saldo…",
+      loadState === "ready"
+        ? `${fmtLocal(available)}${finance?.pending_usd ? ` · ${fmtUsd(finance.pending_usd)} por liberar` : ""}`
+        : "Cargando saldo…",
       "wallet",
     ],
     [
@@ -1982,7 +2008,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
           <div>
             <button>Centro financiero</button>
             <h1>Tokens, Merch y Billetera</h1>
-            <Badge tone="gold">Liquidación local · 1 USD = L {HNL_RATE} HNL</Badge>
+            <Badge tone="gold">Liquidación local · 1 USD = L {rate} HNL</Badge>
           </div>
           <Button onClick={() => void load()} disabled={loadState === "loading"}>
             <Icon name="refresh" /> {loadState === "loading" ? "Actualizando…" : "Actualizar saldo"}
@@ -2021,7 +2047,20 @@ function W6({ go }: { go: (v: WebView) => void }) {
               </div>
               <Icon name="coins" />
             </div>
-            {split ? (
+            {breakdown.length > 0 ? (
+              breakdown.map((row) => (
+                <div className="chapter-setting" key={row.source_type}>
+                  <span>
+                    <b>{row.label}</b>
+                    <small>
+                      Bruto {fmtUsd(row.gross_usd)} · tienda {fmtUsd(row.store_fee_usd)} · plataforma{" "}
+                      {fmtUsd(row.platform_fee_usd)}
+                    </small>
+                  </span>
+                  <b>{fmtUsd(row.net_usd)}</b>
+                </div>
+              ))
+            ) : split ? (
               [
                 ["Desbloqueo de capítulos con Tokens", "70% neto al Mangala", split.chapter_tokens_70pct_usd],
                 ["Propinas de lectores en votos", "90% neto al Mangala", split.reader_tips_90pct_usd],
@@ -2050,6 +2089,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                     <span>{c.edition_title}</span>
                     <b>
                       {c.reserved_copies}/{c.goal_copies} copias · {fmtUsd(c.reserved_copies * c.unit_price_usd)}
+                      {c.your_expected_net_usd != null ? ` · tu parte: ${fmtUsd(c.your_expected_net_usd)}` : ""}
                     </b>
                   </div>
                 ))}
@@ -2082,7 +2122,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <span>Disponible ahora</span>
               <strong>{loadState === "ready" ? fmtUsd(available) : "—"}</strong>
               <small>
-                {loadState === "ready" ? `${fmtHnl(available)} · Comisión local $0.00` : "Cargando…"}
+                {loadState === "ready" ? `${fmtLocal(available)} · Retiro mínimo ${fmtUsd(minPayout)}` : "Cargando…"}
               </small>
             </div>
             <div className="merch-sales withdraw-history">
@@ -2112,15 +2152,61 @@ function W6({ go }: { go: (v: WebView) => void }) {
             </div>
           </section>
         </div>
+        {fastPass.length > 0 && (
+          <section className="card token-config">
+            <div className="panel-title">
+              <div>
+                <small>FAST-PASS · ACCESO ANTICIPADO</small>
+                <h2>Tus últimos 3 capítulos por obra</h2>
+              </div>
+              <Icon name="clock" />
+            </div>
+            <p className="block-muted">
+              Un capítulo con Fast-Pass cuesta {fastPass[0]?.token_cost || 15} Tokens durante sus primeros 7 días y luego se
+              libera gratis para todos. Recibes el 70 % del neto de cada desbloqueo. Los capítulos 1 a 3 siempre son gratis.
+            </p>
+            {fastPassMsg && <p className="block-muted">{fastPassMsg}</p>}
+            {fastPass.map((ch) => (
+              <div className="chapter-setting" key={ch.chapter_id}>
+                <span>
+                  <b>
+                    {ch.work_title} · Cap. {ch.chapter_number}
+                  </b>
+                  <small>
+                    {ch.is_free
+                      ? "Gratis para todos"
+                      : ch.fast_pass_until
+                        ? `Fast-Pass hasta el ${fmtDay(ch.fast_pass_until)}`
+                        : `De pago (${ch.token_cost} Tokens)`}
+                  </small>
+                </span>
+                {ch.can_release ? (
+                  <Button onClick={() => void toggleFastPass(ch.chapter_id, false)} disabled={fastPassBusy !== null}>
+                    {fastPassBusy === ch.chapter_id ? "Guardando…" : "Liberar ya"}
+                  </Button>
+                ) : ch.can_enable ? (
+                  <Button primary onClick={() => void toggleFastPass(ch.chapter_id, true)} disabled={fastPassBusy !== null}>
+                    {fastPassBusy === ch.chapter_id ? "Guardando…" : "Activar Fast-Pass"}
+                  </Button>
+                ) : (
+                  <Badge tone="dark">No disponible</Badge>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
         <div className="workspace-actions">
           <span>
-            <Icon name="shield" /> Cada retiro queda pendiente de aprobación en la Consola SuperAdmin (SA1)
+            <Icon name="shield" />{" "}
+            {blockedReason && profile
+              ? blockedReason
+              : "Cada retiro queda pendiente de aprobación en la Consola SuperAdmin (SA1)"}
           </span>
           <Button onClick={() => go("W7")}>Configurar Split Pay de Dupla Creativa</Button>
           <Button
             primary
             onClick={openWithdraw}
-            disabled={loadState !== "ready" || !profile || available <= 0}
+            disabled={loadState !== "ready" || !profile || available <= 0 || finance?.can_withdraw === false}
           >
             Solicitar Retiro a Banco Local →
           </Button>
@@ -2154,7 +2240,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   }}
                 />
                 <small id="withdraw-help">
-                  {amountError || `Equivale a ${fmtHnl(parsedAmount)}. Llega en 1–2 días hábiles tras la aprobación.`}
+                  {amountError || `Equivale a ${fmtLocal(parsedAmount)}. Llega en 1–2 días hábiles tras la aprobación.`}
                 </small>
               </label>
               {withdrawError && (

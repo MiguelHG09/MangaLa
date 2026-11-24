@@ -11,6 +11,10 @@
 import type {
   ChapterContent,
   CatalogEntry,
+  CheckoutRequest,
+  CheckoutResponse,
+  Subscription,
+  WalletResponse,
   ContinueReadingItem,
   LoginResponse,
   MeResponse,
@@ -180,6 +184,24 @@ export function castVerifiedVote(payload: {
 export function unlockChapter(chapterId: number) {
   return apiRequest<{ status: string; new_token_balance?: number; token_balance?: number }>(
     `/api/payments/chapters/${chapterId}/unlock`,
+    { method: "POST" },
+  );
+}
+
+/** M10 (HU-05, HU-11): saldo, paquetes, planes, preventas abiertas, movimientos y recibos. */
+export function getWallet() {
+  return apiRequest<WalletResponse>("/api/payments/wallet");
+}
+
+/** M10 / M4: compra. Solo se envía QUÉ se compra; el precio lo calcula el servidor (pago simulado). */
+export function checkout(payload: CheckoutRequest) {
+  return apiRequest<CheckoutResponse>("/api/payments/checkout", { method: "POST", body: payload });
+}
+
+/** M10 (HU-11): cancela la renovación; los beneficios siguen hasta el fin del periodo pagado. */
+export function cancelSubscription(subscriptionId: number) {
+  return apiRequest<{ status: string; subscription: Subscription; benefits_until: string }>(
+    `/api/payments/subscriptions/${subscriptionId}/cancel`,
     { method: "POST" },
   );
 }
