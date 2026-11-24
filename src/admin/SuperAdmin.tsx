@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
 import { MangalaActivation } from "../web/MangalaActivation";
+import { WebRegister } from "../web/WebRegister";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
 import {
   type AdminCategoryRow,
@@ -66,6 +67,8 @@ export function WebLogin({
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
+  // HU-01: "Crear cuenta" en la web; al terminar sigue la activación Mangala (HU-04).
+  const [mode, setMode] = useState<"login" | "register">("login");
 
   // Autocompletan solo el usuario: las contraseñas de las cuentas semilla viven en el .env
   // del Raspberry Pi y se comparten en privado (nunca dentro del código público del Web Studio).
@@ -220,6 +223,17 @@ export function WebLogin({
         )}
 
         {!pendingUser && (
+          <div className="mode-switch" role="tablist" aria-label="Acceso">
+            <Button primary={mode === "login"} onClick={() => setMode("login")}>
+              Iniciar sesión
+            </Button>
+            <Button primary={mode === "register"} onClick={() => setMode("register")}>
+              Crear cuenta nueva
+            </Button>
+          </div>
+        )}
+
+        {!pendingUser && mode === "login" && (
         <section
           className="card"
           style={{
@@ -257,7 +271,9 @@ export function WebLogin({
         </section>
         )}
 
-        {pendingUser ? (
+        {!pendingUser && mode === "register" ? (
+          <WebRegister onRegistered={(user) => setPendingUser(user)} />
+        ) : pendingUser ? (
           <MangalaActivation
             user={pendingUser}
             onActivated={(user) => onLoginSuccess(user, "W3")}

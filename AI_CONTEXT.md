@@ -173,10 +173,22 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `POST /api/webhook/github` — Webhook de GitHub con firma HMAC obligatoria (`GITHUB_WEBHOOK_SECRET`); deja `.deploy/solicitud` para que el host haga el `git pull`.
 
 ### 6.1 Autenticación y Perfiles ([`backend/app/routers/auth_router.py`](./backend/app/routers/auth_router.py))
-- `POST /api/auth/register` — Registro nativo con validación inmutable de edad (`+16`) y `#Tags` favoritos.
+**Reglas de identidad (HU-01 a HU-04):**
+- Registro: usuario de 3–30 caracteres (letras, números, `_`), correo válido, contraseña de 8+ con letras y números, edad mínima 13 años, país de Centroamérica y de 3 a 10 `#Tags` **del catálogo** (no se crean tags nuevos). Bono de bienvenida de 120 Tokens asentado en `token_ledger`.
+- `birth_date` es inmutable (trigger) y define `is_over_16`: los menores de 16 no ven obras `PLUS_16`.
+- Login: tras 5 intentos fallidos en 15 minutos la cuenta se bloquea temporalmente (`429`).
+- Perfil Mangala: exige un teléfono verificado por OTP (1 teléfono = 1 cuenta), Declaración Jurada y solo guarda los últimos 4 dígitos de la cuenta. Nace con KYC `PENDING`; cambiar la cuenta de cobro de un perfil `VERIFIED` lo devuelve a `PENDING`.
+- OTP sin proveedor de SMS: `OTP_DELIVERY=demo` (por defecto) devuelve el código en `demo_code` para poder probar; `OTP_DELIVERY=log` solo lo escribe en el log del backend. En producción hay que conectar un proveedor de SMS / WhatsApp.
+
+- `GET /api/auth/options` — Público: países (con prefijo telefónico), `#Tags` activos, roles, estados de dupla y reglas de los formularios.
+- `POST /api/auth/register` — Registro nativo con las validaciones de arriba. Devuelve JWT e `is_over_16`.
 - `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` o `"W3"` si es `MANGALA` con perfil. Todos los endpoints con `get_current_user` exigen JWT (sin token → `401`); los de `/api/admin` exigen rol `SUPERADMIN` (`403`).
 - `GET /api/auth/me` — Devuelve el perfil normalizado completo (usuario, país, perfil Mangala, `#Tags`, Top 4 Pasaporte, medallas, bóveda AES-256 e historial de `Tokens`).
-- `POST /api/auth/activate-mangala` — Activa o actualiza el perfil de creador Mangala con teléfono único y declaración jurada.
+- `PATCH /api/auth/me` — Edita nombre, avatar, banner, bio y preferencias del lector (tema, letra, interlineado). Cualquier otro campo (`birth_date`, correo, saldo…) → `400`.
+- `POST /api/auth/phone/request-otp` — Envía un código de 6 dígitos (vence en 10 min; máximo 3 cada 10 min y 1 por minuto). El código se guarda como HMAC, nunca en claro.
+- `POST /api/auth/phone/verify` — Confirma el código (5 intentos por código).
+- `POST /api/auth/activate-mangala` — Crea el perfil Mangala (`409` si ya existe). Exige OTP verificado en las últimas 24 h y Declaración Jurada.
+- `PATCH /api/auth/mangala-profile` — Edita solo campos editables (pseudónimo, nombre, rol, dupla, bio, avatar, banner, redes, cuenta de cobro y teléfono con OTP nuevo). Verificación, saldos y estadísticas → `400`.
 
 ### 6.2 Motor Financiero: Tokens, Suscripciones, Preventa, Merch y Retiros ([`backend/app/routers/payments_router.py`](./backend/app/routers/payments_router.py) + reglas en [`backend/app/finance.py`](./backend/app/finance.py))
 **Reglas de dinero (no se rompen):**

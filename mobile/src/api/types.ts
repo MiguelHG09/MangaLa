@@ -361,3 +361,33 @@ export interface CheckoutResponse {
   order: Order;
   items: OrderItem[];
 }
+
+// ---------------------------------------------------------------------------
+// Registro con candado de edad (auth_router.py) — M1, HU-01 / HU-02
+// ---------------------------------------------------------------------------
+export interface AuthOptions {
+  countries: { code: string; name: string; currency_code: string; phone_prefix: string | null }[];
+  tags: { slug: string; display_name: string; tag_type: "THEME" | "REGION" | "MOOD" }[];
+  rules: {
+    min_favorite_tags: number;
+    max_favorite_tags: number;
+    password_min_length: number;
+    min_age: number;
+    plus16_age: number;
+  };
+}
+
+export interface RegisterRequest {
+  username: string;
+  email: string;
+  password: string;
+  full_name: string;
+  /** AAAA-MM-DD. Inmutable después del registro. */
+  birth_date: string;
+  country_code: string;
+  favorite_tags: string[];
+}
+
+export interface RegisterResponse extends LoginResponse {
+  is_over_16: boolean;
+}

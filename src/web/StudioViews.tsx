@@ -33,10 +33,16 @@ import {
   type WorkFormat,
 } from "../api/client";
 
-export type WebView = "W1" | "W2" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
+/** W2P = "Mi perfil Mangala" (HU-04: editar los campos editables del autor). */
+export type WebView = "W1" | "W2" | "W2P" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
 
 /** Sesión iniciada en W2, compartida con la barra lateral del Estudio. */
-export const StudioSession = createContext<{ user: SessionUser | null; logout: () => void }>({
+export const StudioSession = createContext<{
+  user: SessionUser | null;
+  logout: () => void;
+  /** Actualiza la sesión en pantalla (p. ej. al cambiar el pseudónimo). */
+  updateUser?: (patch: Partial<SessionUser>) => void;
+}>({
   user: null,
   logout: () => {},
 });
@@ -46,11 +52,11 @@ function initials(name: string) {
   return (parts[0]?.[0] ?? "M").concat(parts[1]?.[0] ?? "").toUpperCase();
 }
 
-function StudioSidebar({
+export function StudioSidebar({
   active,
   go,
 }: {
-  active: "analytics" | "works" | "upload" | "finance" | "collab";
+  active: "analytics" | "works" | "upload" | "finance" | "collab" | "profile";
   go: (v: WebView) => void;
 }) {
   const { user, logout } = useContext(StudioSession);
@@ -72,7 +78,7 @@ function StudioSidebar({
             {handle} [{user?.countryCode || "HN"}]
           </b>
           <small>
-            <Icon name="check" size={12} /> {isAdmin ? "SuperAdmin en el Estudio" : "Mangala Verificado"}
+            <Icon name="check" size={12} /> {isAdmin ? "SuperAdmin en el Estudio" : "Mangala"}
           </small>
         </div>
       </div>
@@ -99,6 +105,10 @@ function StudioSidebar({
         <button className={active === "collab" ? "active" : ""} onClick={() => go("W7")}>
           <Icon name="users" />
           <span>Duplas, Glosario y Hiatus</span>
+        </button>
+        <button className={active === "profile" ? "active" : ""} onClick={() => go("W2P")}>
+          <Icon name="user" />
+          <span>Mi perfil Mangala</span>
         </button>
       </nav>
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -2189,7 +2199,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
                     {fastPassBusy === ch.chapter_id ? "Guardando…" : "Activar Fast-Pass"}
                   </Button>
                 ) : (
-                  <Badge tone="dark">No disponible</Badge>
+                  <small className="block-muted">
+                    {ch.chapter_number <= 3 ? "Siempre gratis (caps. 1–3)" : "Ya pasó su semana de estreno"}
+                  </small>
                 )}
               </div>
             ))}

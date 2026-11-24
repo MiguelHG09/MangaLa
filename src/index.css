@@ -5445,3 +5445,54 @@ fieldset.work-form {
   color: var(--cream);
   font-size: 13px;
 }
+
+/* HU-01 a HU-04 · Registro web, código OTP del teléfono y perfil Mangala */
+.otp-verified {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 0;
+  color: var(--light-jade);
+  font-weight: 700;
+}
+.otp-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--gold);
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag-picker button {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tag-picker button.selected {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #1b1200;
+  font-weight: 700;
+}
+.mode-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}

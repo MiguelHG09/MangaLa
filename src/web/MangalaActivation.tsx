@@ -1,14 +1,22 @@
 /**
  * W2 · HU-04: Activación del perfil de creador Mangala (KYC + Declaración Jurada).
- * Se muestra después de iniciar sesión cuando la cuenta todavía no tiene perfil Mangala.
- * Envía POST /api/auth/activate-mangala con el JWT de la sesión.
+ * Se muestra después de iniciar sesión (o de crear la cuenta) cuando todavía no hay perfil Mangala.
+ * 1) Verifica el teléfono con un código OTP (1 teléfono = 1 cuenta). 2) POST /api/auth/activate-mangala.
+ * El perfil queda con KYC en revisión hasta que el SuperAdmin lo apruebe en SA5.
  */
 import { useState } from "react";
 import { Badge, Button, Icon } from "../components/ui";
-import { ApiError, activateMangala, type ActivateMangalaPayload } from "../api/client";
+import { ApiError, activateMangala, type ActivateMangalaPayload, type CollabStatus } from "../api/client";
 import type { SessionUser } from "../admin/SuperAdmin";
+import { PhoneOtp } from "./PhoneOtp";
 
-const PHONE_PREFIX: Record<string, string> = {
+export const COLLAB_OPTIONS: { value: CollabStatus; label: string }[] = [
+  { value: "CERRADO", label: "No busco dupla por ahora" },
+  { value: "ABIERTO_GUIONISTA", label: "Busco guionista" },
+  { value: "ABIERTO_ILUSTRADOR", label: "Busco ilustrador" },
+];
+
+export const PHONE_PREFIX: Record<string, string> = {
   HN: "+504",
   GT: "+502",
   SV: "+503",
@@ -17,7 +25,7 @@ const PHONE_PREFIX: Record<string, string> = {
   PA: "+507",
 };
 
-const BANKS_BY_COUNTRY: Record<string, string[]> = {
+export const BANKS_BY_COUNTRY: Record<string, string[]> = {
   HN: ["Banco Atlántida (HN)", "BAC Credomatic (HN)", "Banco Ficohsa (HN)", "Banpaís (HN)", "Banco de Occidente (HN)"],
   GT: ["Banrural (GT)", "Banco Industrial (GT)", "BAC Credomatic (GT)"],
   SV: ["Banco Agrícola (SV)", "Banco Cuscatlán (SV)", "BAC Credomatic (SV)"],
@@ -26,7 +34,7 @@ const BANKS_BY_COUNTRY: Record<string, string[]> = {
   PA: ["Banco General (PA)", "Banistmo (PA)", "BAC Credomatic (PA)"],
 };
 
-const LOCAL_CURRENCY: Record<string, string> = {
+export const LOCAL_CURRENCY: Record<string, string> = {
   HN: "HNL",
   GT: "GTQ",
   SV: "USD",
@@ -35,7 +43,7 @@ const LOCAL_CURRENCY: Record<string, string> = {
   PA: "USD",
 };
 
-const ROLES: { value: ActivateMangalaPayload["creator_role"]; label: string; hint: string }[] = [
+export const ROLES: { value: ActivateMangalaPayload["creator_role"]; label: string; hint: string }[] = [
   { value: "INTEGRAL", label: "Integral", hint: "Guion e ilustración" },
   { value: "ILUSTRADOR", label: "Ilustrador", hint: "Dibujas en dupla" },
   { value: "ESCRITOR", label: "Escritor", hint: "Novela ligera o guion" },
@@ -45,7 +53,7 @@ interface Draft {
   penName: string;
   displayName: string;
   role: ActivateMangalaPayload["creator_role"];
-  phone: string;
+  collab: CollabStatus;
   bank: string;
   accountLast4: string;
   currency: string;
@@ -62,8 +70,6 @@ function validate(d: Draft): Errors {
   else if (!/^[a-z0-9_]{3,24}$/i.test(pen))
     e.penName = "Usa de 3 a 24 letras, números o guion bajo, sin espacios.";
   if (d.displayName.trim().length < 3) e.displayName = "Escribe tu nombre como aparecerá en tus obras.";
-  const digits = d.phone.replace(/\D/g, "");
-  if (digits.length !== 8) e.phone = "El teléfono debe tener 8 dígitos (sin el código de país).";
   if (!/^\d{4}$/.test(d.accountLast4)) e.accountLast4 = "Escribe los últimos 4 dígitos de tu cuenta.";
   if (d.bio.length > 280) e.bio = "La biografía admite hasta 280 caracteres.";
   if (!d.oath) e.oath = "Debes aceptar la Declaración Jurada para activar tu Estudio.";
@@ -82,10 +88,7 @@ function FieldError({ message, id }: { message?: string; id: string }) {
 function describeActivationError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 0) return error.message;
-    if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró. Vuelve a iniciar sesión para activar tu Estudio.";
-    if (error.status >= 500)
-      return "El servidor no pudo guardar tu perfil. Es posible que ese pseudónimo o teléfono ya esté registrado en otra cuenta.";
+    if (error.status === 401) return "Tu sesión expiró. Vuelve a iniciar sesión para activar tu Estudio.";
     return error.message;
   }
   return "Ocurrió un error inesperado al activar tu perfil.";
@@ -106,7 +109,7 @@ export function MangalaActivation({
     penName: user.username.replace(/[^a-z0-9_]/gi, "").slice(0, 24),
     displayName: user.fullName === "Usuario MangaLa" ? "" : user.fullName,
     role: "INTEGRAL",
-    phone: "",
+    collab: "CERRADO",
     bank: banks[0],
     accountLast4: "",
     currency: LOCAL_CURRENCY[country],
@@ -116,6 +119,7 @@ export function MangalaActivation({
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState("");
+  const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
 
   const errors = validate(draft);
   const visible = (key: keyof Draft) => (showErrors ? errors[key] : undefined);
@@ -126,19 +130,23 @@ export function MangalaActivation({
     setShowErrors(true);
     setApiError("");
     if (Object.keys(errors).length > 0 || submitting) return;
+    if (!verifiedPhone) {
+      setApiError("Primero verifica tu teléfono con el código que te enviamos.");
+      return;
+    }
     setSubmitting(true);
-    const digits = draft.phone.replace(/\D/g, "");
     const penName = `@${draft.penName.replace(/^@/, "")}`;
     try {
       const res = await activateMangala({
         pen_name: penName,
         display_name: draft.displayName.trim(),
         creator_role: draft.role,
-        phone_sms_verified: `${PHONE_PREFIX[country]} ${digits.slice(0, 4)}-${digits.slice(4)}`,
+        phone_e164: verifiedPhone,
         bank_name: draft.bank,
-        bank_account_masked: `****-${draft.accountLast4}`,
+        bank_account_last4: draft.accountLast4,
         bank_currency: draft.currency,
         bio: draft.bio.trim() || undefined,
+        collab_status: draft.collab,
         sworn_originality: draft.oath,
       });
       onActivated({
@@ -222,6 +230,16 @@ export function MangalaActivation({
           </div>
         </fieldset>
         <label className="web-field">
+          <span>Dupla creativa</span>
+          <select value={draft.collab} onChange={(e) => update("collab", e.target.value as CollabStatus)}>
+            {COLLAB_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="web-field">
           <span>Biografía corta (opcional)</span>
           <textarea
             rows={3}
@@ -244,23 +262,7 @@ export function MangalaActivation({
             <p>Un teléfono por cuenta · Retiros a tu banco local</p>
           </div>
         </div>
-        <label className="web-field">
-          <span>Teléfono móvil verificado</span>
-          <span className="prefix-input">
-            <b aria-hidden="true">{PHONE_PREFIX[country]}</b>
-            <input
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              placeholder="9900-1122"
-              value={draft.phone}
-              onChange={(e) => update("phone", e.target.value)}
-              aria-invalid={Boolean(visible("phone"))}
-              aria-describedby="err-phone"
-            />
-          </span>
-          <FieldError id="err-phone" message={visible("phone")} />
-        </label>
+        <PhoneOtp prefix={PHONE_PREFIX[country]} verifiedPhone={verifiedPhone} onVerified={setVerifiedPhone} />
         <div className="two-fields">
           <label className="web-field">
             <span>Banco</span>
@@ -330,7 +332,7 @@ export function MangalaActivation({
           <Button onClick={onCancel} disabled={submitting}>
             Ahora no
           </Button>
-          <Button primary onClick={() => void submit()} disabled={!draft.oath || submitting}>
+          <Button primary onClick={() => void submit()} disabled={!draft.oath || !verifiedPhone || submitting}>
             {submitting ? "Activando…" : "Activar mi Estudio Mangala →"}
           </Button>
         </div>

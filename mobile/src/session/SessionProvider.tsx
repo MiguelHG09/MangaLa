@@ -7,8 +7,8 @@
 import * as SecureStore from "expo-secure-store";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { configureApiAuth, getMe, login } from "../api/client";
-import type { User } from "../api/types";
+import { configureApiAuth, getMe, login, register } from "../api/client";
+import type { RegisterRequest, User } from "../api/types";
 
 const TOKEN_KEY = "mangala_jwt";
 
@@ -21,6 +21,8 @@ interface SessionValue {
   tokenBalance: number;
   setTokenBalance: (value: number) => void;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** HU-01: crea la cuenta e inicia sesión. Devuelve si la cuenta es +16. */
+  signUp: (payload: RegisterRequest) => Promise<{ isOver16: boolean }>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -102,14 +104,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [applyUser],
   );
 
+  const signUp = useCallback(
+    async (payload: RegisterRequest) => {
+      const data = await register(payload);
+      tokenRef.current = data.access_token;
+      await tokenStorage.set(data.access_token);
+      applyUser(data.user);
+      setStatus("signedIn");
+      return { isOver16: data.is_over_16 };
+    },
+    [applyUser],
+  );
+
   const refreshUser = useCallback(async () => {
     const me = await getMe();
     applyUser(me.user);
   }, [applyUser]);
 
   const value = useMemo<SessionValue>(
-    () => ({ status, user, tokenBalance, setTokenBalance, signIn, signOut, refreshUser }),
-    [status, user, tokenBalance, signIn, signOut, refreshUser],
+    () => ({ status, user, tokenBalance, setTokenBalance, signIn, signUp, signOut, refreshUser }),
+    [status, user, tokenBalance, signIn, signUp, signOut, refreshUser],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

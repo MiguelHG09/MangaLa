@@ -1,8 +1,9 @@
 /**
  * M1 · Inicio de sesión nativo (sin OAuth2) — HU-03.
  * Ya no existe el "inicio de sesión falso": si el servidor rechaza las credenciales se muestra el motivo.
- * El registro con candado de edad (+16) y #Tags favoritos (HU-01/HU-02) llega en la Fase 1.
+ * ¿Sin cuenta? "Crear cuenta" abre el registro con candado de edad (+16) y #Tags favoritos (HU-01/HU-02).
  */
+import { router } from "expo-router";
 import React, { useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { ApiError } from "../api/client";
@@ -83,9 +84,9 @@ export default function M1LoginScreen() {
             {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={ui.btnPrimaryText}>Entrar al catálogo y al torneo →</Text>}
           </TouchableOpacity>
 
-          <Text style={[ui.muted, { marginTop: 6 }]}>
-            ¿Aún no tienes cuenta? El registro con candado de edad (+16) y tus #Tags favoritos llega en la próxima versión.
-          </Text>
+          <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/register")} accessibilityRole="button">
+            <Text style={ui.btnSecondaryText}>¿Aún no tienes cuenta? Crear cuenta</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

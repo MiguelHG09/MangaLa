@@ -11,8 +11,11 @@
 import type {
   ChapterContent,
   CatalogEntry,
+  AuthOptions,
   CheckoutRequest,
   CheckoutResponse,
+  RegisterRequest,
+  RegisterResponse,
   Subscription,
   WalletResponse,
   ContinueReadingItem,
@@ -109,6 +112,16 @@ export function login(identifier: string, password: string) {
 
 export function getMe() {
   return apiRequest<MeResponse>("/api/auth/me");
+}
+
+/** HU-01: países, #Tags activos y reglas del formulario de registro (público). */
+export function getAuthOptions() {
+  return apiRequest<AuthOptions>("/api/auth/options", { auth: false });
+}
+
+/** HU-01 / HU-02: registro nativo. La edad (+16) la calcula el servidor; la fecha no se puede cambiar después. */
+export function register(payload: RegisterRequest) {
+  return apiRequest<RegisterResponse>("/api/auth/register", { method: "POST", body: payload, auth: false });
 }
 
 // ---------------------------------------------------------------------------
