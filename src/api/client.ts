@@ -292,6 +292,8 @@ export interface MangalaProfileData {
   bank_account_masked: string;
   bank_currency: string;
   verification_status: "PENDING" | "VERIFIED" | "REJECTED";
+  /** Motivo que dejó el SuperAdmin al decidir el KYC (SA5); se muestra si fue rechazado. */
+  kyc_review_note?: string | null;
   collab_status: CollabStatus;
   open_to_collab: boolean;
   avatar_url?: string | null;

@@ -63,6 +63,7 @@ DEFAULTS: Dict[str, float] = {
     "SUBSCRIPTION_DAYS": 30,
     "EXCHANGE_RATE_HNL": 24.75,
     "WELCOME_BONUS_TOKENS": 120,
+    "PRESALE_UNIT_USD": 12.00,
 }
 
 PLANS = {

@@ -1917,8 +1917,20 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   : "Activa tu perfil Mangala en W2 para registrar una cuenta bancaria."}
               </p>
               {profile && (
-                <Badge tone={profile.verification_status === "VERIFIED" ? "jade" : "gold"}>
-                  {profile.verification_status === "VERIFIED" ? "Cuenta verificada" : "Verificación pendiente"}
+                <Badge
+                  tone={
+                    profile.verification_status === "VERIFIED"
+                      ? "jade"
+                      : profile.verification_status === "REJECTED"
+                        ? "danger"
+                        : "gold"
+                  }
+                >
+                  {profile.verification_status === "VERIFIED"
+                    ? "Cuenta verificada"
+                    : profile.verification_status === "REJECTED"
+                      ? "Verificación rechazada"
+                      : "Verificación pendiente"}
                 </Badge>
               )}
             </div>

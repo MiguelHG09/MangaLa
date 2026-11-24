@@ -1,9 +1,10 @@
 import re
-from datetime import date, datetime
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from .. import finance
@@ -13,12 +14,15 @@ from ..models import (
     Category,
     Chapter,
     CommerceOrder,
+    ContentReport,
     CommerceOrderItem,
     Country,
     CreatorEarning,
     CreatorPayoutWithdrawal,
+    CuratedList,
     EditorialModerationLog,
     MangalaProfile,
+    PageComment,
     PlatformPricingConfig,
     PresaleCampaign,
     SecurityAuditLog,
@@ -27,11 +31,13 @@ from ..models import (
     TokenPackage,
     TournamentEdition,
     TournamentEnrollment,
+    TournamentVote,
     User,
     Work,
     WorkTag,
 )
 from ..visibility import public_profile
+from .auth_router import MIN_AGE, USERNAME_RE, validate_password
 
 router = APIRouter(
     prefix="/api/admin",
@@ -62,7 +68,7 @@ class TagCreateRequest(BaseModel):
 class TournamentCreateRequest(BaseModel):
     name: str
     league: str = "NOVATOS"  # NOVATOS | SERIALIZADOS | ABIERTA
-    format: str = "ALL"  # ALL | MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA
+    format: str = "ALL"  # ALL | MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA | ONE_SHOT
     starts_at: datetime
     ends_at: datetime
     genre_freeze_at: datetime
@@ -76,7 +82,10 @@ class TournamentCreateRequest(BaseModel):
 class DeclareWinnerRequest(BaseModel):
     winner_work_id: int
     edition_title: str = "Tomo Físico Ed. Coleccionista #1 (Papel Ahuesado 90g)"
-    unit_price_usd: float = 12.00
+    # Si no se envía, se usa el precio de preventa configurado en SA4 (PRESALE_UNIT_USD).
+    unit_price_usd: Optional[float] = None
+    # El torneo todavía no cierra: hay que confirmarlo explícitamente para certificar antes de tiempo.
+    force_early_close: bool = False
 
 
 class PricingBatchUpdateItem(BaseModel):
@@ -97,27 +106,98 @@ class TokenPackageUpdateRequest(BaseModel):
 
 
 class AdminCreateUserRequest(BaseModel):
+    """Sin contraseña ni fecha de nacimiento por defecto: el SuperAdmin las escribe (o genera) en SA5."""
+
     username: str
     email: EmailStr
-    password: str = "MangaLa2026!"
+    password: str
     full_name: str
-    birth_date: date = date(2002, 5, 15)
+    birth_date: date
     country_code: str = "HN"
-    role: str = "READER"  # READER | MANGALA | SUPERADMIN
-    token_balance: int = 120
-    pen_name: Optional[str] = None
+    role: str = "READER"  # READER | SUPERADMIN (las cuentas Mangala se activan desde W2)
+    token_balance: int = 0
 
 
 class UserStatusUpdateRequest(BaseModel):
-    status: str  # ACTIVE | SUSPENDED | DELETED
+    status: str  # ACTIVE | SUSPENDED (la baja va por DELETE /users/{id})
     role: Optional[str] = None
-    verification_status: Optional[str] = None  # PENDING | VERIFIED | REJECTED
     reason: str = "Actualización de seguridad por SuperAdmin."
+
+
+class KycDecisionRequest(BaseModel):
+    decision: str  # VERIFIED | REJECTED
+    note: str = ""
+
+
+class ReportResolveRequest(BaseModel):
+    decision: str  # HIDE (ocultar el contenido) | KEEP (mantenerlo)
+    note: str
 
 
 class PayoutReviewRequest(BaseModel):
     decision: str  # APPROVED | PAID | REJECTED
     review_note: str = "Liquidación verificada y autorizada por SuperAdmin."
+
+
+# ==============================================================================
+# Reglas compartidas de la consola
+# ==============================================================================
+MODERATION_STATUSES = ("DRAFT", "IN_REVIEW", "PUBLISHED", "REJECTED", "SUSPENDED")
+AGE_RATINGS = ("ATP", "PLUS_13", "PLUS_16")  # +18 / NSFW prohibido en MangaLa
+TAG_TYPES = ("THEME", "REGION", "MOOD")
+LEAGUES = ("NOVATOS", "SERIALIZADOS", "ABIERTA")
+TOURNAMENT_FORMATS = ("ALL", "MANGA_COMIC", "WEBTOON_VERTICAL", "NOVELA_LIGERA", "ONE_SHOT")
+TOURNAMENT_MIN_DAYS = 7
+TOURNAMENT_MAX_DAYS = 62
+PRESALE_CAMPAIGN_DAYS = 30
+ADMIN_GRANT_MAX_TOKENS = 1000
+TAG_RE = re.compile(r"^#[\w-]{2,40}$")
+
+
+def _bad(detail: str, code: int = status.HTTP_400_BAD_REQUEST):
+    raise HTTPException(status_code=code, detail=detail)
+
+
+def _text(value: Optional[str], field: str, max_len: int, min_len: int = 1) -> str:
+    """Texto obligatorio sin espacios sobrantes y con largo controlado."""
+    clean = (value or "").strip()
+    if len(clean) < min_len:
+        _bad(f"{field}: escribe al menos {min_len} caracteres." if min_len > 1 else f"{field} es obligatorio.")
+    if len(clean) > max_len:
+        _bad(f"{field} admite hasta {max_len} caracteres.")
+    return clean
+
+
+def _choice(value: Optional[str], options: tuple, field: str) -> str:
+    clean = (value or "").strip().upper()
+    if clean not in options:
+        _bad(f"{field} no válido. Usa: {', '.join(options)}.")
+    return clean
+
+
+def _naive_utc(value: datetime) -> datetime:
+    """Las fechas se guardan en UTC sin zona; si llegan con zona horaria se convierten."""
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+def _audit(session: Session, admin: User, action: str, details: str,
+           target_user_id: Optional[int] = None, severity: str = "INFO") -> None:
+    session.add(SecurityAuditLog(actor_user_id=admin.id, action=action, target_user_id=target_user_id,
+                                 severity=severity, details=details))
+
+
+def _guard_target(admin: User, target: User, action: str) -> None:
+    """
+    Auto-protección de la consola: nadie se suspende, se borra ni se cambia el rol a sí mismo
+    (siempre queda al menos un SuperAdmin activo), y las cuentas SUPERADMIN no se tocan desde SA5:
+    si una se ve comprometida, la baja la hace el responsable de infraestructura en la base de datos.
+    """
+    if target.id == admin.id:
+        _bad(f"No puedes {action} tu propia cuenta.")
+    if target.role == "SUPERADMIN":
+        _bad("Las cuentas SUPERADMIN están protegidas: no se modifican desde la consola.", status.HTTP_403_FORBIDDEN)
 
 
 # ==============================================================================
@@ -252,13 +332,19 @@ def review_creator_payout(
             detail=f"El retiro {withdrawal.withdrawal_folio} ya está en {withdrawal.status}: no se puede pasar a {decision}.",
         )
 
+    profile = session.get(MangalaProfile, withdrawal.mangala_profile_id)
+    if decision in ("APPROVED", "PAID") and (not profile or profile.verification_status != "VERIFIED"):
+        raise HTTPException(
+            status_code=409,
+            detail="El KYC de este autor no está verificado: apruébalo en SA5 o rechaza el retiro.",
+        )
+
     previous = withdrawal.status
     withdrawal.status = decision
     withdrawal.reviewed_by_admin_id = admin.id
     withdrawal.review_note = (payload.review_note or "").strip()[:500]
     withdrawal.reviewed_at = datetime.utcnow()
     session.add(withdrawal)
-    profile = session.get(MangalaProfile, withdrawal.mangala_profile_id)
     session.add(
         SecurityAuditLog(
             actor_user_id=admin.id,
@@ -410,15 +496,24 @@ def update_work_moderation_status(
     if not work:
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
 
+    new_status = _choice(payload.moderation_status, MODERATION_STATUSES, "Estado editorial")
+    reason = _text(payload.reason, "El motivo del cambio", 500)
+    if payload.title is not None:
+        work.title = _text(payload.title, "El título", 150)
+    if payload.category_id is not None:
+        category = session.get(Category, payload.category_id)
+        if not category or not category.is_active:
+            _bad("La categoría no existe o está desactivada.")
+        work.category_id = category.id
+    if payload.age_rating is not None:
+        rating = (payload.age_rating or "").strip().upper()
+        if rating not in AGE_RATINGS:
+            _bad("Clasificación no válida: usa ATP, PLUS_13 o PLUS_16 (+18 / NSFW está prohibido en MangaLa).")
+        work.age_rating = rating
+
     prev_status = work.moderation_status
-    work.moderation_status = payload.moderation_status
-    if payload.title:
-        work.title = payload.title
-    if payload.category_id:
-        work.category_id = payload.category_id
-    if payload.age_rating:
-        work.age_rating = payload.age_rating
-    if payload.moderation_status == "PUBLISHED" and not work.published_at:
+    work.moderation_status = new_status
+    if new_status == "PUBLISHED" and not work.published_at:
         work.published_at = datetime.utcnow()
 
     session.add(work)
@@ -427,20 +522,15 @@ def update_work_moderation_status(
         target_type="WORK",
         work_id=work.id,
         previous_status=prev_status,
-        new_status=payload.moderation_status,
-        reason=payload.reason,
+        new_status=new_status,
+        reason=reason,
     )
     session.add(mod_log)
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="WORK_MODERATION_CHANGED",
-            severity="INFO",
-            details=f"Obra '{work.title}' (#{work.id}): {prev_status} -> {payload.moderation_status}. Motivo: {payload.reason}",
-        )
-    )
+    _audit(session, admin, "WORK_MODERATION_CHANGED",
+           f"Obra '{work.title}' (#{work.id}): {prev_status} -> {new_status}. Motivo: {reason}")
     session.commit()
     session.refresh(work)
+    session.refresh(mod_log)
     return {"status": "ok", "work": work, "log": mod_log}
 
 
@@ -451,19 +541,26 @@ def create_official_category(
     session: Session = Depends(get_session),
 ):
     """SA2: Crea una nueva categoría/género oficial en la tabla normalizada `categories`."""
-    slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")
+    name = _text(payload.name, "El nombre de la categoría", 60, min_len=2)
+    description = (payload.description or "").strip()
+    if len(description) > 300:
+        _bad("La descripción admite hasta 300 caracteres.")
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not slug:
+        _bad("El nombre de la categoría debe incluir letras o números.")
     existing = session.exec(select(Category).where(Category.slug == slug)).first()
     if existing:
-        raise HTTPException(status_code=400, detail="La categoría ya existe.")
+        _bad("La categoría ya existe.", status.HTTP_409_CONFLICT)
 
     category = Category(
         slug=slug,
-        name=payload.name,
-        description=payload.description,
-        sort_order=payload.sort_order,
+        name=name,
+        description=description,
+        sort_order=max(0, min(int(payload.sort_order), 999)),
         is_active=True,
     )
     session.add(category)
+    _audit(session, admin, "CATEGORY_CREATED", f"Categoría oficial '{name}' creada en SA2.")
     session.commit()
     session.refresh(category)
     return {"status": "created", "category": category}
@@ -475,13 +572,19 @@ def create_official_tag(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA2: Crea un nuevo #Tag oficial en la tabla `tags`."""
-    slug = payload.slug if payload.slug.startswith("#") else f"#{payload.slug}"
-    existing = session.exec(select(Tag).where(Tag.slug == slug)).first()
+    """SA2: Crea un nuevo #Tag oficial en la tabla `tags` (o reactiva uno existente con el mismo nombre)."""
+    raw = (payload.slug or "").strip()
+    slug = raw if raw.startswith("#") else f"#{raw}"
+    if not TAG_RE.match(slug):
+        _bad("El #Tag debe tener de 2 a 40 letras, números o guiones, sin espacios (ej. #FolcloreCA).")
+    display_name = _text(payload.display_name, "El nombre visible del #Tag", 40)
+    tag_type = _choice(payload.tag_type, TAG_TYPES, "Tipo de #Tag")
+
+    existing = session.exec(select(Tag).where(func.lower(Tag.slug) == slug.lower())).first()
     if existing:
         existing.is_active = True
-        existing.display_name = payload.display_name
-        existing.tag_type = payload.tag_type
+        existing.display_name = display_name
+        existing.tag_type = tag_type
         session.add(existing)
         session.commit()
         session.refresh(existing)
@@ -489,11 +592,12 @@ def create_official_tag(
 
     tag = Tag(
         slug=slug,
-        display_name=payload.display_name,
-        tag_type=payload.tag_type,
+        display_name=display_name,
+        tag_type=tag_type,
         is_active=True,
     )
     session.add(tag)
+    _audit(session, admin, "TAG_CREATED", f"#Tag oficial {slug} ({tag_type}) creado en SA2.")
     session.commit()
     session.refresh(tag)
     return {"status": "created", "tag": tag}
@@ -514,6 +618,194 @@ def delete_or_deactivate_tag(
     session.commit()
     session.refresh(tag)
     return {"status": "toggled", "tag": tag}
+
+
+# ------------------------------------------------------------------------------
+# SA2 (HU-35) — Cola de reportes de la comunidad
+# ------------------------------------------------------------------------------
+REPORT_REASON_LABELS = {
+    "SPOILER_SIN_MARCAR": "Spoiler sin marcar",
+    "ACOSO": "Acoso u ofensas",
+    "PLAGIO": "Plagio",
+    "CONTENIDO_PROHIBIDO": "Contenido prohibido (+18 / NSFW)",
+    "OTRO": "Otro motivo",
+}
+REPORT_TARGET_LABELS = {
+    "REVIEW": "Reseña",
+    "PAGE_COMMENT": "Comentario en página",
+    "WORK": "Obra",
+    "CURATED_LIST": "Lista curada",
+}
+
+
+def _report_target(session: Session, target_type: str, target_id: int) -> Dict[str, Any]:
+    """Vista previa del contenido reportado para decidir sin salir de SA2."""
+    def handle(user_id: Optional[int]) -> Optional[str]:
+        user = session.get(User, user_id) if user_id else None
+        return f"@{user.username}" if user else None
+
+    if target_type == "REVIEW":
+        vote = session.get(TournamentVote, target_id)
+        if vote:
+            work = session.get(Work, vote.work_id)
+            return {"exists": True, "text": vote.review_text, "author": handle(vote.user_id),
+                    "author_user_id": vote.user_id, "work_title": work.title if work else None,
+                    "context": f"{vote.stars:g} estrellas", "has_spoilers": vote.has_spoilers,
+                    "is_hidden": vote.is_hidden_by_admin}
+    elif target_type == "PAGE_COMMENT":
+        comment = session.get(PageComment, target_id)
+        if comment:
+            chapter = session.get(Chapter, comment.chapter_id)
+            work = session.get(Work, chapter.work_id) if chapter else None
+            context = f"Cap. {chapter.chapter_number}, página {comment.page_number}" if chapter else None
+            return {"exists": True, "text": comment.text, "author": handle(comment.user_id),
+                    "author_user_id": comment.user_id, "work_title": work.title if work else None,
+                    "context": context, "has_spoilers": comment.has_spoilers,
+                    "is_hidden": comment.is_hidden_by_admin}
+    elif target_type == "WORK":
+        work = session.get(Work, target_id)
+        if work:
+            profile = session.get(MangalaProfile, work.author_profile_id)
+            return {"exists": True, "text": work.synopsis, "author": profile.pen_name if profile else None,
+                    "author_user_id": profile.user_id if profile else None, "work_title": work.title,
+                    "context": f"Estado editorial: {work.moderation_status}", "has_spoilers": False,
+                    "is_hidden": work.moderation_status != "PUBLISHED"}
+    elif target_type == "CURATED_LIST":
+        curated = session.get(CuratedList, target_id)
+        if curated:
+            text = f"{curated.title}. {curated.description}".strip().rstrip(".")
+            return {"exists": True, "text": text, "author": handle(curated.owner_user_id),
+                    "author_user_id": curated.owner_user_id, "work_title": None,
+                    "context": "Lista pública" if curated.is_public else "Lista privada",
+                    "has_spoilers": False, "is_hidden": not curated.is_public}
+    return {"exists": False, "text": "", "author": None, "author_user_id": None, "work_title": None,
+            "context": "El contenido ya no existe.", "has_spoilers": False, "is_hidden": True}
+
+
+def _hide_report_target(session: Session, admin: User, report: ContentReport, note: str) -> str:
+    """Oculta el contenido reportado. Devuelve una frase para la bitácora."""
+    if report.target_type == "REVIEW":
+        vote = session.get(TournamentVote, report.target_id)
+        if vote:
+            vote.is_hidden_by_admin = True
+            session.add(vote)
+            return "reseña oculta"
+    elif report.target_type == "PAGE_COMMENT":
+        comment = session.get(PageComment, report.target_id)
+        if comment:
+            comment.is_hidden_by_admin = True
+            session.add(comment)
+            return "comentario oculto"
+    elif report.target_type == "WORK":
+        work = session.get(Work, report.target_id)
+        if work:
+            previous = work.moderation_status
+            work.moderation_status = "SUSPENDED"
+            session.add(work)
+            session.add(EditorialModerationLog(
+                admin_user_id=admin.id, target_type="WORK", work_id=work.id, previous_status=previous,
+                new_status="SUSPENDED", reason=f"Reporte #{report.id}: {note}",
+            ))
+            return f"obra '{work.title}' suspendida ({previous} -> SUSPENDED)"
+    elif report.target_type == "CURATED_LIST":
+        curated = session.get(CuratedList, report.target_id)
+        if curated:
+            curated.is_public = False
+            session.add(curated)
+            return "lista curada pasada a privada"
+    return "el contenido ya no existía"
+
+
+@router.get("/reports")
+def list_content_reports(
+    report_status: str = Query("OPEN", alias="status"),
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """SA2 (HU-35): cola de reportes. status=OPEN (por defecto, los más antiguos primero), RESOLVED o ALL."""
+    wanted = _choice(report_status, ("OPEN", "RESOLVED", "ALL"), "Filtro de estado")
+    query = select(ContentReport)
+    if wanted == "OPEN":
+        query = query.where(ContentReport.status == "OPEN").order_by(ContentReport.created_at, ContentReport.id)
+    else:
+        if wanted == "RESOLVED":
+            query = query.where(ContentReport.status != "OPEN")
+        query = query.order_by(ContentReport.created_at.desc(), ContentReport.id.desc()).limit(100)
+    reports = session.exec(query).all()
+
+    open_by_target: Dict[tuple, int] = {}
+    for target_type, target_id, count in session.exec(
+        select(ContentReport.target_type, ContentReport.target_id, func.count(ContentReport.id))
+        .where(ContentReport.status == "OPEN")
+        .group_by(ContentReport.target_type, ContentReport.target_id)
+    ).all():
+        open_by_target[(target_type, target_id)] = count
+
+    rows = []
+    for report in reports:
+        reporter = session.get(User, report.reporter_user_id)
+        resolver = session.get(User, report.resolved_by_admin_id) if report.resolved_by_admin_id else None
+        rows.append({
+            "report": report,
+            "reason_label": REPORT_REASON_LABELS.get(report.reason, report.reason),
+            "target_label": REPORT_TARGET_LABELS.get(report.target_type, report.target_type),
+            "reporter": f"@{reporter.username}" if reporter else None,
+            "resolved_by": f"@{resolver.username}" if resolver else None,
+            "open_reports_same_target": open_by_target.get((report.target_type, report.target_id), 0),
+            "target": _report_target(session, report.target_type, report.target_id),
+        })
+    open_count = session.exec(select(func.count(ContentReport.id)).where(ContentReport.status == "OPEN")).one()
+    return {"reports": rows, "open_count": int(open_count), "reasons": REPORT_REASON_LABELS}
+
+
+@router.post("/reports/{report_id}/resolve")
+def resolve_content_report(
+    report_id: int,
+    payload: ReportResolveRequest,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA2 (HU-35): decide un reporte. HIDE oculta el contenido (reseña o comentario ocultos, obra SUSPENDED,
+    lista privada); KEEP lo deja como está. Cierra también los demás reportes abiertos del mismo contenido.
+    """
+    decision = _choice(payload.decision, ("HIDE", "KEEP"), "Decisión")
+    note = _text(payload.note, "El motivo de la decisión", 300, min_len=5)
+    report = session.exec(
+        select(ContentReport).where(ContentReport.id == report_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Reporte no encontrado.")
+    if report.status != "OPEN":
+        _bad(f"Este reporte ya fue resuelto ({report.status}).", status.HTTP_409_CONFLICT)
+
+    outcome = _hide_report_target(session, admin, report, note) if decision == "HIDE" else "contenido sin cambios"
+    new_status = "RESOLVED_HIDDEN" if decision == "HIDE" else "RESOLVED_KEPT"
+    now = datetime.utcnow()
+    same_target = session.exec(
+        select(ContentReport).where(
+            ContentReport.target_type == report.target_type,
+            ContentReport.target_id == report.target_id,
+            ContentReport.status == "OPEN",
+        )
+    ).all()
+    for item in same_target:
+        item.status = new_status
+        item.resolved_by_admin_id = admin.id
+        item.resolved_at = now
+        item.resolution_note = note
+        session.add(item)
+
+    target_label = REPORT_TARGET_LABELS.get(report.target_type, report.target_type).lower()
+    _audit(session, admin, "CONTENT_REPORT_RESOLVED",
+           f"Reporte #{report.id} ({target_label} #{report.target_id}, {report.reason}): {decision}, {outcome}. "
+           f"Reportes cerrados: {len(same_target)}. Motivo: {note}",
+           severity="WARN" if decision == "HIDE" else "INFO")
+    session.commit()
+    session.refresh(report)
+    return {"status": "resolved", "decision": decision, "outcome": outcome,
+            "closed_reports": len(same_target), "report": report}
 
 
 # ==============================================================================
@@ -562,32 +854,56 @@ def create_tournament_edition(
     session: Session = Depends(get_session),
 ):
     """SA3: Crea un nuevo Concurso / Torneo Mensual con fechas de inicio/cierre, congelamiento de género y umbrales Proof-of-Read."""
-    slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")
+    name = _text(payload.name, "El nombre del torneo", 120, min_len=3)
+    league = _choice(payload.league, LEAGUES, "Liga")
+    tournament_format = _choice(payload.format, TOURNAMENT_FORMATS, "Formato")
+    prize = _text(payload.prize_description, "La descripción del premio", 300)
+    starts_at = _naive_utc(payload.starts_at)
+    ends_at = _naive_utc(payload.ends_at)
+    freeze_at = _naive_utc(payload.genre_freeze_at)
+    now = datetime.utcnow()
+
+    if not (starts_at < freeze_at < ends_at):
+        _bad("Las fechas deben ir en orden: inicio, congelación de género y cierre.")
+    if ends_at <= now:
+        _bad("El cierre del torneo debe ser una fecha futura.")
+    days = (ends_at - starts_at).total_seconds() / 86400
+    if days < TOURNAMENT_MIN_DAYS or days > TOURNAMENT_MAX_DAYS:
+        _bad(f"Un torneo dura entre {TOURNAMENT_MIN_DAYS} y {TOURNAMENT_MAX_DAYS} días (este dura {days:.0f}).")
+    if not 50 <= payload.proof_min_scroll_pct <= 100:
+        _bad("Proof-of-Read: el recorrido mínimo debe estar entre 50 % y 100 %.")
+    if not 10 <= payload.proof_min_seconds <= 600:
+        _bad("Proof-of-Read: el tiempo mínimo de lectura debe estar entre 10 y 600 segundos.")
+    if not 1 <= payload.min_verified_readers <= 100000:
+        _bad("El mínimo de lectores verificados debe estar entre 1 y 100 000.")
+    if not 10 <= payload.presale_goal_copies <= 10000:
+        _bad("La meta de la preventa física debe estar entre 10 y 10 000 copias.")
+
+    base_slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "torneo"
+    slug, n = base_slug, 2
+    while session.exec(select(TournamentEdition).where(TournamentEdition.slug == slug)).first():
+        slug, n = f"{base_slug}-{n}", n + 1
+
     edition = TournamentEdition(
-        name=payload.name,
-        slug=f"{slug}-{int(datetime.utcnow().timestamp()) % 10000}",
-        league=payload.league,
-        format=payload.format,
-        starts_at=payload.starts_at,
-        ends_at=payload.ends_at,
-        genre_freeze_at=payload.genre_freeze_at,
-        status="ACTIVE",
+        name=name,
+        slug=slug,
+        league=league,
+        format=tournament_format,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        genre_freeze_at=freeze_at,
+        status="SCHEDULED" if starts_at > now else "ACTIVE",
         min_verified_readers=payload.min_verified_readers,
         proof_min_scroll_pct=payload.proof_min_scroll_pct,
         proof_min_seconds=payload.proof_min_seconds,
         presale_goal_copies=payload.presale_goal_copies,
-        prize_description=payload.prize_description,
+        prize_description=prize,
         created_by_admin_id=admin.id,
     )
     session.add(edition)
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="TOURNAMENT_CREATED",
-            severity="INFO",
-            details=f"Torneo '{edition.name}' ({edition.league}) creado con Proof-of-Read >={edition.proof_min_scroll_pct}% y >={edition.proof_min_seconds}s.",
-        )
-    )
+    _audit(session, admin, "TOURNAMENT_CREATED",
+           f"Torneo '{edition.name}' ({edition.league}) creado con Proof-of-Read >={edition.proof_min_scroll_pct}% "
+           f"y >={edition.proof_min_seconds}s.")
     session.commit()
     session.refresh(edition)
     return {"status": "created", "tournament": edition}
@@ -600,43 +916,81 @@ def declare_tournament_winner_and_open_presale(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA3: Certifica la obra ganadora del Torneo Mensual y abre automáticamente su campaña de Pre-orden Física (100 copias en Balam Escrow)."""
-    tournament = session.get(TournamentEdition, tournament_id)
+    """
+    SA3 (HU-36): certifica la obra ganadora y abre su preventa física en Balam Escrow.
+    La obra debe estar inscrita en ese torneo, publicada, sin descalificar y con el mínimo de lectores
+    verificados. La preventa arranca en 0 copias reservadas (las suma cada compra real).
+    """
+    tournament = session.exec(
+        select(TournamentEdition).where(TournamentEdition.id == tournament_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+    if tournament.winner_work_id:
+        _bad("Este torneo ya tiene un ganador certificado.", status.HTTP_409_CONFLICT)
+    if tournament.status in ("CLOSED", "CANCELLED"):
+        _bad(f"El torneo está {tournament.status}: ya no se puede certificar un ganador.", status.HTTP_409_CONFLICT)
+
+    now = datetime.utcnow()
+    early = tournament.ends_at > now
+    if early and not payload.force_early_close:
+        _bad(f"El torneo cierra el {tournament.ends_at:%d/%m/%Y}. Para certificar antes, confirma el cierre anticipado.",
+             status.HTTP_409_CONFLICT)
+
+    enrollment = session.exec(
+        select(TournamentEnrollment).where(
+            TournamentEnrollment.tournament_id == tournament.id,
+            TournamentEnrollment.work_id == payload.winner_work_id,
+        )
+    ).first()
+    if not enrollment:
+        _bad("Esa obra no está inscrita en este torneo.")
+    if enrollment.is_disqualified:
+        _bad("La obra fue descalificada de este torneo: no puede ganar.")
+    if enrollment.verified_readers < tournament.min_verified_readers:
+        _bad(f"La obra tiene {enrollment.verified_readers} lectores verificados; el mínimo del torneo es "
+             f"{tournament.min_verified_readers}.")
     work = session.get(Work, payload.winner_work_id)
-    if not tournament or not work:
-        raise HTTPException(status_code=404, detail="Torneo u obra no encontrada.")
+    if not work or work.moderation_status != "PUBLISHED":
+        _bad("Solo una obra publicada puede ser certificada como ganadora.")
+
+    edition_title = _text(payload.edition_title, "El título de la edición física", 150)
+    unit_price = payload.unit_price_usd if payload.unit_price_usd is not None else finance.config(session, "PRESALE_UNIT_USD")
+    if not 1 <= unit_price <= 200:
+        _bad("El precio por copia debe estar entre $1 y $200 USD.")
 
     tournament.winner_work_id = work.id
     tournament.status = "CLOSED"
+    enrollment.is_winner = True
     work.is_tournament_winner = True
-    session.add(tournament)
-    session.add(work)
+    session.add_all([tournament, enrollment, work])
 
-    presale = session.exec(
-        select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)
-    ).first()
+    presale = session.exec(select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)).first()
+    presale_existing = presale is not None
     if not presale:
         presale = PresaleCampaign(
             work_id=work.id,
             tournament_id=tournament.id,
-            edition_title=f"{payload.edition_title} — {work.title}",
-            unit_price_usd=payload.unit_price_usd,
+            edition_title=f"{edition_title} — {work.title}",
+            unit_price_usd=round(float(unit_price), 2),
             goal_copies=tournament.presale_goal_copies,
-            reserved_copies=1,
+            reserved_copies=0,
             escrow_status="COLLECTING_IN_ESCROW",
+            closes_at=now + timedelta(days=PRESALE_CAMPAIGN_DAYS),
         )
         session.add(presale)
 
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="TOURNAMENT_WINNER_CERTIFIED",
-            severity="INFO",
-            details=f"Obra '{work.title}' certificada ganadora del torneo '{tournament.name}'. Pre-orden física habilitada.",
-        )
-    )
+    _audit(session, admin, "TOURNAMENT_WINNER_CERTIFIED",
+           f"Obra '{work.title}' certificada ganadora del torneo '{tournament.name}'"
+           + (" ANTES del cierre programado" if early else "")
+           + (". Ya tenía preventa abierta." if presale_existing else ". Preventa física abierta."),
+           severity="WARN" if early else "INFO")
     session.commit()
-    return {"status": "winner_declared", "tournament": tournament, "work": work, "presale": presale}
+    session.refresh(tournament)
+    session.refresh(presale)
+    return {"status": "winner_declared", "tournament": tournament, "work": work, "presale": presale,
+            "presale_existing": presale_existing, "early_close": early}
 
 
 # ==============================================================================
@@ -763,7 +1117,7 @@ def list_all_users_and_security(
     """SA5: Lista todos los usuarios (Lectores, Mangalas y SuperAdmins), sus perfiles KYC y la bitácora de auditoría."""
     users = session.exec(select(User).order_by(User.id)).all()
     audit_logs = session.exec(
-        select(SecurityAuditLog).order_by(SecurityAuditLog.id.desc())
+        select(SecurityAuditLog).order_by(SecurityAuditLog.id.desc()).limit(25)
     ).all()
 
     enriched_users = []
@@ -772,11 +1126,7 @@ def list_all_users_and_security(
             select(MangalaProfile).where(MangalaProfile.user_id == u.id)
         ).first()
         works_count = (
-            len(
-                session.exec(
-                    select(Work).where(Work.author_profile_id == profile.id)
-                ).all()
-            )
+            session.exec(select(func.count(Work.id)).where(Work.author_profile_id == profile.id)).one()
             if profile
             else 0
         )
@@ -784,13 +1134,16 @@ def list_all_users_and_security(
             {
                 "user": u,
                 "mangala_profile": profile,
-                "works_count": works_count,
+                "works_count": int(works_count),
+                # La consola oculta las acciones donde el backend respondería 400/403 (auto-protección).
+                "is_self": u.id == admin.id,
+                "is_protected": u.id == admin.id or u.role == "SUPERADMIN",
             }
         )
 
     return {
         "users": enriched_users,
-        "security_audit_logs": audit_logs[:25],
+        "security_audit_logs": audit_logs,
     }
 
 
@@ -800,61 +1153,77 @@ def admin_create_user(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA5: Permite al SuperAdmin crear directamente usuarios (Lectores, Autores Mangala o SuperAdmins)."""
+    """
+    SA5: crea una cuenta de lector o de SuperAdmin con las mismas reglas que el registro (W2/M1).
+    Las cuentas Mangala no se crean aquí: la persona activa su Estudio en W2 verificando su teléfono
+    con código y registrando su cuenta bancaria; después el SuperAdmin aprueba su KYC.
+    """
+    username = (payload.username or "").strip().lstrip("@")
+    if not USERNAME_RE.match(username):
+        _bad("El usuario debe tener de 3 a 30 letras, números o guion bajo, sin espacios.")
+    email = str(payload.email).strip().lower()
+    validate_password(payload.password, username)
+    full_name = _text(payload.full_name, "El nombre completo", 80)
+    role = (payload.role or "").strip().upper()
+    if role == "MANGALA":
+        _bad("Las cuentas Mangala se activan desde W2 por la propia persona (teléfono con código y cuenta "
+             "bancaria). Créala como lector y pídele que active su Estudio.")
+    role = _choice(role, ("READER", "SUPERADMIN"), "Rol")
+
+    today = date.today()
+    birth = payload.birth_date
+    if birth >= today:
+        _bad("La fecha de nacimiento no puede ser hoy ni en el futuro.")
+    age = today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+    if age > 120:
+        _bad("Revisa la fecha de nacimiento.")
+    if age < MIN_AGE:
+        _bad(f"La persona debe tener al menos {MIN_AGE} años para tener cuenta en MangaLa.")
+    if role == "SUPERADMIN" and age < 18:
+        _bad("Una cuenta SUPERADMIN debe ser de una persona mayor de edad.")
+
+    country_code = (payload.country_code or "").strip().upper()
+    if not session.get(Country, country_code):
+        _bad("País no disponible. Elige uno de Centroamérica.")
+    if not 0 <= payload.token_balance <= ADMIN_GRANT_MAX_TOKENS:
+        _bad(f"Los Tokens iniciales deben estar entre 0 y {ADMIN_GRANT_MAX_TOKENS}.")
+
     existing = session.exec(
-        select(User).where(
-            (User.username == payload.username) | (User.email == payload.email)
-        )
+        select(User).where((func.lower(User.username) == username.lower()) | (func.lower(User.email) == email))
     ).first()
     if existing:
-        raise HTTPException(
-            status_code=400, detail="El usuario o correo electrónico ya existe."
-        )
+        _bad("El usuario o correo electrónico ya existe.", status.HTTP_409_CONFLICT)
 
     user = User(
-        username=payload.username,
-        email=payload.email,
+        username=username,
+        email=email,
         password_hash=hash_password(payload.password),
-        full_name=payload.full_name,
-        birth_date=payload.birth_date,
-        is_over_16=calculate_is_over_16(payload.birth_date),
-        country_code=payload.country_code,
-        role=payload.role,
+        full_name=full_name,
+        birth_date=birth,
+        is_over_16=calculate_is_over_16(birth),
+        country_code=country_code,
+        role=role,
         status="ACTIVE",
-        token_balance=payload.token_balance,
+        token_balance=0,
     )
     session.add(user)
+    try:
+        session.flush()
+    except IntegrityError:
+        session.rollback()
+        _bad("El usuario o correo electrónico ya existe.", status.HTTP_409_CONFLICT)
+
+    if payload.token_balance > 0:
+        # Los Tokens tienen valor: quedan en el libro de Tokens como regalo del SuperAdmin.
+        finance.add_tokens(session, user, payload.token_balance, tx_type="ADMIN_GRANT",
+                           description=f"Tokens iniciales asignados por @{admin.username} (SA5)")
+    _audit(session, admin, "USER_CREATED",
+           f"SuperAdmin creó la cuenta @{user.username} con rol {user.role}"
+           + (f" y {payload.token_balance} Tokens iniciales." if payload.token_balance else "."),
+           target_user_id=user.id, severity="CRITICAL" if role == "SUPERADMIN" else "INFO")
     session.commit()
     session.refresh(user)
-
-    profile = None
-    if payload.role == "MANGALA":
-        pen = payload.pen_name or f"@{payload.username}"
-        if not pen.startswith("@"):
-            pen = f"@{pen}"
-        profile = MangalaProfile(
-            user_id=user.id,
-            pen_name=pen,
-            display_name=payload.full_name,
-            creator_role="INTEGRAL",
-            phone_sms_verified=f"+504 99{user.id:02d}-{1000 + user.id}",
-            verification_status="VERIFIED",
-            verified_by_admin_id=admin.id,
-            verified_at=datetime.utcnow(),
-        )
-        session.add(profile)
-
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="USER_CREATED",
-            target_user_id=user.id,
-            severity="INFO",
-            details=f"SuperAdmin creó la cuenta @{user.username} con rol {user.role}.",
-        )
-    )
-    session.commit()
-    return {"status": "created", "user": user, "mangala_profile": profile}
+    return {"status": "created", "user": user}
 
 
 @router.put("/users/{user_id}/status")
@@ -864,39 +1233,167 @@ def admin_update_user_security_status(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA5: Suspende, reactiva, cambia rol o verifica KYC de un usuario (lector o autor)."""
+    """SA5: suspende o reactiva una cuenta (lector o autor) y, si se indica, cambia su rol."""
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    _guard_target(admin, user, "suspender ni cambiar el rol de")
+    new_status = (payload.status or "").strip().upper()
+    if new_status == "DELETED":
+        _bad("Para dar de baja una cuenta usa la acción Borrar.")
+    new_status = _choice(new_status, ("ACTIVE", "SUSPENDED"), "Estado")
+    reason = _text(payload.reason, "El motivo", 300)
 
-    user.status = payload.status
-    if payload.role:
-        user.role = payload.role
-    if payload.status == "DELETED":
-        user.deleted_at = datetime.utcnow()
+    profile = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == user.id)).first()
+    new_role = user.role
+    if payload.role is not None and payload.role.strip().upper() != user.role:
+        new_role = _choice(payload.role, ("READER", "MANGALA", "SUPERADMIN"), "Rol")
+        if new_role == "MANGALA" and not profile:
+            _bad("Esta cuenta no tiene perfil Mangala: la persona debe activarlo desde W2.")
+        if new_role == "READER" and profile:
+            _bad("Esta cuenta tiene perfil Mangala (obras y ganancias): suspéndela en lugar de quitarle el rol.")
+
+    previous_status, previous_role = user.status, user.role
+    if previous_status == new_status and previous_role == new_role:
+        _bad(f"La cuenta @{user.username} ya está {new_status} con rol {new_role}.", status.HTTP_409_CONFLICT)
+
+    user.status = new_status
+    user.role = new_role
+    if new_status == "ACTIVE":
+        user.deleted_at = None
     session.add(user)
 
-    profile = session.exec(
-        select(MangalaProfile).where(MangalaProfile.user_id == user.id)
-    ).first()
-    if profile and payload.verification_status:
-        profile.verification_status = payload.verification_status
-        profile.verified_by_admin_id = admin.id
-        profile.verified_at = datetime.utcnow()
-        session.add(profile)
-
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="USER_SECURITY_UPDATED",
-            target_user_id=user.id,
-            severity="WARN" if payload.status != "ACTIVE" else "INFO",
-            details=f"Cuenta @{user.username} actualizada a estado={user.status}, rol={user.role}. Motivo: {payload.reason}",
-        )
-    )
+    changes = []
+    if previous_status != new_status:
+        changes.append(f"estado {previous_status} -> {new_status}")
+    if previous_role != new_role:
+        changes.append(f"rol {previous_role} -> {new_role}")
+    if previous_role != new_role:
+        action = "ROLE_CHANGED"
+    else:
+        action = "USER_SUSPENDED" if new_status == "SUSPENDED" else "USER_REACTIVATED"
+    severity = "CRITICAL" if new_role == "SUPERADMIN" else ("WARN" if new_status != "ACTIVE" else "INFO")
+    _audit(session, admin, action, f"Cuenta @{user.username}: {', '.join(changes)}. Motivo: {reason}",
+           target_user_id=user.id, severity=severity)
     session.commit()
     session.refresh(user)
     return {"status": "updated", "user": user, "mangala_profile": profile}
+
+
+def _kyc_checklist(profile: MangalaProfile) -> Dict[str, Any]:
+    """Lo que el SuperAdmin revisa antes de aprobar el KYC (HU-38). Nunca expone el número completo."""
+    phone = profile.phone_sms_verified or ""
+    missing = []
+    if not profile.phone_verified_at:
+        missing.append("teléfono verificado con código")
+    bank_ok = bool((profile.bank_name or "").strip()) and profile.bank_account_masked not in ("", "****-0000")
+    if not bank_ok:
+        missing.append("cuenta bancaria registrada")
+    if not profile.sworn_originality:
+        missing.append("declaración jurada de originalidad")
+    return {
+        "phone_verified": profile.phone_verified_at is not None,
+        "phone_masked": f"****{phone[-4:]}" if phone else None,
+        "phone_verified_at": profile.phone_verified_at,
+        "bank_registered": bank_ok,
+        "bank_name": profile.bank_name,
+        "bank_account_masked": profile.bank_account_masked,
+        "bank_currency": profile.bank_currency,
+        "sworn_originality": profile.sworn_originality,
+        "missing": missing,
+    }
+
+
+@router.get("/kyc")
+def list_kyc_queue(
+    kyc_status: str = Query("PENDING", alias="status"),
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """SA5 (HU-38): perfiles Mangala por estado KYC (PENDING por defecto, los más antiguos primero)."""
+    wanted = _choice(kyc_status, ("PENDING", "VERIFIED", "REJECTED", "ALL"), "Filtro KYC")
+    query = select(MangalaProfile).order_by(MangalaProfile.created_at, MangalaProfile.id)
+    if wanted != "ALL":
+        query = query.where(MangalaProfile.verification_status == wanted)
+    rows = []
+    for profile in session.exec(query).all():
+        user = session.get(User, profile.user_id)
+        reviewer = session.get(User, profile.verified_by_admin_id) if profile.verified_by_admin_id else None
+        checklist = _kyc_checklist(profile)
+        works_count = session.exec(select(func.count(Work.id)).where(Work.author_profile_id == profile.id)).one()
+        rows.append({
+            "user_id": profile.user_id,
+            "username": user.username if user else None,
+            "email": user.email if user else None,
+            "user_status": user.status if user else None,
+            "country_code": user.country_code if user else None,
+            "pen_name": profile.pen_name,
+            "display_name": profile.display_name,
+            "creator_role": profile.creator_role,
+            "verification_status": profile.verification_status,
+            "kyc_review_note": profile.kyc_review_note,
+            "reviewed_by": f"@{reviewer.username}" if reviewer else None,
+            "reviewed_at": profile.verified_at,
+            "activated_at": profile.created_at,
+            "works_count": int(works_count),
+            "checklist": checklist,
+            "can_verify": not checklist["missing"] and (user is not None and user.status == "ACTIVE")
+            and profile.user_id != admin.id,
+        })
+    return {"profiles": rows}
+
+
+@router.post("/users/{user_id}/kyc")
+def decide_mangala_kyc(
+    user_id: int,
+    payload: KycDecisionRequest,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA5 (HU-38): aprueba (VERIFIED) o rechaza (REJECTED) el KYC de un Mangala. Para aprobar se exige
+    teléfono verificado con código, cuenta bancaria y declaración jurada; al rechazar, el motivo es
+    obligatorio porque el autor lo ve en W2P y W6 para corregirlo. Sin KYC verificado no hay retiros.
+    """
+    user = session.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    if user.id == admin.id:
+        _bad("No puedes decidir tu propio KYC: lo revisa otro SuperAdmin.")
+    profile = session.exec(
+        select(MangalaProfile).where(MangalaProfile.user_id == user.id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Esta cuenta no tiene perfil Mangala.")
+
+    decision = _choice(payload.decision, ("VERIFIED", "REJECTED"), "Decisión KYC")
+    note = (payload.note or "").strip()
+    if len(note) > 300:
+        _bad("El motivo admite hasta 300 caracteres.")
+    if profile.verification_status == decision:
+        _bad(f"El KYC de {profile.pen_name} ya está {decision}.", status.HTTP_409_CONFLICT)
+    if decision == "VERIFIED":
+        if user.status != "ACTIVE":
+            _bad(f"La cuenta está {user.status}: reactívala antes de aprobar su KYC.")
+        missing = _kyc_checklist(profile)["missing"]
+        if missing:
+            _bad(f"No se puede aprobar el KYC: falta {', '.join(missing)}.")
+    elif len(note) < 10:
+        _bad("Explica el motivo del rechazo (mínimo 10 caracteres): el autor lo verá para corregirlo.")
+
+    previous = profile.verification_status
+    profile.verification_status = decision
+    profile.verified_by_admin_id = admin.id
+    profile.verified_at = datetime.utcnow()
+    profile.kyc_review_note = note or None
+    session.add(profile)
+    _audit(session, admin, "MANGALA_KYC_VERIFIED" if decision == "VERIFIED" else "MANGALA_KYC_REJECTED",
+           f"KYC de {profile.pen_name}: {previous} -> {decision}." + (f" Motivo: {note}" if note else ""),
+           target_user_id=user.id, severity="INFO" if decision == "VERIFIED" else "WARN")
+    session.commit()
+    session.refresh(profile)
+    return {"status": "updated", "mangala_profile": profile}
 
 
 @router.delete("/users/{user_id}")
@@ -909,23 +1406,14 @@ def admin_delete_user(
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
-    if user.username == "admin":
-        raise HTTPException(
-            status_code=400,
-            detail="No se puede eliminar la cuenta maestra SuperAdmin.",
-        )
+    _guard_target(admin, user, "dar de baja")
+    if user.status == "DELETED":
+        _bad(f"La cuenta @{user.username} ya estaba dada de baja.", status.HTTP_409_CONFLICT)
 
     user.status = "DELETED"
     user.deleted_at = datetime.utcnow()
     session.add(user)
-    session.add(
-        SecurityAuditLog(
-            actor_user_id=admin.id,
-            action="USER_DELETED",
-            target_user_id=user.id,
-            severity="CRITICAL",
-            details=f"Cuenta @{user.username} ({user.role}) dada de baja por SuperAdmin.",
-        )
-    )
+    _audit(session, admin, "USER_DELETED", f"Cuenta @{user.username} ({user.role}) dada de baja por SuperAdmin.",
+           target_user_id=user.id, severity="CRITICAL")
     session.commit()
     return {"status": "deleted", "user_id": user.id, "username": user.username}

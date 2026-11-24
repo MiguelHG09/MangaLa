@@ -21,6 +21,7 @@ from .routers import (
     payments_router,
     public_router,
     reader_router,
+    reports_router,
     works_router,
 )
 
@@ -107,6 +108,7 @@ app.include_router(payments_router.router)
 app.include_router(works_router.router)
 app.include_router(reader_router.router)
 app.include_router(admin_router.router)
+app.include_router(reports_router.router)
 
 ETIQUETA_SISTEMA = "0. Healthcheck, Esquema 3FN (44 Tablas) & Auto-Deploy (RPi)"
 

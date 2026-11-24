@@ -71,6 +71,10 @@ export interface AdminUserRow {
   kycStatus?: "VERIFIED" | "PENDING" | "REJECTED" | "N/A";
   tokenBalance: number;
   worksCount: number;
+  /** Tu propia cuenta: no puedes suspenderla, borrarla ni cambiarle el rol. */
+  isSelf?: boolean;
+  /** Tu cuenta u otra SUPERADMIN: el backend rechaza cualquier cambio desde SA5. */
+  isProtected?: boolean;
 }
 
 export interface AuditLogRow {
@@ -385,10 +389,11 @@ export function createTournament(payload: Record<string, unknown>) {
   });
 }
 
-export function declareWinner(tournamentId: number, winnerWorkId: number) {
+/** forceEarlyClose: el torneo aún no llega a su fecha de cierre y el SuperAdmin confirmó cerrarlo hoy. */
+export function declareWinner(tournamentId: number, winnerWorkId: number, forceEarlyClose = false) {
   return apiRequest(`/api/admin/tournaments/${tournamentId}/declare-winner`, {
     method: "POST",
-    body: JSON.stringify({ winner_work_id: winnerWorkId }),
+    body: JSON.stringify({ winner_work_id: winnerWorkId, force_early_close: forceEarlyClose }),
   });
 }
 
@@ -472,6 +477,8 @@ export async function fetchUsers(): Promise<UsersSnapshot> {
       kycStatus: p ? ((p.verification_status ?? "PENDING") as AdminUserRow["kycStatus"]) : "N/A",
       tokenBalance: Number(u.token_balance ?? 0),
       worksCount: Number(item.works_count ?? 0),
+      isSelf: Boolean(item.is_self),
+      isProtected: Boolean(item.is_protected ?? (u.role === "SUPERADMIN")),
     };
   });
   const auditLogs: AuditLogRow[] = (data?.security_audit_logs ?? []).map((log: Json) => ({
@@ -495,7 +502,7 @@ export function createUser(payload: Record<string, unknown>) {
 
 export function updateUserStatus(
   userId: number,
-  payload: { status: string; role?: string; verification_status?: string; reason: string },
+  payload: { status: "ACTIVE" | "SUSPENDED"; role?: string; reason: string },
 ) {
   return apiRequest(`/api/admin/users/${userId}/status`, {
     method: "PUT",
@@ -505,4 +512,148 @@ export function updateUserStatus(
 
 export function deleteUser(userId: number) {
   return apiRequest(`/api/admin/users/${userId}`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------------------
+// SA2 (HU-35) — Cola de reportes de la comunidad
+// ---------------------------------------------------------------------------
+export interface ContentReportRow {
+  id: number;
+  targetType: "REVIEW" | "PAGE_COMMENT" | "WORK" | "CURATED_LIST";
+  targetLabel: string;
+  targetId: number;
+  reason: string;
+  reasonLabel: string;
+  details: string;
+  status: "OPEN" | "RESOLVED_HIDDEN" | "RESOLVED_KEPT";
+  reporter: string;
+  createdAt: string;
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+  /** Reportes abiertos sobre el mismo contenido (se cierran juntos). */
+  sameTargetOpen: number;
+  target: {
+    exists: boolean;
+    text: string;
+    author: string | null;
+    workTitle: string | null;
+    context: string | null;
+    hasSpoilers: boolean;
+    isHidden: boolean;
+  };
+}
+
+export interface ReportsSnapshot {
+  reports: ContentReportRow[];
+  openCount: number;
+}
+
+export async function fetchReports(status: "OPEN" | "RESOLVED" | "ALL" = "OPEN"): Promise<ReportsSnapshot> {
+  const data: Json = await apiRequest(`/api/admin/reports?status=${status}`);
+  return {
+    openCount: Number(data?.open_count ?? 0),
+    reports: (data?.reports ?? []).map((item: Json) => {
+      const r = item.report ?? {};
+      const t = item.target ?? {};
+      return {
+        id: Number(r.id),
+        targetType: r.target_type,
+        targetLabel: String(item.target_label ?? r.target_type),
+        targetId: Number(r.target_id),
+        reason: String(r.reason),
+        reasonLabel: String(item.reason_label ?? r.reason),
+        details: String(r.details ?? ""),
+        status: r.status,
+        reporter: String(item.reporter ?? "Cuenta eliminada"),
+        createdAt: formatDateTime(r.created_at),
+        resolvedBy: item.resolved_by ?? null,
+        resolutionNote: r.resolution_note ?? null,
+        sameTargetOpen: Number(item.open_reports_same_target ?? 0),
+        target: {
+          exists: Boolean(t.exists),
+          text: String(t.text ?? ""),
+          author: t.author ?? null,
+          workTitle: t.work_title ?? null,
+          context: t.context ?? null,
+          hasSpoilers: Boolean(t.has_spoilers),
+          isHidden: Boolean(t.is_hidden),
+        },
+      } as ContentReportRow;
+    }),
+  };
+}
+
+export function resolveReport(reportId: number, decision: "HIDE" | "KEEP", note: string) {
+  return apiRequest(`/api/admin/reports/${reportId}/resolve`, {
+    method: "POST",
+    body: JSON.stringify({ decision, note }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// SA5 (HU-38) — Cola de verificación KYC
+// ---------------------------------------------------------------------------
+export interface KycRow {
+  userId: number;
+  username: string;
+  email: string;
+  userStatus: string;
+  countryCode: string;
+  penName: string;
+  displayName: string;
+  creatorRole: string;
+  status: "PENDING" | "VERIFIED" | "REJECTED";
+  note: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string;
+  activatedAt: string;
+  worksCount: number;
+  canVerify: boolean;
+  checklist: {
+    phoneVerified: boolean;
+    phoneMasked: string | null;
+    bankRegistered: boolean;
+    bankLabel: string;
+    swornOriginality: boolean;
+    missing: string[];
+  };
+}
+
+export async function fetchKycQueue(status: "PENDING" | "VERIFIED" | "REJECTED" | "ALL" = "PENDING"): Promise<KycRow[]> {
+  const data: Json = await apiRequest(`/api/admin/kyc?status=${status}`);
+  return (data?.profiles ?? []).map((p: Json) => {
+    const c = p.checklist ?? {};
+    return {
+      userId: Number(p.user_id),
+      username: String(p.username ?? ""),
+      email: String(p.email ?? ""),
+      userStatus: String(p.user_status ?? ""),
+      countryCode: String(p.country_code ?? ""),
+      penName: String(p.pen_name ?? ""),
+      displayName: String(p.display_name ?? ""),
+      creatorRole: String(p.creator_role ?? ""),
+      status: p.verification_status,
+      note: p.kyc_review_note ?? null,
+      reviewedBy: p.reviewed_by ?? null,
+      reviewedAt: formatDateTime(p.reviewed_at),
+      activatedAt: formatDate(p.activated_at),
+      worksCount: Number(p.works_count ?? 0),
+      canVerify: Boolean(p.can_verify),
+      checklist: {
+        phoneVerified: Boolean(c.phone_verified),
+        phoneMasked: c.phone_masked ?? null,
+        bankRegistered: Boolean(c.bank_registered),
+        bankLabel: `${c.bank_name ?? ""} ${c.bank_account_masked ?? ""} (${c.bank_currency ?? ""})`.trim(),
+        swornOriginality: Boolean(c.sworn_originality),
+        missing: Array.isArray(c.missing) ? c.missing : [],
+      },
+    } as KycRow;
+  });
+}
+
+export function decideKyc(userId: number, decision: "VERIFIED" | "REJECTED", note: string) {
+  return apiRequest(`/api/admin/users/${userId}/kyc`, {
+    method: "POST",
+    body: JSON.stringify({ decision, note }),
+  });
 }

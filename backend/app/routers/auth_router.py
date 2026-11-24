@@ -728,11 +728,13 @@ def update_mangala_profile(
             profile.bank_account_masked, bank_changed = masked, True
     if data.get("bank_currency") is not None and data["bank_currency"].upper() != profile.bank_currency:
         profile.bank_currency, bank_changed = data["bank_currency"].upper(), True
-    if bank_changed and profile.verification_status == "VERIFIED":
+    if bank_changed and profile.verification_status in ("VERIFIED", "REJECTED"):
+        previous_kyc = profile.verification_status
         profile.verification_status = "PENDING"
         kyc_reset = True
         _audit(session, "BANK_DETAILS_CHANGED", current_user.id,
-               f"{profile.pen_name} cambió su cuenta de cobro: KYC vuelve a revisión antes del próximo retiro.", "WARN")
+               f"{profile.pen_name} cambió su cuenta de cobro: KYC {previous_kyc} vuelve a revisión antes del próximo retiro.",
+               "WARN")
 
     if data.get("phone_e164") is not None:
         phone = normalize_phone(data["phone_e164"])
@@ -744,6 +746,10 @@ def update_mangala_profile(
                 _bad("Ese teléfono ya está registrado en otra cuenta (1 teléfono = 1 cuenta).", status.HTTP_409_CONFLICT)
             profile.phone_sms_verified = phone
             profile.phone_verified_at = otp.verified_at
+            if profile.verification_status == "REJECTED":
+                # Corrigió su teléfono después de un rechazo: el SuperAdmin vuelve a revisar su KYC (SA5).
+                profile.verification_status = "PENDING"
+                kyc_reset = True
             _audit(session, "PHONE_CHANGED", current_user.id, f"{profile.pen_name} cambió su teléfono a ****{phone[-4:]}.")
 
     session.add(profile)

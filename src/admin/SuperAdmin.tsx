@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
 import { MangalaActivation } from "../web/MangalaActivation";
 import { WebRegister } from "../web/WebRegister";
+import { KycQueue } from "./KycQueue";
+import { ReportsQueue } from "./ReportsQueue";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
 import {
   type AdminCategoryRow,
@@ -756,6 +758,8 @@ export function SuperAdminConsole({
       kycStatus: "VERIFIED",
       tokenBalance: 9999,
       worksCount: 0,
+      isSelf: true,
+      isProtected: true,
     },
     {
       id: 2,
@@ -826,10 +830,13 @@ export function SuperAdminConsole({
   const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newFullName, setNewFullName] = useState("");
-  const [newRole, setNewRole] = useState<"READER" | "MANGALA" | "SUPERADMIN">("MANGALA");
+  // Las cuentas Mangala no se crean aquí: la persona activa su Estudio en W2 (teléfono con código y banco).
+  const [newRole, setNewRole] = useState<"READER" | "SUPERADMIN">("READER");
   const [newCountry, setNewCountry] = useState("HN");
-  const [newPassword, setNewPassword] = useState("MangaLa2026!");
-  const [newTokens, setNewTokens] = useState(120);
+  // Sin contraseña por defecto: se escribe o se genera una aleatoria y se comparte en privado.
+  const [newPassword, setNewPassword] = useState("");
+  const [newBirthDate, setNewBirthDate] = useState("");
+  const [newTokens, setNewTokens] = useState(0);
 
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([
     {
@@ -1152,7 +1159,15 @@ export function SuperAdminConsole({
     )
       return;
     try {
-      await declareWinner(t.id, t.leaderWorkId);
+      try {
+        await declareWinner(t.id, t.leaderWorkId);
+      } catch (error) {
+        const early = error instanceof ApiError && error.status === 409 && error.message.includes("cierre anticipado");
+        if (!early) throw error;
+        if (!window.confirm(`${error.message}\n\n¿Cerrar "${t.name}" hoy y certificar a "${label}"? Quedará registrado como cierre anticipado.`))
+          return;
+        await declareWinner(t.id, t.leaderWorkId, true);
+      }
       notify(
         `Ganador certificado (${label}). Se abrió su campaña de preventa física en Balam Escrow.`,
         "WINNER_CERTIFIED",
@@ -1190,25 +1205,46 @@ export function SuperAdminConsole({
   };
 
   // Funciones SA5
+  /** Contraseña aleatoria de 14 caracteres (letras y números) generada en el navegador. */
+  const generatePassword = () => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const bytes = new Uint32Array(14);
+    crypto.getRandomValues(bytes);
+    let password = Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
+    if (!/\d/.test(password)) password = password.slice(0, 13) + "7";
+    if (!/[A-Za-z]/.test(password)) password = "M" + password.slice(1);
+    setNewPassword(password);
+  };
+
   const handleCreateUser = async () => {
     const cleanUser = newUsername.trim().replace(/^@/, "");
-    if (!cleanUser || !newEmail.trim()) return;
+    if (!cleanUser || !newEmail.trim() || !newFullName.trim()) {
+      notifyError("Faltan datos", new Error("Escribe usuario, correo y nombre completo."));
+      return;
+    }
+    if (!newPassword || !newBirthDate) {
+      notifyError("Faltan datos", new Error("Escribe (o genera) la contraseña inicial y la fecha de nacimiento."));
+      return;
+    }
     try {
       await createUser({
         username: cleanUser,
         email: newEmail.trim(),
         password: newPassword,
-        full_name: newFullName.trim() || `Usuario ${cleanUser}`,
+        full_name: newFullName.trim(),
+        birth_date: newBirthDate,
         country_code: newCountry,
         role: newRole,
         token_balance: newTokens,
-        pen_name: newRole === "MANGALA" ? `@${cleanUser}` : undefined,
       });
       setNewUsername("");
       setNewEmail("");
       setNewFullName("");
+      setNewPassword("");
+      setNewBirthDate("");
+      setNewTokens(0);
       notify(
-        `Usuario @${cleanUser} (${newRole}) creado con ${newTokens} Tokens iniciales.`,
+        `Cuenta @${cleanUser} (${newRole}) creada${newTokens ? ` con ${newTokens} Tokens de regalo` : ""}. Comparte la contraseña en privado.`,
         "USER_CREATED",
         `@${cleanUser}`,
       );
@@ -1219,18 +1255,25 @@ export function SuperAdminConsole({
   };
 
   const handleToggleUserStatus = async (u: AdminUserRow) => {
-    if (u.username === "admin") return;
+    if (u.isProtected) return;
     const nextStatus = u.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    const typed = window.prompt(
+      nextStatus === "SUSPENDED"
+        ? `Motivo para suspender a @${u.username} (queda en la bitácora):`
+        : `Motivo para reactivar a @${u.username} (queda en la bitácora):`,
+    );
+    if (typed === null) return;
+    const reason = typed.trim();
+    if (!reason) {
+      notifyError(`No se actualizó @${u.username}`, new Error("El motivo es obligatorio."));
+      return;
+    }
     const before = users;
     setUsers((prev) =>
       prev.map((item) => (item.id === u.id ? { ...item, status: nextStatus } : item)),
     );
     try {
-      await updateUserStatus(u.id, {
-        status: nextStatus,
-        role: u.role,
-        reason: `Actualizado en SA5 por @${sessionUser.username}`,
-      });
+      await updateUserStatus(u.id, { status: nextStatus, reason });
       notify(`Cuenta @${u.username} actualizada a estado ${nextStatus}.`, "USER_STATUS_CHANGED", `@${u.username}`);
       refresh("users", "dashboard");
     } catch (error) {
@@ -1239,32 +1282,8 @@ export function SuperAdminConsole({
     }
   };
 
-  const handleVerifyKyc = async (u: AdminUserRow) => {
-    const before = users;
-    setUsers((prev) =>
-      prev.map((item) => (item.id === u.id ? { ...item, kycStatus: "VERIFIED" } : item)),
-    );
-    try {
-      await updateUserStatus(u.id, {
-        status: u.status,
-        role: u.role,
-        verification_status: "VERIFIED",
-        reason: `Verificación KYC aprobada en SA5 por @${sessionUser.username}`,
-      });
-      notify(
-        `Perfil Mangala ${u.penName || `@${u.username}`} verificado (KYC y declaración jurada).`,
-        "MANGALA_KYC_VERIFIED",
-        u.penName || `@${u.username}`,
-      );
-      refresh("users");
-    } catch (error) {
-      setUsers(before);
-      notifyError(`No se pudo verificar a ${u.penName || `@${u.username}`}`, error);
-    }
-  };
-
   const handleDeleteUser = async (u: AdminUserRow) => {
-    if (u.username === "admin") return;
+    if (u.isProtected) return;
     if (
       !window.confirm(
         `¿Borrar la cuenta @${u.username}? Quedará en estado DELETED y no podrá iniciar sesión.`,
@@ -1726,6 +1745,8 @@ export function SuperAdminConsole({
                 </select>
               </div>
             </header>
+
+            <ReportsQueue notify={notify} onResolved={() => refresh("catalog", "users")} />
 
             <section className="card" style={{ marginBottom: "20px" }}>
               <div className="panel-title">
@@ -2540,8 +2561,8 @@ export function SuperAdminConsole({
               <section className="card">
                 <div className="panel-title">
                   <div>
-                    <small>ALTA DIRECTA DE CUENTAS (TABLAS users + mangala_profiles)</small>
-                    <h2>Crear Nuevo Usuario (Lector, Autor Mangala o SuperAdmin)</h2>
+                    <small>ALTA DIRECTA DE CUENTAS (TABLAS users + token_ledger)</small>
+                    <h2>Crear Nuevo Usuario (Lector o SuperAdmin)</h2>
                   </div>
                   <Icon name="user" />
                 </div>
@@ -2579,22 +2600,15 @@ export function SuperAdminConsole({
                       <span>Rol del Usuario</span>
                       <select
                         value={newRole}
-                        onChange={(e) =>
-                          setNewRole(
-                            e.target.value as "READER" | "MANGALA" | "SUPERADMIN",
-                          )
-                        }
+                        onChange={(e) => setNewRole(e.target.value as "READER" | "SUPERADMIN")}
                       >
-                        <option value="MANGALA">
-                          MANGALA (Autor / Creador + Lector)
-                        </option>
-                        <option value="READER">
-                          READER (Lector App Móvil)
-                        </option>
-                        <option value="SUPERADMIN">
-                          SUPERADMIN (Administrador Global)
-                        </option>
+                        <option value="READER">READER (Lector App Móvil)</option>
+                        <option value="SUPERADMIN">SUPERADMIN (Administrador Global)</option>
                       </select>
+                      <small className="admin-hint">
+                        Para autores: crea la cuenta como lector; la persona activa su Estudio Mangala en W2
+                        (teléfono con código y cuenta bancaria) y apruebas su KYC abajo.
+                      </small>
                     </label>
                   </div>
 
@@ -2620,21 +2634,42 @@ export function SuperAdminConsole({
                       </select>
                     </label>
                     <label className="web-field">
-                      <span>Contraseña Inicial</span>
+                      <span>Fecha de Nacimiento</span>
                       <input
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
+                        type="date"
+                        value={newBirthDate}
+                        onChange={(e) => setNewBirthDate(e.target.value)}
                       />
                     </label>
                     <label className="web-field">
-                      <span>Tokens Iniciales</span>
+                      <span>Tokens de Regalo (0–1000)</span>
                       <input
                         type="number"
+                        min={0}
+                        max={1000}
                         value={newTokens}
-                        onChange={(e) => setNewTokens(Number(e.target.value))}
+                        onChange={(e) => setNewTokens(Math.max(0, Math.min(1000, Number(e.target.value) || 0)))}
                       />
                     </label>
                   </div>
+
+                  <label className="web-field">
+                    <span>Contraseña Inicial</span>
+                    <div className="admin-inline-row">
+                      <input
+                        value={newPassword}
+                        placeholder="8+ caracteres con letras y números"
+                        autoComplete="new-password"
+                        onChange={(e) => setNewPassword(e.target.value)}
+                      />
+                      <Button onClick={generatePassword}>
+                        <Icon name="key" size={14} /> Generar
+                      </Button>
+                    </div>
+                    <small className="admin-hint">
+                      Cópiala antes de crear la cuenta y compártela en privado: no se vuelve a mostrar.
+                    </small>
+                  </label>
 
                   <Button primary onClick={handleCreateUser}>
                     <Icon name="plus" size={16} /> Crear Cuenta en PostgreSQL →
@@ -2692,6 +2727,8 @@ export function SuperAdminConsole({
               </section>
             </div>
 
+            <KycQueue notify={notify} onDecided={() => refresh("users", "dashboard")} />
+
             <section className="card">
               <div className="panel-title">
                 <div>
@@ -2745,6 +2782,8 @@ export function SuperAdminConsole({
                             <Badge>VERIFICADO ✓</Badge>
                           ) : u.kycStatus === "PENDING" ? (
                             <Badge tone="gold">PENDIENTE KYC</Badge>
+                          ) : u.kycStatus === "REJECTED" ? (
+                            <Badge tone="danger">KYC RECHAZADO</Badge>
                           ) : (
                             <small className="block-muted">Lector</small>
                           )}
@@ -2769,20 +2808,12 @@ export function SuperAdminConsole({
                           </Badge>
                         </td>
                         <td>
-                          {u.username === "admin" ? (
+                          {u.isProtected ? (
                             <small className="block-muted">
-                              Cuenta Maestra Protegida
+                              {u.isSelf ? "Tu cuenta (protegida)" : "Cuenta SUPERADMIN protegida"}
                             </small>
                           ) : (
                             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                              {u.kycStatus === "PENDING" && (
-                                <Button
-                                  gold
-                                  onClick={() => handleVerifyKyc(u)}
-                                >
-                                  <Icon name="check" size={14} /> Verificar KYC
-                                </Button>
-                              )}
                               <Button onClick={() => handleToggleUserStatus(u)}>
                                 {u.status === "ACTIVE"
                                   ? "Suspender"

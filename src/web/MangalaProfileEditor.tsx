@@ -144,6 +144,21 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
           </div>
         )}
 
+        {profile?.verification_status === "REJECTED" && (
+          <div className="form-alert form-alert-error" role="status">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>Tu verificación KYC fue rechazada</b>
+              <span>
+                {profile.kyc_review_note
+                  ? `Motivo: ${profile.kyc_review_note}`
+                  : "El equipo de MangaLa no pudo verificar tus datos."}{" "}
+                Corrige tu cuenta bancaria o tu teléfono aquí y tu KYC volverá a revisión.
+              </span>
+            </div>
+          </div>
+        )}
+
         {profile && (
           <section className="card login-card">
             <div className="login-column">

@@ -135,7 +135,7 @@ La base de datos PostgreSQL 16 consta de **44 tablas en Tercera Forma Normal (`3
 | 34 | `phone_verifications` | `PhoneVerification` | `W2` (`HU-04`): código OTP por SMS/WhatsApp para activar el perfil Mangala (`phone_e164`, `code_hash`, `attempts`, `expires_at`, `verified_at`). |
 | 35 | `subscriptions` | `Subscription` | `M10` / `W6` (`HU-11`): `plan`: `PASE_LECTOR` ($2.99) \| `MANGALA_PRO` ($4.99); `status`: `ACTIVE \| CANCELLED \| EXPIRED \| PAST_DUE`; `sales_channel`. |
 | 36 | `creator_earnings` | `CreatorEarning` | `W6` / `SA1` (`HU-08`, `HU-09`, `HU-34`): ganancias del autor, una fila por ingreso, **solo inserción** (`gross_usd`, `store_fee_usd`, `platform_fee_usd`, `split_pct`, `net_usd`, `available_at`). |
-| 37 | `content_reports` | `ContentReport` | `SA2` / `M7` (`HU-28`, `HU-35`): reportes de reseñas, comentarios u obras (`target_type`, `target_id`, `reason`, `status`). |
+| 37 | `content_reports` | `ContentReport` | `SA2` / `M7` (`HU-28`, `HU-35`): reportes de reseñas, comentarios, obras o listas (`target_type`, `target_id`, `reason`, `status`, `resolution_note`). |
 | 38 | `page_comments` | `PageComment` | `M5A` (`HU-20`): comentarios anclados a una página (`chapter_id`, `page_number`, `has_spoilers`, `is_hidden_by_admin`). |
 | 39 | `review_likes` | `ReviewLike` | `M7` (`HU-28`): "me gusta" a una reseña, uno por lector. |
 | 40 | `curated_list_reactions` | `CuratedListReaction` | `M7` (`HU-29`): "me gusta" o "guardar" en una lista curada. |
@@ -158,7 +158,7 @@ La base de datos PostgreSQL 16 consta de **44 tablas en Tercera Forma Normal (`3
 ### 5.1 Reglas que impone PostgreSQL (no solo el código)
 - `users.birth_date` es **inmutable** y `is_over_16` se calcula solo (trigger `trg_users_guard`).
 - `token_ledger`, `creator_earnings` y `security_audit_logs` son **solo de inserción** (triggers `trg_<tabla>_append_only`): para corregir, inserta un movimiento que compense.
-- `CHECK` en rol, tamaño de letra (14–24), clasificación de edad, formato, estado de publicación, estrellas (0.5–5.0), plan/estado de suscripción, estantería y *Smart Split* = 100 %.
+- `CHECK` en rol y estado de la cuenta, estado KYC, tamaño de letra (14–24), clasificación de edad, formato, estado de publicación, estado editorial (`DRAFT | IN_REVIEW | PUBLISHED | REJECTED | SUSPENDED`), estrellas (0.5–5.0), plan/estado de suscripción, estantería, reportes (tipo, motivo, estado), torneos (liga, formato, estado), pedidos, retiros y *Smart Split* = 100 %.
 - `UNIQUE`: un voto por lector + obra + torneo; un "me gusta" por reseña; una reacción por lista; una estantería por obra; seguir una vez; comprar un tomo una vez.
 
 Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)"** del [`README.md`](./README.md).
@@ -185,6 +185,8 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `birth_date` es inmutable (trigger) y define `is_over_16`: los menores de 16 no ven obras `PLUS_16`.
 - Login: tras 5 intentos fallidos en 15 minutos la cuenta se bloquea temporalmente (`429`).
 - Perfil Mangala: exige un teléfono verificado por OTP (1 teléfono = 1 cuenta), Declaración Jurada y solo guarda los últimos 4 dígitos de la cuenta. Nace con KYC `PENDING`; cambiar la cuenta de cobro de un perfil `VERIFIED` lo devuelve a `PENDING`.
+- KYC (`SA5`, `HU-38`): el SuperAdmin solo puede aprobar (`VERIFIED`) si hay teléfono verificado con código, cuenta bancaria y Declaración Jurada. Al rechazar (`REJECTED`) escribe un motivo (`mangala_profiles.kyc_review_note`) que el autor ve en `W2P` y `W6`; si corrige su banco o su teléfono, vuelve a `PENDING`. Sin KYC `VERIFIED` no hay retiros y `SA1` no paga solicitudes.
+- Auto-protección de `SA5`: nadie se suspende, se borra ni se cambia el rol a sí mismo, y las cuentas `SUPERADMIN` no se modifican desde la consola. Las cuentas se crean como `READER` o `SUPERADMIN` con contraseña escrita o generada (no hay contraseña por defecto) y fecha de nacimiento real; los Tokens de regalo (0–1000) quedan en `token_ledger` como `ADMIN_GRANT`. Las cuentas Mangala solo nacen por la activación de `W2`.
 - OTP sin proveedor de SMS: `OTP_DELIVERY=demo` (por defecto) devuelve el código en `demo_code` para poder probar; `OTP_DELIVERY=log` solo lo escribe en el log del backend. En producción hay que conectar un proveedor de SMS / WhatsApp.
 
 - `GET /api/auth/options` — Público: países (con prefijo telefónico), `#Tags` activos, roles, estados de dupla y reglas de los formularios.
@@ -240,11 +242,18 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `POST /api/admin/payouts/{withdrawal_id}/review` — `SA1`: `PENDING_REVIEW` → `APPROVED` / `PAID` / `REJECTED`; `APPROVED` → `PAID` / `REJECTED`. `PAID` y `REJECTED` son finales; rechazar devuelve el monto al saldo del autor.
 - `POST /api/admin/presales/{campaign_id}/settle` — Cierra una preventa: meta alcanzada → `IN_PRINTING`; sin meta al vencer el plazo → `REFUNDED` (reembolso del 100 % y ganancias compensadas).
 - `GET /api/admin/catalog` — Catálogo maestro por autor, categorías, `#Tags` y bitácora editorial para `SA2`.
-- `PUT /api/admin/works/{work_id}/moderation` — Pone una obra en `"En Revisión"` (`IN_REVIEW`), la libera/publica (`PUBLISHED`) o edita su ficha en `SA2`.
+- `PUT /api/admin/works/{work_id}/moderation` — Pone una obra en `"En Revisión"` (`IN_REVIEW`), la libera/publica (`PUBLISHED`) o edita su ficha en `SA2`. Valida estado, clasificación (sin `+18`), categoría activa y motivo obligatorio.
+- `GET /api/admin/reports?status=OPEN|RESOLVED|ALL` — `SA2` (`HU-35`): cola de reportes con vista previa del contenido, quién reporta y cuántos reportes abiertos tiene.
+- `POST /api/admin/reports/{id}/resolve` — `{decision: HIDE | KEEP, note}`. `HIDE` oculta la reseña o el comentario (`is_hidden_by_admin`), suspende la obra (con bitácora editorial) o vuelve privada la lista. Cierra todos los reportes abiertos del mismo contenido.
 - `POST /api/admin/categories`, `POST /api/admin/tags`, `DELETE /api/admin/tags/{tag_id}` — Gestión de categorías y `#Tags` en `SA2`.
-- `GET /api/admin/tournaments`, `POST /api/admin/tournaments`, `POST /api/admin/tournaments/{id}/declare-winner` — Gestión de torneos y certificación de ganador en `SA3`.
+- `GET /api/admin/tournaments`, `POST /api/admin/tournaments`, `POST /api/admin/tournaments/{id}/declare-winner` — Gestión de torneos y certificación de ganador en `SA3`. Crear valida fechas en orden (inicio < congelación < cierre, 7–62 días), liga, formato y umbrales *Proof-of-Read*; nace `SCHEDULED` o `ACTIVE`. Certificar exige obra inscrita, publicada, sin descalificar y con el mínimo de lectores verificados; antes de la fecha de cierre pide `force_early_close: true`. La preventa abre con 0 copias, el precio de `SA4` (`PRESALE_UNIT_USD`) y cierre a 30 días.
 - `GET /api/admin/pricing`, `PUT /api/admin/pricing`, `PUT /api/admin/token-packages/{id}` — Configuración de precios por `Tokens` y comisiones en `SA4`. Valida: nada negativo, porcentajes 0–100, Tokens enteros ≥ 1, paquetes con precio > 0. Cambiar `EXCHANGE_RATE_HNL` actualiza también `countries` (HN).
-- `GET /api/admin/users`, `POST /api/admin/users`, `PUT /api/admin/users/{id}/status`, `DELETE /api/admin/users/{id}` — Gestión de usuarios, KYC y bitácora `security_audit_logs` en `SA5`.
+- `GET /api/admin/users`, `POST /api/admin/users`, `PUT /api/admin/users/{id}/status` (`ACTIVE | SUSPENDED` + motivo), `DELETE /api/admin/users/{id}` — Gestión de usuarios y bitácora `security_audit_logs` en `SA5`, con auto-protección (ver las reglas de 6.1).
+- `GET /api/admin/kyc?status=PENDING|VERIFIED|REJECTED|ALL`, `POST /api/admin/users/{id}/kyc` (`{decision: VERIFIED | REJECTED, note}`) — Cola KYC de `SA5` (`HU-38`) con la lista de requisitos de cada perfil.
+
+### 6.6 Reportes de la comunidad ([`backend/app/routers/reports_router.py`](./backend/app/routers/reports_router.py))
+- `GET /api/reports/reasons` — Público: motivos (`SPOILER_SIN_MARCAR | ACOSO | PLAGIO | CONTENIDO_PROHIBIDO | OTRO`) y tipos de contenido.
+- `POST /api/reports` — Cualquier cuenta activa (`M7`, `W5`): `{target_type: REVIEW | PAGE_COMMENT | WORK | CURATED_LIST, target_id, reason, details}`. No se reporta lo propio ni se repite un reporte abierto (`409`); máximo 20 por día (`429`); `OTRO` exige explicar.
 
 ---
 
@@ -252,10 +261,10 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 ### A. Consola SuperAdmin Web (`SA1` a `SA5` — [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx))
 - **`SA1` (`HU-34`):** Dashboard Financiero de Ingresos de Plataforma, Comisiones (`30%`/`10%`), Fideicomiso *Balam Escrow* (`86/100`) y Aprobación de Retiros Bancarios ACH. *(Vista inicial obligatoria al iniciar sesión como SuperAdmin).*
-- **`SA2` (`HU-35`):** Registro de Obras por Autor, Moderación Editorial (poner en `"En Revisión"` `IN_REVIEW` o `"Soltar y Publicar"` `PUBLISHED`), y Gestor de Categorías Oficiales y `#Tags`.
+- **`SA2` (`HU-35`):** Cola de Reportes de la comunidad (ocultar o mantener, con motivo), Registro de Obras por Autor, Moderación Editorial (poner en `"En Revisión"` `IN_REVIEW` o `"Soltar y Publicar"` `PUBLISHED`), y Gestor de Categorías Oficiales y `#Tags`.
 - **`SA3` (`HU-36`):** Creador de Concursos / Torneos Mensuales con Fechas de Inicio/Cierre, Congelación de Género (`-7 días`), Reglas *Proof-of-Read* y Certificación de Ganador para abrir Preventa Física.
 - **`SA4` (`HU-37`):** Configuración en Vivo de Precios por `Tokens` (Capítulo `15 Tokens`, Tomo Digital `120 Tokens`, Propina `20 Tokens`), Paquetes de Recarga y Tasa de Cambio (`L 24.75 HNL`).
-- **`SA5` (`HU-38`):** Seguridad de Usuarios (Crear, Suspender, Reactivar o Borrar Lectores y Autores), Verificación KYC Mangala y Bitácora Inmutable `security_audit_logs`.
+- **`SA5` (`HU-38`):** Cola KYC de Mangalas (aprobar con requisitos completos o rechazar con motivo), Seguridad de Usuarios (Crear lectores o SuperAdmins, Suspender, Reactivar o Borrar, con auto-protección) y Bitácora Inmutable `security_audit_logs`.
 
 ### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx))
 - **`W1` (`HU-10`):** Landing pública ([`src/web/Landing.tsx`](./src/web/Landing.tsx)): Top 5 por liga del Torneo en vivo con cuenta regresiva, preventas en Balam Escrow, vista previa de 3 páginas con candado y QR real de descarga de la App (oculto en celulares, donde se prioriza la tienda del sistema).
