@@ -413,6 +413,8 @@ def get_work_detail(
                 "title": c.title,
                 "is_free": free,
                 "token_cost": 0 if free else c.token_cost,
+                # Fecha en que el estreno se libera gratis (cuenta regresiva del Fast-Pass en M4)
+                "fast_pass_until": None if free else c.fast_pass_until,
                 "is_unlocked": free or can_manage or c.id in unlocked_ids,
                 "pages_count": int(page_counts.get(c.id, 0)),
                 "published_at": c.published_at,

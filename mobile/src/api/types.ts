@@ -113,6 +113,8 @@ export interface ChapterListItem {
   is_unlocked: boolean;
   pages_count: number;
   published_at: string;
+  /** Fast-Pass: fecha en que este estreno pasa a ser gratis. null si ya es gratis o no tiene Fast-Pass. */
+  fast_pass_until?: string | null;
 }
 
 /** GET /api/works/{id} (M4). */

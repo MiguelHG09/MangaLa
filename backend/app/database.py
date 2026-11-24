@@ -1,8 +1,10 @@
 import os
 import secrets
 from datetime import date, datetime, timedelta
+from pathlib import Path
+
 from sqlalchemy import inspect, text
-from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel import Session, create_engine, select
 
 # La cadena de conexión (con su contraseña) llega SIEMPRE desde el entorno (.env / docker-compose).
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -36,6 +38,38 @@ def contrasena_semilla(variable: str) -> str:
         flush=True,
     )
     return generada
+
+
+def run_migrations() -> None:
+    """Aplica las migraciones de Alembic pendientes (app/migrations/versions) hasta la última."""
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+
+
+def prepare_database() -> None:
+    """
+    Deja la base en la última versión del esquema SIN borrar datos.
+
+    Única excepción (aprobada para la v4): si encuentra tablas creadas por el sistema anterior
+    (sin la tabla alembic_version), reinicia la base una sola vez para empezar limpia con las
+    migraciones. A partir de ahí solo se aplican migraciones; nunca más se borra la base.
+    """
+    tables = set(inspect(engine).get_table_names())
+    if tables and "alembic_version" not in tables and engine.dialect.name == "postgresql":
+        print(
+            "[MangaLa] Base de datos anterior a las migraciones detectada: "
+            "se reinicia UNA sola vez para el esquema v4.",
+            flush=True,
+        )
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
+    run_migrations()
 
 
 def init_db_and_seed():
@@ -76,28 +110,10 @@ def init_db_and_seed():
         WorkTag,
     )
 
-    # Verificar si ya existe el esquema 3FN expandido (33 tablas con SuperAdmin, categorías, torneos y auditoría)
-    inspector = inspect(engine)
-    existing_tables = inspector.get_table_names()
-    required_v3_tables = {
-        "countries",
-        "categories",
-        "tournament_editions",
-        "tournament_enrollments",
-        "platform_pricing_configs",
-        "editorial_moderation_logs",
-        "security_audit_logs",
-        "curated_lists",
-        "panel_clips",
-    }
-    needs_3nf_reset = not required_v3_tables.issubset(set(existing_tables))
+    # 1) Esquema al día con migraciones (ya no se borra la base en cada cambio de tablas).
+    prepare_database()
 
-    if needs_3nf_reset:
-        with engine.begin() as conn:
-            conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
-
-    SQLModel.metadata.create_all(engine)
-
+    # 2) Datos de ejemplo: solo si la base está vacía (primera vez).
     with Session(engine) as session:
         existing_admin = session.exec(
             select(User).where(User.username == "admin")
@@ -1101,7 +1117,7 @@ def init_db_and_seed():
                     target_user_id=user_admin.id,
                     severity="INFO",
                     ip_address="127.0.0.1",
-                    details="Esquema 3FN de 33 tablas inicializado con cuentas 'admin' (SuperAdmin) y 'prueba' (Mangala).",
+                    details="Esquema 3FN v4 (44 tablas) inicializado con cuentas 'admin' (SuperAdmin) y 'prueba' (Mangala).",
                 ),
                 SecurityAuditLog(
                     actor_user_id=user_admin.id,
@@ -1122,3 +1138,8 @@ def init_db_and_seed():
             ]
         )
         session.commit()
+
+        # 3) Siembra v4: completa los datos de ejemplo para todo el producto (ver seed_v4.py).
+        from .seed_v4 import seed_v4
+
+        seed_v4(session, hash_password, clave_demo)

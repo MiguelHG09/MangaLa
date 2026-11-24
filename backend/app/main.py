@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -25,14 +26,20 @@ from .routers import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db_and_seed()
+    # Imágenes de ejemplo (portadas, páginas, avatares) que falten en /media; nunca pisa archivos reales.
+    from .demo_media import ensure_demo_media
+
+    creadas = ensure_demo_media()
+    if creadas:
+        print(f"[MangaLa] Imágenes de ejemplo generadas en /media: {creadas}", flush=True)
     yield
 
 
 app = FastAPI(
-    title="MangaLa API — Esquema Relacional Normalizado 3FN (33 Tablas · PostgreSQL 16)",
+    title="MangaLa API — Esquema Relacional Normalizado 3FN (44 Tablas · PostgreSQL 16)",
     description=(
         "Backend oficial de MangaLa (FastAPI + PostgreSQL 16 en Raspberry Pi 8GB). "
-        "Base de datos normalizada en 3FN (33 tablas) para la App Móvil Lector (Expo), "
+        "Base de datos normalizada en 3FN (44 tablas, migraciones con Alembic) para la App Móvil Lector (Expo), "
         "el Mangala Web Studio y la Consola SuperAdmin. Se publica a Internet solo a través "
         "del Worker https://mangala.miguelhg09.workers.dev (Workers VPC + Cloudflare Tunnel)."
     ),
@@ -61,6 +68,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Algunas versiones de Python no reconocen .webp y lo servirían como texto: se registra explícitamente.
+mimetypes.add_type("image/webp", ".webp")
+
 media_dir = os.path.join(os.path.dirname(__file__), "..", "media")
 os.makedirs(media_dir, exist_ok=True)
 app.mount("/media", StaticFiles(directory=media_dir), name="media")
@@ -71,7 +81,7 @@ app.include_router(works_router.router)
 app.include_router(reader_router.router)
 app.include_router(admin_router.router)
 
-ETIQUETA_SISTEMA = "0. Healthcheck, Esquema 3FN (33 Tablas) & Auto-Deploy (RPi)"
+ETIQUETA_SISTEMA = "0. Healthcheck, Esquema 3FN (44 Tablas) & Auto-Deploy (RPi)"
 
 
 @app.get("/api/health", tags=[ETIQUETA_SISTEMA])
@@ -81,7 +91,7 @@ def healthcheck():
         "status": "ok",
         "project": "MangaLa",
         "service": "MangaLa Backend API (FastAPI)",
-        "database": "PostgreSQL 16 (Normalizada 3FN — 33 Tablas)",
+        "database": "PostgreSQL 16 (Normalizada 3FN — 44 Tablas, esquema v4 con migraciones)",
         "clients": [
             "Web Studio & SuperAdmin Console (Cloudflare Workers)",
             "Mobile Reader (React Native Expo)",
@@ -92,7 +102,7 @@ def healthcheck():
 
 @app.get("/api/database/schema-status", tags=[ETIQUETA_SISTEMA])
 def get_database_schema_status(session: Session = Depends(get_session)):
-    """Inventario en vivo de las 33 tablas 3FN y si existen las cuentas semilla (sin exponer sus datos)."""
+    """Inventario en vivo de las 44 tablas 3FN y si existen las cuentas semilla (sin exponer sus datos)."""
     inspector = inspect(engine)
     table_names = sorted(inspector.get_table_names())
     table_counts = {}
@@ -104,7 +114,7 @@ def get_database_schema_status(session: Session = Depends(get_session)):
     admin_existe = session.exec(select(User.id).where(User.username == "admin")).first() is not None
     prueba_existe = session.exec(select(User.id).where(User.username == "prueba")).first() is not None
     return {
-        "normalization_level": "3FN (Tercera Forma Normal — 33 Tablas)",
+        "normalization_level": "3FN (Tercera Forma Normal — 44 Tablas, esquema v4)",
         "total_tables_count": len(table_names),
         "tables_row_counts": table_counts,
         "superadmin_ready": admin_existe,

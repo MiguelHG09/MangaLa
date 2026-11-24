@@ -95,7 +95,7 @@
 
 ## 5. Esquema Completo de Base de Datos en 3FN ([`backend/app/models.py`](./backend/app/models.py))
 
-La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Forma Normal (`3FN`)** que se crean y pueblan automáticamente en [`backend/app/database.py`](./backend/app/database.py):
+La base de datos PostgreSQL 16 consta de **44 tablas en Tercera Forma Normal (`3FN`) — esquema v4**. Las tablas, triggers y reglas los crean las **migraciones de Alembic** (`backend/app/migrations/versions/`), que el backend aplica solo al arrancar ([`backend/app/database.py`](./backend/app/database.py)). Los datos de ejemplo salen de `database.py` + [`backend/app/seed_v4.py`](./backend/app/seed_v4.py), y las imágenes WebP de ejemplo de [`backend/app/demo_media.py`](./backend/app/demo_media.py):
 
 | # | Nombre de Tabla SQL | Modelo Python (`models.py`) | Propósito y Claves Principales |
 | :-: | :--- | :--- | :--- |
@@ -132,6 +132,36 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 | 31 | `panel_clips` | `PanelClip` | Recortes virales 9:16 con código QR generados desde el lector móvil (`M5A`). |
 | 32 | `offline_encrypted_downloads` | `OfflineEncryptedDownload` | Bóveda de capítulos descargados con cifrado `AES-256` (`M11`). |
 | 33 | `security_audit_logs` | `SecurityAuditLog` | Bitácora de seguridad *append-only* (`SA5`: inicios de sesión, altas/bajas de usuarios, cambios de precios y moderación). |
+| 34 | `phone_verifications` | `PhoneVerification` | `W2` (`HU-04`): código OTP por SMS/WhatsApp para activar el perfil Mangala (`phone_e164`, `code_hash`, `attempts`, `expires_at`, `verified_at`). |
+| 35 | `subscriptions` | `Subscription` | `M10` / `W6` (`HU-11`): `plan`: `PASE_LECTOR` ($2.99) \| `MANGALA_PRO` ($4.99); `status`: `ACTIVE \| CANCELLED \| EXPIRED \| PAST_DUE`; `sales_channel`. |
+| 36 | `creator_earnings` | `CreatorEarning` | `W6` / `SA1` (`HU-08`, `HU-09`, `HU-34`): ganancias del autor, una fila por ingreso, **solo inserción** (`gross_usd`, `store_fee_usd`, `platform_fee_usd`, `split_pct`, `net_usd`, `available_at`). |
+| 37 | `content_reports` | `ContentReport` | `SA2` / `M7` (`HU-28`, `HU-35`): reportes de reseñas, comentarios u obras (`target_type`, `target_id`, `reason`, `status`). |
+| 38 | `page_comments` | `PageComment` | `M5A` (`HU-20`): comentarios anclados a una página (`chapter_id`, `page_number`, `has_spoilers`, `is_hidden_by_admin`). |
+| 39 | `review_likes` | `ReviewLike` | `M7` (`HU-28`): "me gusta" a una reseña, uno por lector. |
+| 40 | `curated_list_reactions` | `CuratedListReaction` | `M7` (`HU-29`): "me gusta" o "guardar" en una lista curada. |
+| 41 | `reading_shelves` | `ReadingShelf` | `M8` (`HU-31`): estantería del Pasaporte (`READING \| COMPLETED \| TO_READ`). |
+| 42 | `author_follows` | `AuthorFollow` | `M9` (`HU-32`): lectores que siguen a un Mangala. |
+| 43 | `digital_volumes` | `DigitalVolume` | `M11` / `M4` (`HU-33`): tomo digital compilado (`from_chapter`, `to_chapter`, `includes_extras`, `price_usd`, `token_price`). |
+| 44 | `volume_purchases` | `VolumePurchase` | `M11` (`HU-33`): compra de un tomo (permiso de descarga offline permanente). |
+
+**Columnas agregadas en v4 a tablas existentes:**
+- `users`: `reader_font_family`, `reader_line_height`, `avatar_url`, `banner_url`, `bio`.
+- `mangala_profiles`: `collab_status` (insignia "Abierto a Dupla Creativa"), `avatar_url`, `banner_url`, `social_links` (JSON), `phone_verified_at`.
+- `works`: formato `ONE_SHOT`, `publication_status` (`ONGOING \| COMPLETED \| HIATUS`), `content_warnings` (lista JSON).
+- `chapters`: `fast_pass_until` — el estreno pasa a ser gratis en esa fecha (Fast-Pass).
+- `glossary_terms`: `image_url`. `offline_encrypted_downloads`: `volume_id`.
+- `commerce_orders`: `sales_channel`, `store_fee_usd` (15 % tiendas de apps / 3.5 % pasarela web), `refunded_at`.
+- `tournament_enrollments`: `retention_rate`, `rating_avg`, `editorial_score`, `final_score` (puntaje 40/35/15/10).
+- `tournament_votes_and_reviews`: `device_fingerprint`, `ip_address`, `views_at_vote`, `is_quarantined` (antifraude).
+- `platform_pricing_configs` (filas nuevas): `TOKEN_VALUE_USD=0.025`, `APP_STORE_FEE_PCT=15`, `WEB_GATEWAY_FEE_PCT=3.5`, `WEB_TOPUP_BONUS_PCT=10`, `MIN_PAYOUT_USD=25`, `VOTES_PER_MONTH=10`, `PASS_EXTRA_VOTES=3`, `FAST_PASS_DAYS=7`, `MANGALA_PRO_USD=4.99`.
+
+### 5.1 Reglas que impone PostgreSQL (no solo el código)
+- `users.birth_date` es **inmutable** y `is_over_16` se calcula solo (trigger `trg_users_guard`).
+- `token_ledger`, `creator_earnings` y `security_audit_logs` son **solo de inserción** (triggers `trg_<tabla>_append_only`): para corregir, inserta un movimiento que compense.
+- `CHECK` en rol, tamaño de letra (14–24), clasificación de edad, formato, estado de publicación, estrellas (0.5–5.0), plan/estado de suscripción, estantería y *Smart Split* = 100 %.
+- `UNIQUE`: un voto por lector + obra + torneo; un "me gusta" por reseña; una reacción por lista; una estantería por obra; seguir una vez; comprar un tomo una vez.
+
+Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)"** del [`README.md`](./README.md).
 
 ---
 
@@ -224,7 +254,7 @@ La base de datos PostgreSQL 16 consta de **26 modelos relacionales en Tercera Fo
 1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
    - Usa siempre `Session = Depends(get_session)` de SQLModel.
-   - Si agregas una tabla o columna nueva en `backend/app/models.py`, agrégala también al chequeo `required_v3_tables` en `backend/app/database.py` para que el Raspberry Pi actualice el esquema automáticamente al recibir tu `git push`.
+   - Si agregas o cambias una tabla o columna en `backend/app/models.py`, genera una **migración de Alembic** (`docker compose exec backend alembic revision --autogenerate --rev-id 000N -m "..."`), revísala y haz commit de los dos archivos. El Raspberry Pi la aplica solo al arrancar tras el merge. Guía completa: README → "Cambiar la base de datos (migraciones)". **Nunca** edites una migración que ya está en `main`.
 3. **Si trabajas en Frontend Web (`src/App.tsx` o `src/admin/SuperAdmin.tsx`) o App Móvil (Expo):**
    - Web: llama a rutas relativas `/api/...` con `apiRequest` de `src/api/client.ts` (mismo dominio del Worker). Móvil: usa las funciones de `mobile/src/api/client.ts`, que apuntan a `https://mangala.miguelhg09.workers.dev` (o a `EXPO_PUBLIC_API_URL`).
    - Usa únicamente los componentes compartidos de `src/components/ui.tsx` (`Icon`, `Balam`, `Logo`, `Cover`, `Badge`, `Button`, `Toast`).

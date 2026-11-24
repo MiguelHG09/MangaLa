@@ -3,13 +3,16 @@ Reglas compartidas de visibilidad y vistas públicas para el catálogo y el lect
 
 - Qué datos de un autor son públicos (nunca teléfono, banco ni ganancias).
 - Quién puede ver una obra (publicada, o su autor, o un SUPERADMIN).
-- Candado de edad: las obras PLUS_16 se ocultan a cuentas menores de 16 años.
-- Capítulos 1 al 3 siempre gratis; los de estreno requieren desbloqueo con Tokens.
+- Candado de edad: las obras PLUS_16 se ocultan a cuentas menores de 16 años
+  (calculado SIEMPRE desde la fecha de nacimiento, para que nadie quede bloqueado al cumplir 16).
+- Capítulos 1 al 3 siempre gratis; los de estreno requieren Tokens hasta que vence su Fast-Pass.
 """
+from datetime import datetime
 from typing import Optional
 
 from sqlmodel import Session, select
 
+from .auth import calculate_is_over_16
 from .models import MangalaProfile, TournamentVote, User, Work
 
 # Regla de negocio: los capítulos 1 al 3 siempre son gratuitos para enganchar al lector.
@@ -52,13 +55,18 @@ def is_work_visible(work: Work, user: Optional[User], session: Session) -> bool:
 
 
 def is_age_blocked(work: Work, user: Optional[User]) -> bool:
-    """Candado +16: oculta obras PLUS_16 a cuentas con is_over_16 = False."""
-    return work.age_rating == "PLUS_16" and user is not None and not user.is_over_16
+    """Candado +16: oculta obras PLUS_16 a cuentas menores de 16 años (según birth_date, no un valor guardado)."""
+    return work.age_rating == "PLUS_16" and user is not None and not calculate_is_over_16(user.birth_date)
 
 
 def is_chapter_free(chapter) -> bool:
-    """Un capítulo es gratis si no requiere Tokens o si es del 1 al 3."""
-    return (not chapter.requires_tokens) or chapter.chapter_number <= FREE_CHAPTERS
+    """
+    Un capítulo es gratis si no requiere Tokens, si es del 1 al 3, o si ya venció su
+    Fast-Pass (fast_pass_until): a partir de esa fecha se libera para todos (HU-06 / HU-08).
+    """
+    if (not chapter.requires_tokens) or chapter.chapter_number <= FREE_CHAPTERS:
+        return True
+    return chapter.fast_pass_until is not None and chapter.fast_pass_until <= datetime.utcnow()
 
 
 def work_summary(work: Work, session: Session) -> dict:

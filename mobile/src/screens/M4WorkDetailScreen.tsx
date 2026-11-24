@@ -16,6 +16,22 @@ import { ui } from "../theme/styles";
 
 const STARS = ["5.0", "4.5", "4.0", "3.5", "3.0", "2.5", "2.0", "1.5", "1.0", "0.5"];
 
+/** Texto de la cuenta regresiva del Fast-Pass ("Gratis en 5 días"), o null si no aplica. */
+function fastPassLabel(chapter: ChapterListItem): string | null {
+  if (!chapter.fast_pass_until || chapter.is_free || chapter.is_unlocked) return null;
+  // El backend envía la fecha en UTC sin zona horaria: se marca como UTC antes de convertirla.
+  const iso = /(?:[zZ]|[+-]\d\d:?\d\d)$/.test(chapter.fast_pass_until)
+    ? chapter.fast_pass_until
+    : `${chapter.fast_pass_until}Z`;
+  const ms = new Date(iso).getTime() - Date.now();
+  if (Number.isNaN(ms)) return null;
+  if (ms <= 0) return "Gratis ya (Fast-Pass)";
+  const horas = Math.ceil(ms / 3_600_000);
+  if (horas < 24) return `Gratis en ${horas} h (Fast-Pass)`;
+  const dias = Math.ceil(horas / 24);
+  return `Gratis en ${dias} ${dias === 1 ? "día" : "días"} (Fast-Pass)`;
+}
+
 export default function M4WorkDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const workId = Number(params.id);
@@ -155,9 +171,12 @@ export default function M4WorkDetailScreen() {
             onPress={() => onChapterPress(chapter)}
             disabled={unlockingId !== null}
           >
-            <Text style={[ui.body, { flex: 1 }]}>
-              Cap. {chapter.chapter_number} — {chapter.title}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={ui.body}>
+                Cap. {chapter.chapter_number} — {chapter.title}
+              </Text>
+              {fastPassLabel(chapter) ? <Text style={ui.muted}>{fastPassLabel(chapter)}</Text> : null}
+            </View>
             <Text style={chapter.is_unlocked ? ui.badgePrimary : ui.badgeAccent}>
               {unlockingId === chapter.id
                 ? "Desbloqueando…"
