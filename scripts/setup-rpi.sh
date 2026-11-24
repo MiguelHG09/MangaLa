@@ -45,7 +45,9 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 git config core.fileMode false
-# El repo es privado: git en el RPi usa un token de SOLO LECTURA guardado con credential.helper store.
+# El repo es privado: git en el RPi usa un token "fine-grained" guardado con credential.helper store.
+# Permisos mínimos, solo para el repo MangaLa: Contents = Read-only (git pull) y
+# Commit statuses = Read and write (para marcar cada commit con ✅/❌ "deploy/raspberry-pi").
 git config credential.helper store
 mkdir -p .deploy
 

@@ -7,3 +7,4 @@ Lee siempre [`AI_CONTEXT.md`](./AI_CONTEXT.md) antes de modificar cualquier arch
   - SuperAdmin (`SA1–SA5`): usuario `admin`
   - Mangala & Lector (`W1–W7`, `M1–M11`): usuario `prueba`
   - Las contraseñas viven solo en el `.env` del Raspberry Pi (`SEED_ADMIN_PASSWORD` / `SEED_DEMO_PASSWORD`). **Nunca** escribas contraseñas, tokens ni secretos en el código, la documentación o los commits.
+- **Pruebas antes de fusionar:** cada Pull Request corre GitHub Actions (backend en PostgreSQL 16, web y móvil). No fusiones con ❌. Al fusionar en `main`, el Raspberry Pi se actualiza solo y, si el backend nuevo no arranca, vuelve a la versión anterior y marca el commit con ❌ `deploy/raspberry-pi`.

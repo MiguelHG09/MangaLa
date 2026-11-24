@@ -80,9 +80,29 @@ flowchart LR
 ```
 
 ### Flujo CI/CD Instantáneo ("Cero Fricción con el Raspberry Pi")
-1. Cualquier integrante del equipo edita código en su PC y ejecuta `git push origin main`.
+1. Cualquier integrante trabaja en una rama y abre un Pull Request hacia `main`. **GitHub Actions** ([`.github/workflows/pruebas.yml`](./.github/workflows/pruebas.yml)) corre las pruebas del backend (PostgreSQL 16), de la web y del móvil. Solo se fusiona con todo en verde ✅.
 2. **Frontend Web:** Cloudflare Workers detecta el push y despliega automáticamente `https://mangala.miguelhg09.workers.dev`.
 3. **Backend FastAPI + Base de Datos:** GitHub envía un webhook **firmado** (`X-Hub-Signature-256`) a `https://mangala.miguelhg09.workers.dev/api/webhook/github`; el Worker lo pasa al RPi, FastAPI valida la firma y deja `.deploy/solicitud`. La unidad systemd `mangala-autodeploy.path` ejecuta [`scripts/autodeploy-rpi.sh`](./scripts/autodeploy-rpi.sh) en el host (`git reset --hard origin/main`) y `uvicorn --reload` aplica los cambios en segundos (con respaldo por cron cada 5 minutos). El contenedor ya no ejecuta git ni guarda credenciales de GitHub.
+4. **Verificación y vuelta atrás automática:** después de publicar, el script comprueba que el backend arrancó con la versión nueva. Si no arrancó, vuelve solo a la versión anterior, marca ese commit como rechazado (no lo reintenta) y espera el siguiente commit de `main`.
+5. **Resultado visible sin entrar al Pi:** junto a cada commit de `main` en GitHub aparece `deploy/raspberry-pi` ✅ / ❌ (con el motivo si falló), y [`/api/health`](https://mangala.miguelhg09.workers.dev/api/health) muestra en `deploy` qué commit está en línea y si está al día con `main`.
+
+### Cómo publicar un cambio (sin acceso al Raspberry Pi)
+1. Actualiza tu copia: `git checkout main` y `git pull origin main`.
+2. Crea tu rama: `git checkout -b feat/hu-xx-descripcion`.
+3. Programa y prueba en tu PC. Si cambiaste `backend/app/models.py`, crea su migración (ver "Cambiar la base de datos").
+4. Sube la rama: `git push -u origin feat/hu-xx-descripcion` y abre el Pull Request hacia `main`.
+5. Espera las pruebas del PR (pestaña **Checks**). Si algo sale ❌, abre el detalle, corrige y vuelve a hacer push a la misma rama.
+6. Con todo ✅, fusiona el PR. En 1–3 minutos:
+   - **Web:** Cloudflare publica `main` (Workers & Pages → mangala → Deployments).
+   - **Backend:** el commit de `main` muestra `deploy/raspberry-pi` ✅. Si muestra ❌, el Pi sigue con la versión anterior: lee el motivo, arréglalo en un PR nuevo y fusiónalo.
+7. **Móvil:** la App se abre desde tu laptop con `npm run start:tunel` (carpeta `mobile/`) y usa el backend del Pi a través del Worker.
+
+**Correr las pruebas del backend en tu PC** (necesitas un PostgreSQL local, por ejemplo el de `docker compose up -d db`):
+```bash
+cd backend
+pip install -r requirements-dev.txt
+PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
+```
 
 ---
 

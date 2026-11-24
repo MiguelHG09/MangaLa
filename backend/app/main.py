@@ -3,8 +3,9 @@ import hmac
 import json
 import mimetypes
 import os
+import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,30 @@ from .routers import (
     reader_router,
     works_router,
 )
+
+
+# Momento en que arrancó ESTE proceso. El script de despliegue del Pi lo compara para confirmar que
+# ya corre la versión nueva (Uvicorn --reload crea un proceso nuevo con cada cambio de código).
+SERVER_STARTED_EPOCH = time.time()
+
+
+def deploy_info() -> dict | None:
+    """Versión publicada en el Pi según .deploy/estado.json (lo escribe scripts/autodeploy-rpi.sh)."""
+    ruta = os.path.join(os.getenv("DEPLOY_TRIGGER_DIR", "/deploy"), "estado.json")
+    try:
+        with open(ruta, encoding="utf-8") as archivo:
+            data = json.load(archivo)
+    except (OSError, ValueError):
+        return None
+    # El detalle del error NO se publica aquí (puede contener datos internos); va al commit en GitHub.
+    return {
+        "result": data.get("result"),
+        "live_commit": data.get("live_commit_short"),
+        "live_message": data.get("live_message"),
+        "main_commit": (data.get("main_commit") or "")[:7],
+        "deployed_at": data.get("deployed_at"),
+        "up_to_date": data.get("live_commit") == data.get("main_commit"),
+    }
 
 
 @asynccontextmanager
@@ -97,6 +122,10 @@ def healthcheck():
             "Mobile Reader (React Native Expo)",
         ],
         "oauth2_enabled": False,
+        "server_started_at": datetime.fromtimestamp(SERVER_STARTED_EPOCH, tz=timezone.utc).isoformat(timespec="seconds"),
+        "server_started_epoch": int(SERVER_STARTED_EPOCH),
+        # Versión publicada (commit de main, fecha y resultado del último despliegue). null en local.
+        "deploy": deploy_info(),
     }
 
 

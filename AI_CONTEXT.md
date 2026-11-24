@@ -285,4 +285,6 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
    - Usa únicamente los componentes compartidos de `src/components/ui.tsx` (`Icon`, `Balam`, `Logo`, `Cover`, `Badge`, `Button`, `Toast`).
 4. **Al terminar tu HU:**
    - Trabaja en una rama (`feat/hu-XX-...`), haz commit y abre un Pull Request hacia `main`.
-   - Al fusionar en `main`, Cloudflare Workers actualizará la web y el webhook firmado hará que el Raspberry Pi recargue FastAPI en segundos.
+   - **Pruebas obligatorias:** GitHub Actions corre `backend/tests/run_all.sh` (PostgreSQL 16 + `alembic check`), `tsc` + build de la web y `tsc` del móvil. No fusiones con ❌. Si agregas una regla o ruta nueva en el backend, agrega sus comprobaciones en `backend/tests/` (una suite `prueba_*.py` por tema, con `check(condición, "mensaje en español")`).
+   - Al fusionar en `main`, Cloudflare Workers actualizará la web y el Raspberry Pi publicará el backend solo. Si el backend nuevo no arranca, el Pi vuelve a la versión anterior y marca el commit con ❌ `deploy/raspberry-pi` en GitHub. `/api/health` → `deploy` muestra qué commit está en línea.
+   - Nadie del equipo necesita entrar al Raspberry Pi para publicar.
