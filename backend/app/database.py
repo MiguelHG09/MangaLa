@@ -1,12 +1,16 @@
 import os
+import secrets
 from datetime import date, datetime, timedelta
 from sqlalchemy import inspect, text
 from sqlmodel import Session, SQLModel, create_engine, select
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://mangala_user:mangala_secret_2026@localhost:5439/mangala_db",
-)
+# La cadena de conexión (con su contraseña) llega SIEMPRE desde el entorno (.env / docker-compose).
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL no está definido. Copia .env.example como .env y complétalo "
+        "(con Docker, docker-compose.yml lo arma a partir de POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB)."
+    )
 
 engine = create_engine(DATABASE_URL, echo=False)
 
@@ -14,6 +18,24 @@ engine = create_engine(DATABASE_URL, echo=False)
 def get_session():
     with Session(engine) as session:
         yield session
+
+
+def contrasena_semilla(variable: str) -> str:
+    """
+    Contraseña de las cuentas semilla, tomada del entorno (SEED_ADMIN_PASSWORD / SEED_DEMO_PASSWORD).
+    Si falta, se genera una aleatoria y se muestra UNA sola vez en el log del contenedor
+    (docker compose logs backend), para que nunca exista una contraseña conocida en el repositorio.
+    """
+    valor = os.getenv(variable, "")
+    if len(valor) >= 10:
+        return valor
+    generada = secrets.token_urlsafe(12)
+    print(
+        f"[MangaLa] {variable} no está definida (o tiene menos de 10 caracteres). "
+        f"Contraseña generada para esta siembra: {generada}",
+        flush=True,
+    )
+    return generada
 
 
 def init_db_and_seed():
@@ -87,6 +109,8 @@ def init_db_and_seed():
             return
 
         now = datetime.utcnow()
+        clave_admin = contrasena_semilla("SEED_ADMIN_PASSWORD")
+        clave_demo = contrasena_semilla("SEED_DEMO_PASSWORD")
 
         # ======================================================================
         # 1. CATÁLOGO DE PAÍSES CENTROAMERICANOS (countries)
@@ -171,7 +195,7 @@ def init_db_and_seed():
         user_admin = User(
             username="admin",
             email="admin@mangala.lat",
-            password_hash=hash_password("admin123"),
+            password_hash=hash_password(clave_admin),
             full_name="SuperAdmin Editorial MangaLa",
             birth_date=date(1995, 1, 10),
             is_over_16=True,
@@ -185,7 +209,7 @@ def init_db_and_seed():
         user_prueba = User(
             username="prueba",
             email="prueba@mangala.lat",
-            password_hash=hash_password("prueba123"),
+            password_hash=hash_password(clave_demo),
             full_name="Usuario de Prueba (Lector & Mangala)",
             birth_date=date(2004, 3, 15),
             is_over_16=True,
@@ -201,7 +225,7 @@ def init_db_and_seed():
         user_carlos = User(
             username="carlos_hn",
             email="carlos.hn@mangala.lat",
-            password_hash=hash_password("Nahual2026!"),
+            password_hash=hash_password(clave_demo),
             full_name="Carlos Hernández",
             birth_date=date(2001, 5, 14),
             is_over_16=True,
@@ -214,7 +238,7 @@ def init_db_and_seed():
         user_elena = User(
             username="elena_gt",
             email="elena.gt@mangala.lat",
-            password_hash=hash_password("Copan2026!"),
+            password_hash=hash_password(clave_demo),
             full_name="Elena Morales",
             birth_date=date(2002, 8, 22),
             is_over_16=True,
@@ -227,7 +251,7 @@ def init_db_and_seed():
         user_sofia = User(
             username="sofia_sv",
             email="sofia.sv@mangala.lat",
-            password_hash=hash_password("Jade2026!"),
+            password_hash=hash_password(clave_demo),
             full_name="Sofía Rivas",
             birth_date=date(2003, 11, 10),
             is_over_16=True,
@@ -240,7 +264,7 @@ def init_db_and_seed():
         user_marco = User(
             username="marco_lector",
             email="marco.hn@mangala.lat",
-            password_hash=hash_password("Lector2026!"),
+            password_hash=hash_password(clave_demo),
             full_name="Marco Valladares (Lector Verificado)",
             birth_date=date(2005, 6, 20),
             is_over_16=True,

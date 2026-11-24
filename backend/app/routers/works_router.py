@@ -35,6 +35,20 @@ MEDIA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", "medi
 os.makedirs(MEDIA_DIR, exist_ok=True)
 
 
+def exigir_autoria(work: Work, user: User, session: Session) -> None:
+    """Solo el autor de la obra (su perfil Mangala) o un SUPERADMIN pueden modificarla."""
+    if user.role == "SUPERADMIN":
+        return
+    perfil = session.exec(
+        select(MangalaProfile).where(MangalaProfile.user_id == user.id)
+    ).first()
+    if not perfil or perfil.id != work.author_profile_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el autor de esta obra puede modificarla.",
+        )
+
+
 class CreateWorkRequest(BaseModel):
     title: str
     format: str = "MANGA_COMIC"  # MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA
@@ -191,12 +205,14 @@ async def upload_chapter_normalized(
     token_cost: int = Form(15),
     novel_content_md: str = Form(""),
     files: List[UploadFile] = File(default=[]),
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     """W5A: Sube un capítulo rechazando .PDF, convirtiendo a .webp y guardando cada página en chapter_pages (3FN)."""
     work = session.get(Work, work_id)
     if not work:
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
 
     hasher = hashlib.sha256()
     hasher.update(f"{work_id}:{chapter_number}:{title}:{novel_content_md}".encode("utf-8"))
@@ -263,6 +279,7 @@ async def upload_chapter_normalized(
 def update_collab_and_hiatus(
     work_id: int,
     payload: CollabSettingsRequest,
+    current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     """W7: Actualiza contrato Smart Split en smart_split_contracts (3FN) y Modo Pausa Ética."""
@@ -273,6 +290,7 @@ def update_collab_and_hiatus(
     work = session.get(Work, work_id)
     if not work:
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
 
     work.hiatus_active = payload.hiatus_active
     work.hiatus_return_note = payload.hiatus_return_note

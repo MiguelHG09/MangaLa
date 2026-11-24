@@ -3,18 +3,20 @@
  * Conecta el Mangala Web Studio (Cloudflare Workers) y la App Móvil (React Native Expo)
  * con el Backend FastAPI + PostgreSQL 16 alojado en el Raspberry Pi 8GB.
  */
-const DEFAULT_RPI_TUNNEL_URL = "https://minolta-casinos-could-activated.trycloudflare.com";
 const SESSION_TOKEN_KEY = "mangala_jwt";
 
 /**
- * Por defecto (también en `npm run dev`) se usa el backend del Raspberry Pi vía túnel.
- * Para apuntar a un backend propio (p. ej. Docker local en el puerto 8090),
- * crea `.env.local` con `VITE_API_URL=http://localhost:8090`.
+ * Por defecto las peticiones van a `/api/...` en el MISMO dominio del Web Studio:
+ *  - En producción, el Worker de mangala.miguelhg09.workers.dev las reenvía al Raspberry Pi
+ *    (Workers VPC), sin CORS y sin URLs de túnel que cambien.
+ *  - En `npm run dev`, Vite las reenvía al Worker público (o a tu Docker local si defines
+ *    `MANGALA_API_PROXY=http://localhost:8090` en `.env`; ver vite.config.ts).
+ * Solo define `VITE_API_URL` si necesitas forzar otro servidor completo.
  */
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  DEFAULT_RPI_TUNNEL_URL;
+  "";
 
 /** Error de la API con el código HTTP (0 = sin conexión con el servidor). */
 export class ApiError extends Error {

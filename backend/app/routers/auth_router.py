@@ -44,8 +44,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    identifier: str = "prueba"  # Acepta 'admin' ('admin123') o 'prueba' ('prueba123')
-    password: str = "prueba123"
+    identifier: str  # Nombre de usuario o correo electrónico
+    password: str
 
 
 class ActivateMangalaRequest(BaseModel):
@@ -128,8 +128,9 @@ def register_native(payload: RegisterRequest, session: Session = Depends(get_ses
 def login_native(payload: LoginRequest, session: Session = Depends(get_session)):
     """
     M1 / W2 / SA1: Login nativo (SIN OAuth2).
-    - SuperAdmin: identifier='admin' / password='admin123' -> redirige directo a SA1 (Dashboard de Ingresos).
-    - Mangala/Lector de prueba: identifier='prueba' / password='prueba123' -> redirige a W3 / M2.
+    - Rol SUPERADMIN -> landing_view 'SA1' (Dashboard de Ingresos).
+    - Rol MANGALA con perfil -> 'W3'; sin perfil -> 'W4'. Lectores -> M2 en la App Móvil.
+    Las contraseñas de las cuentas semilla viven en el .env del Raspberry Pi, nunca en el repositorio.
     """
     user = session.exec(
         select(User).where(
@@ -147,7 +148,7 @@ def login_native(payload: LoginRequest, session: Session = Depends(get_session))
         session.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Credenciales inválidas. Usa 'admin' / 'admin123' (SuperAdmin) o 'prueba' / 'prueba123' (Mangala/Lector).",
+            detail="Usuario o contraseña incorrectos.",
         )
 
     if user.status != "ACTIVE":

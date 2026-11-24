@@ -1,4 +1,4 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import fs from 'node:fs'
@@ -11,6 +11,14 @@ import siteConfiguration from './.figma/make/site.json'
 export default defineConfig(({ mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === 'development'
+  // MangaLa: en desarrollo, /api y /media se reenvían al Worker público (que llega al RPi).
+  // Para usar tu backend local de Docker, define MANGALA_API_PROXY=http://localhost:8090 en .env.
+  const env = loadEnv(mode, process.cwd(), '')
+  const apiProxyTarget = env.MANGALA_API_PROXY || 'https://mangala.miguelhg09.workers.dev'
+  const apiProxy = {
+    '/api': { target: apiProxyTarget, changeOrigin: true, secure: true },
+    '/media': { target: apiProxyTarget, changeOrigin: true, secure: true },
+  }
 
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
@@ -36,6 +44,7 @@ react(),
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
       strictPort: true,
+      proxy: apiProxy,
       watch: {
         ignored: [
           '**/.figma/**',
@@ -45,6 +54,7 @@ react(),
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
+      proxy: apiProxy,
     },
   }
 })

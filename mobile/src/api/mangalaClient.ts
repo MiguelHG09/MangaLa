@@ -1,11 +1,14 @@
 /**
  * Cliente API Oficial para la App Móvil Lector (React Native / Expo).
- * Conecta directamente con el Backend FastAPI + PostgreSQL 16 (33 Tablas en 3FN)
- * alojado en el Raspberry Pi 8GB a través de Cloudflare Tunnel.
+ * Conecta con el Backend FastAPI + PostgreSQL 16 (33 Tablas en 3FN) del Raspberry Pi
+ * a través del Worker de Cloudflare (Workers VPC): una URL fija que funciona desde
+ * cualquier red (universidad, datos móviles, casa).
+ *
+ * Para probar contra tu backend local, crea mobile/.env con:
+ *   EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090
  */
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
-  "https://minolta-casinos-could-activated.trycloudflare.com";
+  process.env.EXPO_PUBLIC_API_URL || "https://mangala.miguelhg09.workers.dev";
 
 export interface MobileWorkItem {
   id: number;
@@ -25,10 +28,7 @@ export interface MobileWorkItem {
   presaleGoal: number;
 }
 
-export async function loginMobileReader(
-  identifier = "prueba",
-  password = "prueba123",
-) {
+export async function loginMobileReader(identifier: string, password: string) {
   const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

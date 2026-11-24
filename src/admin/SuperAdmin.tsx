@@ -65,15 +65,17 @@ export function WebLogin({
   const [loading, setLoading] = useState(false);
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
 
+  // Autocompletan solo el usuario: las contraseñas de las cuentas semilla viven en el .env
+  // del Raspberry Pi y se comparten en privado (nunca dentro del código público del Web Studio).
   const fillSuperAdmin = () => {
     setIdentifier("admin");
-    setPassword("admin123");
+    setPassword("");
     setErrorMsg("");
   };
 
   const fillPruebaCreator = () => {
     setIdentifier("prueba");
-    setPassword("prueba123");
+    setPassword("");
     setErrorMsg("");
   };
 
@@ -129,9 +131,11 @@ export function WebLogin({
     // Sin respuesta válida del backend: no reutilizar el token de una sesión anterior.
     clearSessionToken();
     setLoading(false);
+    // Modo demostración sin servidor: SOLO en desarrollo local (npm run dev), nunca en el sitio
+    // publicado. No compara contraseñas: cualquier contraseña escrita aquí quedaría expuesta en el bundle.
     if (
-      (cleanId === "admin" || cleanId === "admin@mangala.lat") &&
-      password === "admin123"
+      import.meta.env.DEV &&
+      (cleanId === "admin" || cleanId === "admin@mangala.lat")
     ) {
       onLoginSuccess(
         {
@@ -147,13 +151,11 @@ export function WebLogin({
     }
 
     if (
+      import.meta.env.DEV &&
       (cleanId === "prueba" ||
         cleanId === "prueba@mangala.lat" ||
         cleanId === "carlos_hn" ||
-        cleanId === "carlos.mangala@studio.hn") &&
-      (password === "prueba123" ||
-        password === "MangalaStudio!" ||
-        password === "Nahual2026!")
+        cleanId === "carlos.mangala@studio.hn")
     ) {
       onLoginSuccess(
         {
@@ -170,7 +172,7 @@ export function WebLogin({
     }
 
     setErrorMsg(
-      "Credenciales inválidas. Usa 'admin' / 'admin123' para SuperAdmin o 'prueba' / 'prueba123' para el Estudio Mangala.",
+      "No pudimos conectar con el servidor de MangaLa. Revisa tu conexión e inténtalo de nuevo.",
     );
   };
 
@@ -237,17 +239,17 @@ export function WebLogin({
                 Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
               </strong>
               <small style={{ color: "#a7c4bc" }}>
-                Elige un perfil para autocompletar sus credenciales y luego
-                pulsa Entrar.
+                Elige un perfil para autocompletar el usuario, escribe la
+                contraseña que te compartió tu equipo y pulsa Entrar.
               </small>
             </div>
           </div>
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <Button gold onClick={fillSuperAdmin}>
-              <Icon name="shield" size={16} /> SuperAdmin (admin / admin123)
+              <Icon name="shield" size={16} /> SuperAdmin (@admin)
             </Button>
             <Button onClick={fillPruebaCreator}>
-              <Icon name="user" size={16} /> Estudio Mangala (prueba / prueba123)
+              <Icon name="user" size={16} /> Estudio Mangala (@prueba)
             </Button>
           </div>
         </section>

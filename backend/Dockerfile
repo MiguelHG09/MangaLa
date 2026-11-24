@@ -2,12 +2,12 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Dependencias del sistema para Pillow (conversión WebP), PostgreSQL y Git (Webhook Pull)
+# Dependencias del sistema para Pillow (conversión WebP) y PostgreSQL.
+# Git ya no vive en el contenedor: el git pull del auto-despliegue lo hace el host (RPi).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libwebp-dev \
     libjpeg-dev \
     zlib1g-dev \
-    git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

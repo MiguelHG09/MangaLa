@@ -1,7 +1,11 @@
+import hashlib
+import hmac
+import json
 import os
-import subprocess
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI
+from datetime import datetime
+
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
@@ -28,17 +32,30 @@ app = FastAPI(
     title="MangaLa API — Esquema Relacional Normalizado 3FN (33 Tablas · PostgreSQL 16)",
     description=(
         "Backend oficial de MangaLa (FastAPI + PostgreSQL 16 en Raspberry Pi 8GB). "
-        "Base de datos normalizada en 3FN (33 tablas) para App Móvil Lector (Expo), "
-        "Mangala Web Studio y Consola SuperAdmin. Cuentas semilla listas: "
-        "SuperAdmin ('admin' / 'admin123') y Mangala/Lector ('prueba' / 'prueba123')."
+        "Base de datos normalizada en 3FN (33 tablas) para la App Móvil Lector (Expo), "
+        "el Mangala Web Studio y la Consola SuperAdmin. Se publica a Internet solo a través "
+        "del Worker https://mangala.miguelhg09.workers.dev (Workers VPC + Cloudflare Tunnel)."
     ),
-    version="3.0.0",
+    version="3.1.0",
     lifespan=lifespan,
 )
 
+# Orígenes permitidos para CORS (separados por comas en CORS_ORIGINS).
+# El Web Studio llama a la API desde el mismo dominio del Worker, así que CORS solo se
+# necesita en desarrollo local; la App Móvil nativa (Expo Go) no usa CORS.
+_ORIGENES_POR_DEFECTO = (
+    "http://localhost:8443,http://localhost:5173,http://localhost:8081,"
+    "https://mangala.miguelhg09.workers.dev"
+)
+origenes_cors = [
+    origen.strip()
+    for origen in os.getenv("CORS_ORIGINS", _ORIGENES_POR_DEFECTO).split(",")
+    if origen.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origenes_cors,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -54,9 +71,12 @@ app.include_router(works_router.router)
 app.include_router(reader_router.router)
 app.include_router(admin_router.router)
 
+ETIQUETA_SISTEMA = "0. Healthcheck, Esquema 3FN (33 Tablas) & Auto-Deploy (RPi)"
 
-@app.get("/api/health", tags=["0. Healthcheck, Esquema 3FN (33 Tablas) & Auto-Deploy (RPi)"])
+
+@app.get("/api/health", tags=[ETIQUETA_SISTEMA])
 def healthcheck():
+    """Estado del servicio. No expone credenciales ni datos de usuarios."""
     return {
         "status": "ok",
         "project": "MangaLa",
@@ -66,27 +86,13 @@ def healthcheck():
             "Web Studio & SuperAdmin Console (Cloudflare Workers)",
             "Mobile Reader (React Native Expo)",
         ],
-        "seed_accounts": {
-            "superadmin": {
-                "username": "admin",
-                "email": "admin@mangala.lat",
-                "password": "admin123",
-                "landing_view": "SA1 (Dashboard de Ingresos)",
-            },
-            "test_user": {
-                "username": "prueba",
-                "email": "prueba@mangala.lat",
-                "password": "prueba123",
-                "landing_view": "W3 / M2",
-            },
-        },
         "oauth2_enabled": False,
     }
 
 
-@app.get("/api/database/schema-status", tags=["0. Healthcheck, Esquema 3FN (33 Tablas) & Auto-Deploy (RPi)"])
+@app.get("/api/database/schema-status", tags=[ETIQUETA_SISTEMA])
 def get_database_schema_status(session: Session = Depends(get_session)):
-    """Devuelve el inventario en vivo de las 33 tablas normalizadas (3FN) en PostgreSQL 16 y las cuentas 'admin' y 'prueba'."""
+    """Inventario en vivo de las 33 tablas 3FN y si existen las cuentas semilla (sin exponer sus datos)."""
     inspector = inspect(engine)
     table_names = sorted(inspector.get_table_names())
     table_counts = {}
@@ -95,50 +101,61 @@ def get_database_schema_status(session: Session = Depends(get_session)):
             count = conn.execute(text(f'SELECT COUNT(*) FROM "{t_name}"')).scalar()
             table_counts[t_name] = count
 
-    admin_user = session.exec(select(User).where(User.username == "admin")).first()
-    prueba_user = session.exec(select(User).where(User.username == "prueba")).first()
+    admin_existe = session.exec(select(User.id).where(User.username == "admin")).first() is not None
+    prueba_existe = session.exec(select(User.id).where(User.username == "prueba")).first() is not None
     return {
         "normalization_level": "3FN (Tercera Forma Normal — 33 Tablas)",
         "total_tables_count": len(table_names),
         "tables_row_counts": table_counts,
-        "superadmin_ready": admin_user is not None,
-        "superadmin_summary": admin_user,
-        "test_user_ready": prueba_user is not None,
-        "test_user_summary": prueba_user,
+        "superadmin_ready": admin_existe,
+        "test_user_ready": prueba_existe,
     }
 
 
-@app.post("/api/webhook/github", tags=["0. Healthcheck, Esquema 3FN (33 Tablas) & Auto-Deploy (RPi)"])
-def github_push_webhook():
-    """
-    Recibe el evento push de GitHub al instante en que alguien hace commit a main.
-    Actualiza /repo con git reset --hard origin/main, reinicia el esquema 3FN si hubo
-    cambios de tablas y Uvicorn (--reload) recarga en <0.5 segundos.
-    """
-    if not os.path.isdir("/repo/.git"):
-        return {"status": "skipped", "reason": "No /repo/.git mounted"}
+def _firma_github_valida(cuerpo: bytes, firma_recibida: str, secreto: str) -> bool:
+    """Valida la cabecera X-Hub-Signature-256 que GitHub calcula con el secreto del webhook."""
+    esperada = "sha256=" + hmac.new(secreto.encode("utf-8"), cuerpo, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(esperada, firma_recibida or "")
 
-    subprocess.run(
-        ["git", "-C", "/repo", "config", "--global", "--add", "safe.directory", "/repo"],
-        check=False,
-    )
-    subprocess.run(
-        ["git", "-C", "/repo", "config", "credential.helper", "store"],
-        check=False,
-    )
-    fetch_res = subprocess.run(
-        ["git", "-C", "/repo", "fetch", "origin", "main"],
-        capture_output=True,
-        text=True,
-    )
-    reset_res = subprocess.run(
-        ["git", "-C", "/repo", "reset", "--hard", "origin/main"],
-        capture_output=True,
-        text=True,
-    )
-    return {
-        "status": "updated_live",
-        "fetch_code": fetch_res.returncode,
-        "head": reset_res.stdout.strip(),
-        "hot_reload": "Uvicorn recarga automáticamente en <0.5s",
-    }
+
+@app.post("/api/webhook/github", tags=[ETIQUETA_SISTEMA])
+async def github_push_webhook(request: Request):
+    """
+    Webhook de GitHub (push a main) para el auto-despliegue en el Raspberry Pi.
+
+    1. Rechaza cualquier petición sin una firma HMAC válida (GITHUB_WEBHOOK_SECRET).
+    2. NO ejecuta git dentro del contenedor ni guarda credenciales de GitHub aquí:
+       solo deja un archivo de solicitud en DEPLOY_TRIGGER_DIR (/deploy).
+    3. En el Raspberry Pi, la unidad systemd `mangala-autodeploy.path` detecta ese archivo y
+       ejecuta scripts/autodeploy-rpi.sh (git pull + hot-reload de Uvicorn) en el host.
+    """
+    secreto = os.getenv("GITHUB_WEBHOOK_SECRET", "")
+    if len(secreto) < 20:
+        raise HTTPException(status_code=503, detail="Webhook desactivado: falta GITHUB_WEBHOOK_SECRET en .env.")
+
+    cuerpo = await request.body()
+    if not _firma_github_valida(cuerpo, request.headers.get("X-Hub-Signature-256", ""), secreto):
+        raise HTTPException(status_code=401, detail="Firma del webhook inválida.")
+
+    evento = request.headers.get("X-GitHub-Event", "")
+    if evento == "ping":
+        return {"status": "pong"}
+    if evento != "push":
+        return {"status": "ignored", "reason": f"Evento '{evento}' no relevante."}
+
+    try:
+        datos = json.loads(cuerpo or b"{}")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Cuerpo JSON inválido.")
+    if datos.get("ref") != "refs/heads/main":
+        return {"status": "ignored", "reason": "Solo se despliegan los push a main."}
+
+    carpeta = os.getenv("DEPLOY_TRIGGER_DIR", "/deploy")
+    if not os.path.isdir(carpeta):
+        return {"status": "skipped", "reason": f"No existe {carpeta} (¿volumen ./.deploy montado?)."}
+
+    commit = str(datos.get("after", ""))[:40]
+    with open(os.path.join(carpeta, "solicitud"), "w", encoding="utf-8") as archivo:
+        archivo.write(f"{datetime.utcnow().isoformat()}Z {commit}\n")
+
+    return {"status": "accepted", "commit": commit, "deploy": "El Raspberry Pi actualizará main en segundos."}

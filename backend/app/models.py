@@ -70,7 +70,8 @@ class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(index=True, unique=True)  # prueba | admin | carlos_hn
     email: str = Field(index=True, unique=True)
-    password_hash: str
+    # exclude=True: el hash bcrypt nunca se incluye en las respuestas JSON de la API.
+    password_hash: str = Field(exclude=True)
     full_name: str = Field(default="Usuario MangaLa")
     birth_date: date  # INMUTABLE (trigger trg_users_guard)
     is_over_16: bool = Field(default=True)  # Calculado por trigger

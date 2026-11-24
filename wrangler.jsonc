@@ -1,8 +1,36 @@
+// Configuración del Worker de MangaLa (https://mangala.miguelhg09.workers.dev).
+// Despliegue: npm run deploy:cloudflare  (o el despliegue automático de Cloudflare desde GitHub).
 {
   "name": "mangala",
+  "main": "worker/index.ts",
   "compatibility_date": "2025-01-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Solo estas rutas pasan por el código del Worker; el resto se sirve directo como archivo estático.
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  // Puente privado hacia el Raspberry Pi (Workers VPC + Cloudflare Tunnel).
+  // VPC Service "mangala-api" (túnel "mangala-rpi" -> 127.0.0.1:8090 en el RPi).
+  // Si algún día se recrea: Compute > VPC > VPC Services (ver README.md, sección 8).
+  "vpc_services": [
+    {
+      "binding": "MANGALA_API",
+      "service_id": "01a20a32-a2ca-7d00-8454-cc0fc083cb5c",
+      "remote": true
+    }
+  ],
+  // Vistas previas de cada Pull Request (Worker Previews, comando `wrangler preview`).
+  // Usan el mismo backend del RPi: el binding solo llega a 127.0.0.1:8090, la misma API
+  // que ya es pública en /api, así que no abre nada nuevo.
+  "previews": {
+    "vpc_services": [
+      {
+        "binding": "MANGALA_API",
+        "service_id": "01a20a32-a2ca-7d00-8454-cc0fc083cb5c",
+        "remote": true
+      }
+    ]
   }
 }
