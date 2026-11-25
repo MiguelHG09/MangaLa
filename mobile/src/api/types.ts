@@ -39,9 +39,26 @@ export interface LoginResponse {
   user: User;
 }
 
+/** M8: insignia ganada (p. ej. CAZATALENTOS cuando la obra por la que votaste gana su liga). */
+export interface UserBadge {
+  id: number;
+  badge_code: string;
+  badge_title: string;
+  badge_description: string;
+  awarded_at: string;
+}
+
+/** M8: una de las 4 obras favoritas del Pasaporte (rank_slot 1–4). */
+export interface PassportTopWork {
+  rank_slot: number;
+  work: Pick<Work, "id" | "title" | "slug" | "cover_url"> | null;
+}
+
 export interface MeResponse {
   user: User;
   favorite_tags: string[];
+  passport_top_4_works?: PassportTopWork[];
+  badges?: UserBadge[];
 }
 
 export interface PublicAuthor {

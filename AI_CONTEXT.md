@@ -86,6 +86,7 @@
 - **IMPORTANTE:** **Nunca cambies los puertos `8090`, `5439` ni `8091`**, ya que fueron asignados específicamente para no chocar con otros contenedores que corren en el mismo Raspberry Pi.
 - **Acceso desde Internet:** solo a través del Worker `https://mangala.miguelhg09.workers.dev/api/...` (Workers VPC → túnel privado → `127.0.0.1:8090`). El RPi no tiene URL pública propia.
 - **Secretos:** `JWT_SECRET`, `POSTGRES_PASSWORD`, `SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`, `GITHUB_WEBHOOK_SECRET` y `CLOUDFLARE_TUNNEL_TOKEN` viven en `.env` (plantilla: `.env.example`). **Nunca** escribas contraseñas ni secretos en el código, la documentación o los commits.
+- **Historia del pitch:** `docker compose exec backend python -m app.demo_pitch torneo|preventa` crea o actualiza `laura`, `rebeca`, `diego` y *Cenizas de Copán* sin tocar otras cuentas (se puede repetir). Guion ventana por ventana: [`docs/pitch/GUION_DEMO.md`](./docs/pitch/GUION_DEMO.md). Qué es cada secreto y cómo verlo o rotarlo: [`docs/ACCESOS_Y_CREDENCIALES.md`](./docs/ACCESOS_Y_CREDENCIALES.md).
 
 ### 4.2 Frontend Web (Cloudflare Workers)
 - **URL Pública:** `https://mangala.miguelhg09.workers.dev`
@@ -263,7 +264,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 ## 7. Mapa de las 23 Vistas (`M1–M11`, `W1–W7`, `SA1–SA5`) y las 38 Historias de Usuario (`HU-01` a `HU-38`)
 
 ### A. Consola SuperAdmin Web (`SA1` a `SA5` — [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx))
-- **`SA1` (`HU-34`):** Dashboard Financiero de Ingresos de Plataforma, Comisiones (`30%`/`10%`), Fideicomiso *Balam Escrow* (`86/100`) y Aprobación de Retiros Bancarios ACH. *(Vista inicial obligatoria al iniciar sesión como SuperAdmin).*
+- **`SA1` (`HU-34`):** Dashboard Financiero de Ingresos de Plataforma, Comisiones (`30%`/`10%`), Fideicomiso *Balam Escrow* con **todas** las preventas y su botón de cierre (imprenta o reembolso, [`src/admin/PresaleCampaigns.tsx`](./src/admin/PresaleCampaigns.tsx)) y Aprobación de Retiros Bancarios ACH. *(Vista inicial obligatoria al iniciar sesión como SuperAdmin).*
 - **`SA2` (`HU-35`):** Cola de Reportes de la comunidad (ocultar o mantener, con motivo), Registro de Obras por Autor, Moderación Editorial (poner en `"En Revisión"` `IN_REVIEW` o `"Soltar y Publicar"` `PUBLISHED`), y Gestor de Categorías Oficiales y `#Tags`.
 - **`SA3` (`HU-36`):** Creador de Concursos / Torneos Mensuales con Fechas de Inicio/Cierre, Congelación de Género (`-7 días`), Reglas *Proof-of-Read* y Certificación de Ganador para abrir Preventa Física.
 - **`SA4` (`HU-37`):** Configuración en Vivo de Precios por `Tokens` (Capítulo `15 Tokens`, Tomo Digital `120 Tokens`, Propina `20 Tokens`), Paquetes de Recarga y Tasa de Cambio (`L 24.75 HNL`).
@@ -286,7 +287,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - **`M5A` (`HU-20`, `HU-22`, `HU-30`):** Lector Inmersivo Adaptativo (Manga RTL / Webtoon Vertical / Novela Ligera con temas OLED/Sepia/Papel), Glosario Emergente sin Spoilers y Recorte Viral *Panel Clip* 9:16 con QR.
 - **`M6` (`HU-23`):** Modal de Votación Verificada (*Proof-of-Read*), Calificación `0.5–5.0 ★`, Reseña con *Spoiler-Blur* y Propina en `Tokens`.
 - **`M7` (`HU-27`, `HU-28`, `HU-29`):** Comunidad, Buscador por `#Tags`, Filtro de *Joyas Ocultas* (`<300` lecturas), Velo Anti-Spoilers y Listas Curadas.
-- **`M8` (`HU-31`):** Pasaporte Lector (Póster de 4 Obras Favoritas estilo *Letterboxd*, Histograma de Calificaciones y Medallas).
+- **`M8` (`HU-31`):** Pasaporte Lector (Póster de 4 Obras Favoritas estilo *Letterboxd*, Histograma de Calificaciones y Medallas). Hoy lee insignias y Top 4 de `GET /api/auth/me`.
 - **`M9` (`HU-32`):** Perfil Público del Mangala, Insignia *"Abierto a Dupla Creativa"* y Catálogo + Merch del Autor.
 - **`M10` (`HU-05`, `HU-11`):** Billetera de `Tokens`, Checkout Regional en `USD / HNL` (Tarjeta o Tigo Money / Kash), Suscripción *MangaLa Pass* y Recibo Digital `#ML-84920`.
 - **`M11` (`HU-33`):** Biblioteca Offline Cifrada (`AES-256` + `FLAG_SECURE`) y Compra de Tomos Digitales Compilados (`120 Tokens`).
@@ -295,7 +296,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 ## 8. Guía Paso a Paso para Cuando un Compañero Trabaje una HU con IA
 
-0. **Revisa el avance:** [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md) dice qué ya funciona y qué falta en tu HU, y cómo probarla. Al terminar, actualiza su fila en el mismo Pull Request.
+0. **Revisa el avance:** [`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO_DEL_PROYECTO.md) dice qué ya funciona y qué falta en tu HU, y cómo probarla. Al terminar, actualiza su fila en el mismo Pull Request.
 1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
    - Lee primero [`backend/README.md`](./backend/README.md): dueños de cada archivo, plantilla de endpoint y reglas de la casa (errores con `validation.py`, imágenes con `media.py`, tareas periódicas con `jobs.py`, dinero solo con `finance.py`, pruebas con `tests/apoyo.py`).

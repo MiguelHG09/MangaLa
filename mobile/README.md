@@ -4,7 +4,7 @@ App Lector (`M1` a `M11`) en **React Native + Expo SDK 54 + expo-router**, separ
 Se conecta al backend FastAPI + PostgreSQL 16 del Raspberry Pi a través del Worker de Cloudflare:
 `https://mangala.miguelhg09.workers.dev/api` (funciona desde cualquier red).
 
-> Qué pantallas ya funcionan, qué falta y qué endpoints existen para conectar cada una: [`ESTADO_DEL_PROYECTO.md`](../ESTADO_DEL_PROYECTO.md) (secciones 3.3 y 4.3).
+> Qué pantallas ya funcionan, qué falta y qué endpoints existen para conectar cada una: [`docs/ESTADO_DEL_PROYECTO.md`](../docs/ESTADO_DEL_PROYECTO.md) (secciones 3.3 y 4.3).
 
 ---
 
@@ -65,8 +65,9 @@ mobile/
 | **M3** Torneo | Real: ranking por liga (`/api/reader/tournament`). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Tokens, calificaciones y preventa (`/api/works/{id}`). |
 | **M7** Comunidad | Joyas ocultas reales; #Tags, reseñas y listas: pendiente. |
-| **M8** Pasaporte | Cuenta real y cerrar sesión; Top 4 y medallas: pendiente. |
-| **M5, M6, M9, M10, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
+| **M8** Pasaporte | Real: cuenta, cerrar sesión, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |
+| **M10** Billetera | Real: paquetes de Tokens, Pase MangaLa, preventas y recibos (pago simulado). |
+| **M5, M6, M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
 
 ## Cambiar la paleta de colores
 

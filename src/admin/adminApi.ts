@@ -206,6 +206,21 @@ export interface DashboardSnapshot {
   revenue: RevenueRow[];
   payouts: PayoutRow[];
   escrow: EscrowCampaign | null;
+  /** Todas las preventas (abiertas primero) para la lista de SA1. */
+  campaigns: EscrowCampaign[];
+}
+
+function toEscrow(presale: Json): EscrowCampaign {
+  return {
+    id: presale.id != null ? Number(presale.id) : null,
+    closesAt: presale.closes_at ? String(presale.closes_at) : null,
+    title: String(presale.edition_title ?? "Preventa física"),
+    reservedCopies: Number(presale.reserved_copies ?? 0),
+    goalCopies: Number(presale.goal_copies ?? 100),
+    unitPriceUsd: Number(presale.unit_price_usd ?? 12),
+    status: String(presale.escrow_status ?? "COLLECTING_IN_ESCROW"),
+    partner: String(presale.printing_partner ?? "Imprenta aliada"),
+  };
 }
 
 function splitStream(stream: string): { title: string; rule: string } {
@@ -248,18 +263,8 @@ export async function fetchDashboard(): Promise<DashboardSnapshot> {
         requestedAt: formatDateTime(w.requested_at),
       };
     }),
-    escrow: presale
-      ? {
-          id: presale.id != null ? Number(presale.id) : null,
-          closesAt: presale.closes_at ? String(presale.closes_at) : null,
-          title: String(presale.edition_title ?? "Preventa física"),
-          reservedCopies: Number(presale.reserved_copies ?? 0),
-          goalCopies: Number(presale.goal_copies ?? 100),
-          unitPriceUsd: Number(presale.unit_price_usd ?? 12),
-          status: String(presale.escrow_status ?? "COLLECTING_IN_ESCROW"),
-          partner: String(presale.printing_partner ?? "Imprenta aliada"),
-        }
-      : null,
+    escrow: presale ? toEscrow(presale) : null,
+    campaigns: Array.isArray(data?.presale_campaigns) ? data.presale_campaigns.map(toEscrow) : [],
   };
 }
 
