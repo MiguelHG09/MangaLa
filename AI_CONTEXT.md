@@ -295,6 +295,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 ## 8. Guía Paso a Paso para Cuando un Compañero Trabaje una HU con IA
 
+0. **Revisa el avance:** [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md) dice qué ya funciona y qué falta en tu HU, y cómo probarla. Al terminar, actualiza su fila en el mismo Pull Request.
 1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
    - Lee primero [`backend/README.md`](./backend/README.md): dueños de cada archivo, plantilla de endpoint y reglas de la casa (errores con `validation.py`, imágenes con `media.py`, tareas periódicas con `jobs.py`, dinero solo con `finance.py`, pruebas con `tests/apoyo.py`).

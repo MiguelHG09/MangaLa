@@ -15,3 +15,4 @@
 - [ ] No expongo datos privados (teléfono, banco, correo, saldo) en rutas públicas.
 - [ ] Respeté el contenido oculto por moderación y el candado +16.
 - [ ] Actualicé `AI_CONTEXT.md` si agregué rutas o reglas.
+- [ ] Actualicé la fila de mi HU en `ESTADO_DEL_PROYECTO.md`.

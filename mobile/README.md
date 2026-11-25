@@ -4,6 +4,8 @@ App Lector (`M1` a `M11`) en **React Native + Expo SDK 54 + expo-router**, separ
 Se conecta al backend FastAPI + PostgreSQL 16 del Raspberry Pi a través del Worker de Cloudflare:
 `https://mangala.miguelhg09.workers.dev/api` (funciona desde cualquier red).
 
+> Qué pantallas ya funcionan, qué falta y qué endpoints existen para conectar cada una: [`ESTADO_DEL_PROYECTO.md`](../ESTADO_DEL_PROYECTO.md) (secciones 3.3 y 4.3).
+
 ---
 
 ## Cómo ejecutarla en tu celular con Expo Go

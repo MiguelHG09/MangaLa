@@ -8,6 +8,9 @@
 
 Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravity**, **Claude Code**, **Cursor** o **GitHub Copilot** asistiendo a un integrante del equipo en una Historia de Usuario), **lee primero [`AI_CONTEXT.md`](./AI_CONTEXT.md)**. Ahí se encuentra el **100% del contexto técnico, reglas de negocio, diseño visual, las 44 tablas en 3FN, todos los endpoints y el desglose de las 38 Historias de Usuario**.
 
+> **¿Quieres probar MangaLa o saber en qué vamos?** Abre **[`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md)**:
+> qué funciona y qué falta HU por HU, cómo probar cada flujo (web, celular y backend local) y los pendientes de cada integrante.
+
 ---
 
 ## 1. Enlaces en Vivo e Infraestructura Desplegada
@@ -287,14 +290,16 @@ Si dos personas crean migraciones en paralelo, Alembic avisará de "multiple hea
 
 ## 6. Planeación de Épicas y Distribución para el Equipo de 4 Integrantes
 
-El proyecto comprende **10 Épicas** y **38 Historias de Usuario (`HU-01` a `HU-38`)** organizadas en **3 Sprints** para 4 desarrolladores trabajando en paralelo:
+El proyecto comprende **10 Épicas** y **38 Historias de Usuario (`HU-01` a `HU-38`)** organizadas en **3 Sprints** para 4 integrantes trabajando en paralelo, divididos por capa:
 
-| Integrante | Rol en el Equipo | Vistas y Módulos Asignados | Épicas / Historias de Usuario |
+| Integrante | Rol en el Equipo | Qué le toca | Historias de Usuario |
 | :--- | :--- | :--- | :--- |
-| **Dev 1 (Coordinador / Infra & SuperAdmin)** | Arquitectura, BD 3FN, Motor Financiero y Consola SuperAdmin | `W1`, `W2`, `W6`, `M10`, `SA1–SA5` (`admin_router.py`, `payments_router.py`, `auth_router.py`) | `EP-01`, `EP-02`, `EP-03`, `EP-10` (`HU-01` a `HU-11`, `HU-34` a `HU-38`) |
-| **Dev 2 (Líder Web Studio Editorial)** | Creación de Obras, Conversión WebP sin PDF, Embudo Pág 01-18, Duplas y Glosario | `W3`, `W4`, `W5A`, `W7` (`works_router.py`) | `EP-04`, `EP-07` (`HU-12` a `HU-16`, `HU-24` a `HU-26`) |
-| **Dev 3 (Líder Lector Móvil & Torneo)** | Home Móvil, Lector Inmersivo, Telemetría *Proof-of-Read* y Votación del Torneo | `M2`, `M3`, `M4`, `M5A`, `M6` (`reader_router.py`) | `EP-05`, `EP-06` (`HU-17` a `HU-23`) |
-| **Dev 4 (Líder Comunidad, Pasaporte & Offline)** | Buscador por `#Tags`, *Joyas Ocultas*, *Spoiler-Blur*, Pasaporte Top 4 y Bóveda AES-256 | `M1`, `M7`, `M8`, `M9`, `M11` | `EP-08`, `EP-09` (`HU-27` a `HU-33`) |
+| **Miguel — Dev 1 (Coordinador / Infra & SuperAdmin)** | Arquitectura, BD 3FN, Raspberry Pi y CI/CD, Motor Financiero, Consola SuperAdmin y reglas compartidas del backend | Backend y pantallas de sus HU: `W1`, `W2`, `W6`, `M1`, `M10`, `SA1–SA5` (`auth_router.py`, `payments_router.py`, `admin_router.py`, `public_router.py`, `reports_router.py`, `finance.py`, `validation.py`, `media.py`, `jobs.py`) | `HU-01` a `HU-11`, `HU-34` a `HU-38` |
+| **Abraham — Dev 2 (Backend)** | Obras y capítulos, lector y telemetría, torneo y votos, comunidad, Pasaporte y offline | `works_router.py`, `reader_router.py` y el futuro `community_router.py` ([guía del backend](./backend/README.md)) | Backend de `HU-12` a `HU-33` |
+| **Hugo (Frontend Web)** | Mangala Web Studio editorial | `W3`, `W4`, `W5A`, `W7` (`src/web/StudioViews.tsx`) | Pantallas de `HU-12` a `HU-16` y `HU-24` a `HU-26` |
+| **Sofía (Frontend Móvil)** | App del lector en React Native + Expo | Todas las pantallas `M1–M11` (`mobile/`) | Pantallas de `HU-17` a `HU-33` (y mantenimiento de `M1` y `M10`) |
+
+El avance real de cada HU está en [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md).
 
 ---
 
