@@ -69,6 +69,7 @@ class User(SQLModel, table=True):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint("role IN ('READER', 'MANGALA', 'SUPERADMIN')", name="ck_users_role"),
+        CheckConstraint("status IN ('ACTIVE', 'SUSPENDED', 'DELETED')", name="ck_users_status"),
         CheckConstraint("reader_font_size BETWEEN 14 AND 24", name="ck_users_font_size"),
     )
 
@@ -102,6 +103,9 @@ class MangalaProfile(SQLModel, table=True):
     """W2 / W6 / M9: Perfil público + datos de regalías del creador (1:1 con users)."""
 
     __tablename__ = "mangala_profiles"
+    __table_args__ = (
+        CheckConstraint("verification_status IN ('PENDING', 'VERIFIED', 'REJECTED')", name="ck_mangala_profiles_kyc"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="users.id", unique=True, index=True)
@@ -117,6 +121,8 @@ class MangalaProfile(SQLModel, table=True):
     verification_status: str = Field(default="PENDING")  # PENDING | VERIFIED | REJECTED
     verified_by_admin_id: Optional[int] = Field(default=None, foreign_key="users.id")
     verified_at: Optional[datetime] = Field(default=None)
+    # Motivo que escribió el SuperAdmin al aprobar o rechazar el KYC (SA5); el autor lo ve en W2P y W6.
+    kyc_review_note: Optional[str] = Field(default=None)
     open_to_collab: bool = Field(default=False)  # M9: "Abierto a Dupla Creativa"
     collab_status: str = Field(default="CERRADO")
     # ABIERTO_GUIONISTA | ABIERTO_ILUSTRADOR | CERRADO (HU-04 / M9)
@@ -158,6 +164,10 @@ class Work(SQLModel, table=True):
         CheckConstraint(
             "publication_status IN ('ONGOING', 'COMPLETED', 'HIATUS')",
             name="ck_works_publication_status",
+        ),
+        CheckConstraint(
+            "moderation_status IN ('DRAFT', 'IN_REVIEW', 'PUBLISHED', 'REJECTED', 'SUSPENDED')",
+            name="ck_works_moderation_status",
         ),
     )
 
@@ -459,6 +469,14 @@ class TournamentEdition(SQLModel, table=True):
     """SA3: Concurso mensual creado por el SuperAdmin con fechas y reglas antifraude."""
 
     __tablename__ = "tournament_editions"
+    __table_args__ = (
+        CheckConstraint("status IN ('SCHEDULED', 'ACTIVE', 'CLOSED', 'CANCELLED')", name="ck_tournaments_status"),
+        CheckConstraint("league IN ('NOVATOS', 'SERIALIZADOS', 'ABIERTA')", name="ck_tournaments_league"),
+        CheckConstraint(
+            "format IN ('ALL', 'MANGA_COMIC', 'WEBTOON_VERTICAL', 'NOVELA_LIGERA', 'ONE_SHOT')",
+            name="ck_tournaments_format",
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str  # Torneo Mensual Noviembre 2026 — Liga Serializados
@@ -722,6 +740,14 @@ class ContentReport(SQLModel, table=True):
     """SA2 / M7 (HU-28, HU-35): Reportes de reseñas, comentarios u obras para la cola de moderación."""
 
     __tablename__ = "content_reports"
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'RESOLVED_HIDDEN', 'RESOLVED_KEPT')", name="ck_reports_status"),
+        CheckConstraint("target_type IN ('REVIEW', 'PAGE_COMMENT', 'WORK', 'CURATED_LIST')", name="ck_reports_target_type"),
+        CheckConstraint(
+            "reason IN ('SPOILER_SIN_MARCAR', 'ACOSO', 'PLAGIO', 'CONTENIDO_PROHIBIDO', 'OTRO')",
+            name="ck_reports_reason",
+        ),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     reporter_user_id: int = Field(foreign_key="users.id", index=True)
@@ -732,6 +758,7 @@ class ContentReport(SQLModel, table=True):
     status: str = Field(default="OPEN", index=True)  # OPEN | RESOLVED_HIDDEN | RESOLVED_KEPT
     resolved_by_admin_id: Optional[int] = Field(default=None, foreign_key="users.id")
     resolved_at: Optional[datetime] = Field(default=None)
+    resolution_note: Optional[str] = Field(default=None)  # Decisión del SuperAdmin en SA2
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

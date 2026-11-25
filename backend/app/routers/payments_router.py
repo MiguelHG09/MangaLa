@@ -573,7 +573,11 @@ def get_creator_finance(
     ).all()
 
     blocked = ""
-    if profile.verification_status != "VERIFIED":
+    if profile.verification_status == "REJECTED":
+        blocked = ("Tu verificación KYC fue rechazada"
+                   + (f": {profile.kyc_review_note.rstrip('.')}" if profile.kyc_review_note else "")
+                   + ". Corrige tu cuenta bancaria o tu teléfono en 'Mi perfil Mangala' y volverá a revisión.")
+    elif profile.verification_status != "VERIFIED":
         blocked = "Tu verificación KYC está pendiente: el SuperAdmin debe aprobarla (SA5) antes de tu primer retiro."
     elif balance["available_usd"] < min_payout:
         blocked = f"El retiro mínimo es ${min_payout:.2f} USD."
@@ -616,6 +620,8 @@ def request_local_bank_withdrawal(
     found = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
     if not found:
         raise HTTPException(status_code=403, detail="Activa tu perfil Mangala en W2 para solicitar retiros.")
+    if found.verification_status == "REJECTED":
+        raise HTTPException(status_code=403, detail="Tu verificación KYC fue rechazada: corrige tus datos en 'Mi perfil Mangala'.")
     if found.verification_status != "VERIFIED":
         raise HTTPException(status_code=403, detail="Tu verificación KYC está pendiente: no puedes retirar todavía.")
     profile = finance.lock_profile(session, found.id)

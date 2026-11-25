@@ -8,6 +8,9 @@
 
 Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravity**, **Claude Code**, **Cursor** o **GitHub Copilot** asistiendo a un integrante del equipo en una Historia de Usuario), **lee primero [`AI_CONTEXT.md`](./AI_CONTEXT.md)**. Ahí se encuentra el **100% del contexto técnico, reglas de negocio, diseño visual, las 44 tablas en 3FN, todos los endpoints y el desglose de las 38 Historias de Usuario**.
 
+> **¿Quieres probar MangaLa o saber en qué vamos?** Abre **[`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md)**:
+> qué funciona y qué falta HU por HU, cómo probar cada flujo (web, celular y backend local) y los pendientes de cada integrante.
+
 ---
 
 ## 1. Enlaces en Vivo e Infraestructura Desplegada
@@ -35,7 +38,7 @@ Al levantar el contenedor por primera vez, la base de datos se inicializa y siem
 Además existen cuentas de autores y lectores del ecosistema centroamericano (todas con `SEED_DEMO_PASSWORD`):
 - `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
 - `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* (novela con texto real), del one-shot *Luz de Lempira* (Liga Novatos) y co-autora en *Smart Split* (`50% / 50%`).
-- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC en estado `PENDING` para probar verificación en `SA5`.
+- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
 - `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras (tiene "Continuar leyendo", votos y estantería).
 - `@joven_lector` (`joven.hn@mangala.lat`) — Lector de **15 años**: sirve para probar el candado `+16` (no ve las obras `PLUS_16`).
 
@@ -124,6 +127,7 @@ MangaLa/
 │   └── index.ts                        # Worker de Cloudflare: sirve el Web Studio y reenvía /api y /media al RPi (Workers VPC)
 │
 ├── backend/                            # [BACKEND] FastAPI + PostgreSQL 16 (3FN) en Raspberry Pi
+│   ├── README.md                       # Guía del backend: dueños, plantilla de endpoint, reglas de la casa y pruebas
 │   ├── Dockerfile                      # Python 3.12-slim + Pillow (WebP)
 │   ├── requirements.txt                # FastAPI, SQLModel, Alembic, Psycopg2, PyJWT, Bcrypt, Pillow
 │   ├── alembic.ini                     # Configuración de las migraciones (ver "Cambiar la base de datos")
@@ -137,8 +141,12 @@ MangaLa/
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
 │       ├── visibility.py               # Reglas de visibilidad: perfil público del autor, candado +16, caps. gratis
+│       ├── validation.py               # Reglas compartidas: errores en español, validación, bitácora, anti-spam
+│       ├── media.py                    # Subida segura de imágenes (límites, sin EXIF, WebP con nombre aleatorio)
+│       ├── jobs.py                     # Tareas automáticas: torneos que inician, preventas vencidas (y las de Dev 2)
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
+│           ├── reports_router.py       # Reportes de la comunidad (M7 / W5) → cola de moderación de SA2
 │           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
 │           ├── works_router.py         # Catálogo 3FN, Creación de Obra, Bloqueo de PDF, Conversión WebP + SHA-256
 │           ├── reader_router.py        # Telemetría Proof-of-Read (>=75% y >=45s), Voto Verificado y Embudo Pág 01-18
@@ -254,10 +262,10 @@ erDiagram
 *(Nota: son 44 clases declaradas en [`backend/app/models.py`](./backend/app/models.py); PostgreSQL además tiene la tabla interna `alembic_version`, que guarda qué migraciones ya se aplicaron).*
 
 ### Reglas que impone la propia base de datos
-Estas reglas viven en PostgreSQL (migración `0001_esquema_v4`), así que se cumplen aunque un router tenga un error:
+Estas reglas viven en PostgreSQL (migraciones `0001_esquema_v4`, `0002_motor_financiero` y `0003_moderacion_y_seguridad`), así que se cumplen aunque un router tenga un error:
 - **Fecha de nacimiento inmutable (HU-01):** el trigger `trg_users_guard` rechaza cualquier cambio de `users.birth_date` y recalcula `is_over_16` solo, a partir de la fecha.
 - **Libros solo de inserción:** `token_ledger`, `creator_earnings` y `security_audit_logs` no aceptan `UPDATE` ni `DELETE` (triggers `trg_<tabla>_append_only`). Para corregir un movimiento se inserta otro que lo compense.
-- **Valores válidos (`CHECK`):** rol del usuario, tamaño de letra del lector (14–24), clasificación de edad, formato y estado de publicación de la obra, estrellas del voto (0.5–5.0), plan y estado de la suscripción, estantería, y que el *Smart Split* sume 100 %.
+- **Valores válidos (`CHECK`):** rol y estado de la cuenta, estado KYC, tamaño de letra del lector (14–24), clasificación de edad, formato, estado de publicación y estado editorial de la obra, estrellas del voto (0.5–5.0), plan y estado de la suscripción, estantería, reportes de contenido (tipo, motivo y estado), torneos (liga, formato y estado), pedidos y retiros, y que el *Smart Split* sume 100 %.
 - **Unicidad (`UNIQUE`):** un voto por lector, obra y torneo; un "me gusta" por reseña; una reacción por lista; una estantería por obra; seguir a un autor una sola vez; un tomo comprado una sola vez.
 
 ### Cambiar la base de datos (migraciones)
@@ -269,9 +277,9 @@ Pasos para agregar o cambiar una tabla o columna:
 1. Cambia el modelo en `backend/app/models.py`.
 2. Levanta tu entorno local (`docker compose up -d db backend`) y genera la migración comparando el modelo con la base:
    ```bash
-   docker compose exec backend alembic revision --autogenerate --rev-id 0002 -m "agrega x"
+   docker compose exec backend alembic revision --autogenerate --rev-id 0004 -m "agrega x"
    ```
-   El archivo aparece en `backend/app/migrations/versions/0002_agrega_x.py` (la carpeta `app` está montada en el contenedor). Usa números seguidos (`0002`, `0003`…) en `--rev-id` para que el orden se entienda a simple vista.
+   El archivo aparece en `backend/app/migrations/versions/0004_agrega_x.py` (la carpeta `app` está montada en el contenedor). Usa el siguiente número libre en `--rev-id` (la última es `0003_moderacion_y_seguridad`) para que el orden se entienda a simple vista.
 3. **Revisa el archivo generado.** Alembic no detecta triggers, renombres de columnas ni datos que haya que mover; eso se escribe a mano con `op.execute("...")`. Si agregas una columna obligatoria a una tabla con datos, dale un `server_default`.
 4. Aplica y prueba en local: `docker compose exec backend alembic upgrade head` (o reinicia el backend). Para confirmar que el modelo y la base coinciden: `docker compose exec backend alembic check`.
 5. Haz commit de **los dos archivos** (`models.py` y la migración) en tu rama y abre el Pull Request. Al fusionarlo, el Pi se actualiza solo.
@@ -282,14 +290,16 @@ Si dos personas crean migraciones en paralelo, Alembic avisará de "multiple hea
 
 ## 6. Planeación de Épicas y Distribución para el Equipo de 4 Integrantes
 
-El proyecto comprende **10 Épicas** y **38 Historias de Usuario (`HU-01` a `HU-38`)** organizadas en **3 Sprints** para 4 desarrolladores trabajando en paralelo:
+El proyecto comprende **10 Épicas** y **38 Historias de Usuario (`HU-01` a `HU-38`)** organizadas en **3 Sprints** para 4 integrantes trabajando en paralelo, divididos por capa:
 
-| Integrante | Rol en el Equipo | Vistas y Módulos Asignados | Épicas / Historias de Usuario |
+| Integrante | Rol en el Equipo | Qué le toca | Historias de Usuario |
 | :--- | :--- | :--- | :--- |
-| **Dev 1 (Coordinador / Infra & SuperAdmin)** | Arquitectura, BD 3FN, Motor Financiero y Consola SuperAdmin | `W1`, `W2`, `W6`, `M10`, `SA1–SA5` (`admin_router.py`, `payments_router.py`, `auth_router.py`) | `EP-01`, `EP-02`, `EP-03`, `EP-10` (`HU-01` a `HU-11`, `HU-34` a `HU-38`) |
-| **Dev 2 (Líder Web Studio Editorial)** | Creación de Obras, Conversión WebP sin PDF, Embudo Pág 01-18, Duplas y Glosario | `W3`, `W4`, `W5A`, `W7` (`works_router.py`) | `EP-04`, `EP-07` (`HU-12` a `HU-16`, `HU-24` a `HU-26`) |
-| **Dev 3 (Líder Lector Móvil & Torneo)** | Home Móvil, Lector Inmersivo, Telemetría *Proof-of-Read* y Votación del Torneo | `M2`, `M3`, `M4`, `M5A`, `M6` (`reader_router.py`) | `EP-05`, `EP-06` (`HU-17` a `HU-23`) |
-| **Dev 4 (Líder Comunidad, Pasaporte & Offline)** | Buscador por `#Tags`, *Joyas Ocultas*, *Spoiler-Blur*, Pasaporte Top 4 y Bóveda AES-256 | `M1`, `M7`, `M8`, `M9`, `M11` | `EP-08`, `EP-09` (`HU-27` a `HU-33`) |
+| **Miguel — Dev 1 (Coordinador / Infra & SuperAdmin)** | Arquitectura, BD 3FN, Raspberry Pi y CI/CD, Motor Financiero, Consola SuperAdmin y reglas compartidas del backend | Backend y pantallas de sus HU: `W1`, `W2`, `W6`, `M1`, `M10`, `SA1–SA5` (`auth_router.py`, `payments_router.py`, `admin_router.py`, `public_router.py`, `reports_router.py`, `finance.py`, `validation.py`, `media.py`, `jobs.py`) | `HU-01` a `HU-11`, `HU-34` a `HU-38` |
+| **Abraham — Dev 2 (Backend)** | Obras y capítulos, lector y telemetría, torneo y votos, comunidad, Pasaporte y offline | `works_router.py`, `reader_router.py` y el futuro `community_router.py` ([guía del backend](./backend/README.md)) | Backend de `HU-12` a `HU-33` |
+| **Hugo (Frontend Web)** | Mangala Web Studio editorial | `W3`, `W4`, `W5A`, `W7` (`src/web/StudioViews.tsx`) | Pantallas de `HU-12` a `HU-16` y `HU-24` a `HU-26` |
+| **Sofía (Frontend Móvil)** | App del lector en React Native + Expo | Todas las pantallas `M1–M11` (`mobile/`) | Pantallas de `HU-17` a `HU-33` (y mantenimiento de `M1` y `M10`) |
+
+El avance real de cada HU está en [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md).
 
 ---
 

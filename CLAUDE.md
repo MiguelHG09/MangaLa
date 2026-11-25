@@ -1,6 +1,7 @@
 # Instrucciones para Claude / Cursor (`CLAUDE.md`)
 
 Lee siempre [`AI_CONTEXT.md`](./AI_CONTEXT.md) antes de modificar cualquier archivo del proyecto **MangaLa**.
+Para saber qué ya funciona y qué falta en cada HU, lee [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md); si terminas o cambias una HU, actualiza su fila ahí. Si tocas el backend, sigue [`backend/README.md`](./backend/README.md).
 
 - **Documento Maestro de Contexto:** [`AI_CONTEXT.md`](./AI_CONTEXT.md) contiene el 100% de las reglas de negocio, el esquema relacional en Tercera Forma Normal (`3FN` con 44 tablas en PostgreSQL 16, creadas por migraciones de Alembic), los endpoints de FastAPI, el sistema de diseño `Jade Ancestral Inmersivo` y el mapa de las 38 Historias de Usuario (`HU-01` a `HU-38`).
 - **Cuentas de Prueba en Base de Datos:**

@@ -19,13 +19,14 @@ import secrets
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, ConfigDict, EmailStr
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from .. import finance
+from ..media import delete_uploaded, read_upload, save_image
 from ..auth import (
     JWT_SECRET,
     calculate_is_over_16,
@@ -176,13 +177,29 @@ def validate_password(password: str, username: str = "") -> None:
         _bad("La contraseña no puede ser igual a tu nombre de usuario.")
 
 
+MEDIA_PATH_RE = re.compile(r"^/media/[A-Za-z0-9_\-./]+\.(webp|png|jpg|jpeg)$")
+
+
 def validate_media_url(value: Optional[str], field: str) -> Optional[str]:
+    """
+    Solo imágenes guardadas en MangaLa (/media/...). Los enlaces externos no se aceptan: no pasan por la
+    limpieza de media.py (EXIF, formato, tamaño) y exponen la IP de los lectores a otros servidores.
+    Para subir una imagen nueva: POST /api/auth/me/media.
+    """
     if value is None or value == "":
         return None
     value = value.strip()
-    if not (value.startswith("/media/") or value.startswith("https://")) or len(value) > 300:
-        _bad(f"{field} debe ser una imagen subida a MangaLa (/media/...) o un enlace https://.")
+    if len(value) > 300 or ".." in value or not MEDIA_PATH_RE.match(value):
+        _bad(f"{field}: sube la imagen con el botón de subir (POST /api/auth/me/media); no se aceptan enlaces externos.")
     return value
+
+
+def _replace_media(owner, field: str, new_url: Optional[str]) -> None:
+    """Cambia avatar/banner y borra el archivo anterior si lo había subido el usuario."""
+    old = getattr(owner, field)
+    setattr(owner, field, new_url)
+    if old and old != new_url:
+        delete_uploaded(old)
 
 
 def validate_social(links: Dict[str, str]) -> Dict[str, str]:
@@ -487,7 +504,7 @@ def update_me(
         current_user.full_name = name
     for field in ("avatar_url", "banner_url"):
         if field in data:
-            setattr(current_user, field, validate_media_url(data[field], field))
+            _replace_media(current_user, field, validate_media_url(data[field], field))
     if "bio" in data:
         bio = (data["bio"] or "").strip()
         if len(bio) > 280:
@@ -513,6 +530,41 @@ def update_me(
     session.commit()
     session.refresh(current_user)
     return {"status": "updated", "user": current_user}
+
+
+@router.post("/me/media")
+async def upload_my_media(
+    file: UploadFile = File(...),
+    kind: str = Form("avatar"),
+    target: str = Form("account"),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    HU-04 / M8: sube tu avatar o banner (JPG, PNG o WebP; avatar hasta 5 MB, banner hasta 8 MB).
+    target=account → perfil de lector (M8) · target=mangala → perfil público de autor (W2P / M9).
+    La imagen se limpia y se guarda como WebP (media.py); la anterior se borra.
+    """
+    kind = (kind or "").strip().lower()
+    if kind not in ("avatar", "banner"):
+        _bad("Tipo de imagen no válido: usa avatar o banner.")
+    target = (target or "").strip().lower()
+    if target not in ("account", "mangala"):
+        _bad("Destino no válido: usa account (lector) o mangala (autor).")
+    owner = current_user
+    if target == "mangala":
+        owner = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
+        if not owner:
+            _bad("Primero activa tu perfil Mangala en W2.", status.HTTP_404_NOT_FOUND)
+
+    raw = await read_upload(file, kind)
+    saved = save_image(raw, kind)
+    _replace_media(owner, f"{kind}_url", saved.url)
+    session.add(owner)
+    session.commit()
+    session.refresh(owner)
+    key = "user" if target == "account" else "mangala_profile"
+    return {"status": "uploaded", "url": saved.url, "width": saved.width, "height": saved.height, key: owner}
 
 
 # ==============================================================================
@@ -714,7 +766,7 @@ def update_mangala_profile(
         profile.bio = bio
     for field in ("avatar_url", "banner_url"):
         if field in data:
-            setattr(profile, field, validate_media_url(data[field], field))
+            _replace_media(profile, field, validate_media_url(data[field], field))
     if data.get("social_links") is not None:
         profile.social_links = validate_social(data["social_links"])
 
@@ -728,11 +780,13 @@ def update_mangala_profile(
             profile.bank_account_masked, bank_changed = masked, True
     if data.get("bank_currency") is not None and data["bank_currency"].upper() != profile.bank_currency:
         profile.bank_currency, bank_changed = data["bank_currency"].upper(), True
-    if bank_changed and profile.verification_status == "VERIFIED":
+    if bank_changed and profile.verification_status in ("VERIFIED", "REJECTED"):
+        previous_kyc = profile.verification_status
         profile.verification_status = "PENDING"
         kyc_reset = True
         _audit(session, "BANK_DETAILS_CHANGED", current_user.id,
-               f"{profile.pen_name} cambió su cuenta de cobro: KYC vuelve a revisión antes del próximo retiro.", "WARN")
+               f"{profile.pen_name} cambió su cuenta de cobro: KYC {previous_kyc} vuelve a revisión antes del próximo retiro.",
+               "WARN")
 
     if data.get("phone_e164") is not None:
         phone = normalize_phone(data["phone_e164"])
@@ -744,6 +798,10 @@ def update_mangala_profile(
                 _bad("Ese teléfono ya está registrado en otra cuenta (1 teléfono = 1 cuenta).", status.HTTP_409_CONFLICT)
             profile.phone_sms_verified = phone
             profile.phone_verified_at = otp.verified_at
+            if profile.verification_status == "REJECTED":
+                # Corrigió su teléfono después de un rechazo: el SuperAdmin vuelve a revisar su KYC (SA5).
+                profile.verification_status = "PENDING"
+                kyc_reset = True
             _audit(session, "PHONE_CHANGED", current_user.id, f"{profile.pen_name} cambió su teléfono a ****{phone[-4:]}.")
 
     session.add(profile)

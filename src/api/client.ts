@@ -292,6 +292,8 @@ export interface MangalaProfileData {
   bank_account_masked: string;
   bank_currency: string;
   verification_status: "PENDING" | "VERIFIED" | "REJECTED";
+  /** Motivo que dejó el SuperAdmin al decidir el KYC (SA5); se muestra si fue rechazado. */
+  kyc_review_note?: string | null;
   collab_status: CollabStatus;
   open_to_collab: boolean;
   avatar_url?: string | null;
@@ -446,6 +448,26 @@ export interface UploadChapterResult {
 }
 
 /** HU-14 / HU-15 · W5A: POST /api/works/{work_id}/chapters (multipart; el servidor rechaza PDF con HTTP 400). */
+export interface UploadedImage {
+  status: "uploaded";
+  url: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * HU-04: sube avatar o banner (JPG, PNG o WebP; avatar hasta 5 MB, banner hasta 8 MB).
+ * El servidor la limpia (sin EXIF), la reescala y la guarda como WebP; borra la anterior.
+ * target "mangala" = perfil público de autor (W2P / M9); "account" = perfil de lector (M8).
+ */
+export function uploadMyMedia(file: File, kind: "avatar" | "banner", target: "mangala" | "account") {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("kind", kind);
+  form.append("target", target);
+  return apiRequest<UploadedImage>("/api/auth/me/media", { method: "POST", body: form });
+}
+
 export function uploadChapter(workId: number, form: FormData) {
   return apiRequest<UploadChapterResult>(`/api/works/${workId}/chapters`, {
     method: "POST",

@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 from sqlmodel import Session, select
 
+from . import jobs
 from .database import engine, get_session, init_db_and_seed
 from .models import User
 from .routers import (
@@ -21,6 +23,7 @@ from .routers import (
     payments_router,
     public_router,
     reader_router,
+    reports_router,
     works_router,
 )
 
@@ -58,7 +61,11 @@ async def lifespan(app: FastAPI):
     creadas = ensure_demo_media()
     if creadas:
         print(f"[MangaLa] Imágenes de ejemplo generadas en /media: {creadas}", flush=True)
+    # Tareas automáticas (app/jobs.py): torneos que inician, preventas vencidas, etc.
+    scheduler = asyncio.create_task(jobs.scheduler_loop()) if jobs.enabled() else None
     yield
+    if scheduler:
+        scheduler.cancel()
 
 
 app = FastAPI(
@@ -107,6 +114,7 @@ app.include_router(payments_router.router)
 app.include_router(works_router.router)
 app.include_router(reader_router.router)
 app.include_router(admin_router.router)
+app.include_router(reports_router.router)
 
 ETIQUETA_SISTEMA = "0. Healthcheck, Esquema 3FN (44 Tablas) & Auto-Deploy (RPi)"
 

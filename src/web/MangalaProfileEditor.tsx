@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { Badge, Button, Icon } from "../components/ui";
 import { BANKS_BY_COUNTRY, COLLAB_OPTIONS, LOCAL_CURRENCY, PHONE_PREFIX, ROLES } from "./MangalaActivation";
+import { ImageUploadField } from "./ImageUploadField";
 import { PhoneOtp } from "./PhoneOtp";
 import { StudioSession, StudioSidebar, type WebView } from "./StudioViews";
 
@@ -144,6 +145,21 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
           </div>
         )}
 
+        {profile?.verification_status === "REJECTED" && (
+          <div className="form-alert form-alert-error" role="status">
+            <Icon name="alert-triangle" size={18} />
+            <div>
+              <b>Tu verificación KYC fue rechazada</b>
+              <span>
+                {profile.kyc_review_note
+                  ? `Motivo: ${profile.kyc_review_note}`
+                  : "El equipo de MangaLa no pudo verificar tus datos."}{" "}
+                Corrige tu cuenta bancaria o tu teléfono aquí y tu KYC volverá a revisión.
+              </span>
+            </div>
+          </div>
+        )}
+
         {profile && (
           <section className="card login-card">
             <div className="login-column">
@@ -193,14 +209,8 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
                 <small>{bio.length}/280</small>
               </label>
               <div className="two-fields">
-                <label className="web-field">
-                  <span>Avatar (ruta /media/… o https://)</span>
-                  <input value={avatarUrl} onChange={(e) => setAvatarUrl(e.target.value)} />
-                </label>
-                <label className="web-field">
-                  <span>Banner (ruta /media/… o https://)</span>
-                  <input value={bannerUrl} onChange={(e) => setBannerUrl(e.target.value)} />
-                </label>
+                <ImageUploadField label="Avatar" kind="avatar" target="mangala" value={avatarUrl} onChange={setAvatarUrl} />
+                <ImageUploadField label="Banner" kind="banner" target="mangala" value={bannerUrl} onChange={setBannerUrl} />
               </div>
               <div className="two-fields">
                 {SOCIAL.map((s) => (

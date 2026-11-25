@@ -25,11 +25,14 @@ from sqlmodel import Session, select
 
 from .models import (
     CommerceOrder,
+    CommerceOrderItem,
     Country,
     CreatorEarning,
     CreatorPayoutWithdrawal,
     MangalaProfile,
     PlatformPricingConfig,
+    PresaleCampaign,
+    SecurityAuditLog,
     SmartSplitContract,
     Subscription,
     TokenLedger,
@@ -63,6 +66,7 @@ DEFAULTS: Dict[str, float] = {
     "SUBSCRIPTION_DAYS": 30,
     "EXCHANGE_RATE_HNL": 24.75,
     "WELCOME_BONUS_TOKENS": 120,
+    "PRESALE_UNIT_USD": 12.00,
 }
 
 PLANS = {
@@ -381,3 +385,57 @@ def active_subscription(session: Session, user: User, plan: str) -> Optional[Sub
             Subscription.current_period_end > now,
         )
     ).first()
+
+
+# ------------------------------------------------------------------------------
+# Cierre de preventas de Balam Escrow (HU-07) — lo usan SA1 y la tarea automática
+# ------------------------------------------------------------------------------
+def settle_presale(session: Session, campaign: PresaleCampaign, actor_user_id: Optional[int]) -> Dict[str, object]:
+    """
+    Cierra una preventa YA BLOQUEADA (with_for_update). No hace commit.
+    - Meta alcanzada → IN_PRINTING: los pedidos pasan a COMPLETED (orden a la imprenta).
+    - Meta no alcanzada → REFUNDED: reembolso del 100 % y se insertan ganancias negativas que
+      compensan las de cada pedido (creator_earnings es de solo inserción).
+    actor_user_id=None significa que lo cerró la tarea automática al vencer el plazo.
+    """
+    now = datetime.utcnow()
+    goal_reached = campaign.reserved_copies >= campaign.goal_copies
+    order_ids = session.exec(
+        select(CommerceOrderItem.order_id).where(CommerceOrderItem.presale_campaign_id == campaign.id)
+    ).all()
+    orders = session.exec(
+        select(CommerceOrder).where(CommerceOrder.id.in_(list(set(order_ids))), CommerceOrder.escrow_status == "HELD_ESCROW")
+    ).all() if order_ids else []
+
+    refunded_usd = 0.0
+    if goal_reached:
+        campaign.escrow_status = "IN_PRINTING"
+        for order in orders:
+            order.escrow_status = "COMPLETED"
+            session.add(order)
+    else:
+        campaign.escrow_status = "REFUNDED"
+        for order in orders:
+            order.escrow_status = "REFUNDED"
+            order.refunded_at = now
+            refunded_usd += order.total_usd
+            session.add(order)
+            for e in session.exec(
+                select(CreatorEarning).where(CreatorEarning.order_id == order.id, CreatorEarning.source_type == "PRESALE")
+            ).all():
+                session.add(CreatorEarning(
+                    mangala_profile_id=e.mangala_profile_id, source_type="PRESALE", work_id=e.work_id,
+                    order_id=order.id, gross_usd=-e.gross_usd, store_fee_usd=-e.store_fee_usd,
+                    platform_fee_usd=-e.platform_fee_usd, split_pct=e.split_pct, net_usd=-e.net_usd,
+                    available_at=e.available_at,
+                ))
+    session.add(campaign)
+    who = "SuperAdmin" if actor_user_id else "Cierre automático al vencer el plazo"
+    session.add(SecurityAuditLog(
+        actor_user_id=actor_user_id,
+        action="PRESALE_SETTLED",
+        severity="INFO" if goal_reached else "WARN",
+        details=f"{who}: preventa '{campaign.edition_title}' {campaign.reserved_copies}/{campaign.goal_copies} copias -> "
+                f"{campaign.escrow_status}. Pedidos: {len(orders)}. Reembolsado: ${refunded_usd:.2f} USD.",
+    ))
+    return {"status": campaign.escrow_status, "orders_affected": len(orders), "refunded_usd": usd(refunded_usd)}
