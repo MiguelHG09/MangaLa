@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+from datetime import datetime
 from io import BytesIO
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -23,12 +24,14 @@ from ..models import (
     ReadingTelemetry,
     SmartSplitContract,
     Tag,
+    TournamentEdition,
     TournamentEnrollment,
     TournamentVote,
     User,
     Work,
     WorkTag,
 )
+from ..validation import audit, bad
 from ..visibility import (
     is_age_blocked,
     is_author_or_admin,
@@ -592,3 +595,89 @@ def get_work_reviews(
             }
         )
     return {"rating": rating_summary(session, work.id), "reviews": reviews}
+
+
+class EnrollWorkRequest(BaseModel):
+    tournament_id: int
+
+
+@router.post("/{work_id}/enroll", status_code=status.HTTP_201_CREATED)
+def enroll_work_in_tournament(
+    work_id: int,
+    payload: EnrollWorkRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W4 / M3 (HU-21): Inscribe una obra publicada en una edición activa o programada del Torneo Mensual.
+    Valida autoría, estado publicado, compatibilidad de formato y reglas de liga.
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
+
+    if work.moderation_status != "PUBLISHED":
+        bad("Solo las obras publicadas pueden inscribirse en el Torneo.", status.HTTP_400_BAD_REQUEST)
+
+    tournament = session.get(TournamentEdition, payload.tournament_id)
+    if not tournament:
+        bad("Torneo no encontrado.", status.HTTP_404_NOT_FOUND)
+
+    now = datetime.utcnow()
+    if tournament.status not in ("ACTIVE", "SCHEDULED"):
+        bad(f"El torneo no está abierto para inscripciones (estado: {tournament.status}).", status.HTTP_400_BAD_REQUEST)
+
+    if now >= tournament.genre_freeze_at:
+        bad("El periodo de inscripciones ha concluido (congelación de catálogo activa).", status.HTTP_400_BAD_REQUEST)
+
+    # Validar formato
+    if tournament.format != "ALL" and work.format != tournament.format:
+        bad(f"Esta edición del torneo es exclusiva para formato {tournament.format} (la obra es {work.format}).", status.HTTP_400_BAD_REQUEST)
+
+    # Validar reglas de liga
+    if tournament.league == "NOVATOS":
+        if work.is_tournament_winner:
+            bad("Una obra ganadora de un torneo anterior no puede competir en Liga Novatos.", status.HTTP_400_BAD_REQUEST)
+    elif tournament.league == "SERIALIZADOS":
+        ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
+        if ch_count < 2 and work.format != "ONE_SHOT":
+            bad("Para competir en Liga Serializados la obra debe contar con al menos 2 capítulos.", status.HTTP_400_BAD_REQUEST)
+
+    # Validar que no esté ya inscrita
+    existing = session.exec(
+        select(TournamentEnrollment).where(
+            TournamentEnrollment.tournament_id == tournament.id,
+            TournamentEnrollment.work_id == work.id,
+        )
+    ).first()
+    if existing:
+        bad("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
+
+    enrollment = TournamentEnrollment(
+        tournament_id=tournament.id,
+        work_id=work.id,
+        verified_votes=0,
+        verified_readers=0,
+        retention_rate=0.0,
+        rating_avg=0.0,
+        editorial_score=0.0,
+        final_score=0.0,
+        enrolled_at=now,
+    )
+    session.add(enrollment)
+    audit(
+        session,
+        current_user.id,
+        "TOURNAMENT_WORK_ENROLLED",
+        f"Obra #{work.id} ('{work.title}') inscrita en Torneo #{tournament.id} ('{tournament.name}', Liga {tournament.league}).",
+    )
+    session.commit()
+    session.refresh(enrollment)
+    return {
+        "status": "enrolled",
+        "tournament_id": tournament.id,
+        "work_id": work.id,
+        "enrollment": enrollment,
+    }
+

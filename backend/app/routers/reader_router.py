@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -14,12 +15,14 @@ from ..models import (
     ChapterPage,
     ChapterUnlock,
     MangalaProfile,
+    PlatformPricingConfig,
     ReadingTelemetry,
     SmartSplitContract,
     TournamentEdition,
     TournamentEnrollment,
     TournamentVote,
     User,
+    UserBadge,
     Work,
 )
 from ..validation import bad, int_range, optional_text
@@ -45,6 +48,11 @@ MAX_REVIEW_CHARS = 2000
 MAX_TIP_TOKENS = 1000
 
 
+def _vote_config(session: Session, key: str, fallback: float) -> float:
+    row = session.exec(select(PlatformPricingConfig).where(PlatformPricingConfig.config_key == key)).first()
+    return float(row.numeric_value) if row is not None else fallback
+
+
 class TelemetryRequest(BaseModel):
     chapter_id: int
     last_page_read: int = 1
@@ -61,6 +69,7 @@ class VoteRequest(BaseModel):
     review_text: str = ""
     has_spoilers: bool = False
     tip_tokens: int = 0
+    device_fingerprint: Optional[str] = None
 
 
 def _is_work_collaborator(session: Session, work: Work, user: User) -> bool:
@@ -137,6 +146,7 @@ def record_reading_telemetry(
 @router.post("/vote")
 def cast_verified_vote(
     payload: VoteRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -145,6 +155,8 @@ def cast_verified_vote(
 
     El capítulo manda: `work_id` debe ser el de ese capítulo, la obra debe estar publicada y
     visible para el lector (candado +16) y el autor o co-autor no puede votar su propia obra.
+    Antifraude (HU-23): cupo mensual de votos (10 base + 3 con Pase MangaLa), 1 voto por obra
+    por edición de torneo, huella de dispositivo e IP, e insignia Cazatalentos (<100 votos).
     """
     stars = payload.stars
     if stars not in STAR_STEPS:
@@ -196,6 +208,47 @@ def cast_verified_vote(
     if already_voted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya votaste por este capítulo.")
 
+    # Control de cupo mensual de votos (HU-23): 10 base + 3 adicionales con Pase MangaLa.
+    finance.refresh_subscriptions(session, current_user)
+    base_votes = int(_vote_config(session, "VOTES_PER_MONTH", 10.0))
+    extra_votes = int(_vote_config(session, "PASS_EXTRA_VOTES", 3.0)) if current_user.has_mangala_pass else 0
+    monthly_limit = base_votes + extra_votes
+    now = datetime.utcnow()
+    month_start = datetime(now.year, now.month, 1)
+    used_votes = session.exec(
+        select(func.count(TournamentVote.id)).where(
+            TournamentVote.user_id == current_user.id,
+            TournamentVote.created_at >= month_start,
+        )
+    ).one()
+    if used_votes >= monthly_limit:
+        bad(
+            f"Has alcanzado el límite mensual de votos ({monthly_limit}). El cupo se renueva el primer día del próximo mes.",
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # Vinculación al Torneo activo (HU-21 / HU-23): si la obra compite, máximo 1 voto por torneo.
+    active_enrollment = session.exec(
+        select(TournamentEnrollment)
+        .join(TournamentEdition, TournamentEnrollment.tournament_id == TournamentEdition.id)
+        .where(
+            TournamentEnrollment.work_id == work.id,
+            TournamentEdition.status == "ACTIVE",
+            TournamentEnrollment.is_disqualified == False,  # noqa: E712
+        )
+    ).first()
+
+    if active_enrollment:
+        already_voted_tournament = session.exec(
+            select(TournamentVote).where(
+                TournamentVote.user_id == current_user.id,
+                TournamentVote.work_id == work.id,
+                TournamentVote.tournament_id == active_enrollment.tournament_id,
+            )
+        ).first()
+        if already_voted_tournament:
+            bad("Ya emitiste tu voto para esta obra en la edición actual del Torneo.", status.HTTP_409_CONFLICT)
+
     if tip_tokens > 0:
         # Propina (HU-23): pasa por el motor financiero → 90 % del neto al autor (o a la dupla), 10 % plataforma.
         locked_user = finance.lock_user(session, current_user.id)
@@ -212,14 +265,59 @@ def cast_verified_vote(
     locked_work.verified_votes_count += 1
     session.add(locked_work)
 
+    tournament_id = None
+    if active_enrollment:
+        tournament_id = active_enrollment.tournament_id
+        locked_enrollment = session.exec(
+            select(TournamentEnrollment)
+            .where(TournamentEnrollment.id == active_enrollment.id)
+            .with_for_update()
+        ).one()
+        locked_enrollment.verified_votes += 1
+        locked_enrollment.verified_readers += 1
+        session.add(locked_enrollment)
+
+    # Antifraude (IP y Huella de dispositivo) + Medalla Cazatalentos Temprano (HU-23)
+    client_ip = None
+    if request:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            client_ip = forwarded.split(",")[0].strip()
+        elif request.client:
+            client_ip = request.client.host
+
+    views_at_vote = locked_work.verified_votes_count
+    if active_enrollment and views_at_vote < 100:
+        existing_badge = session.exec(
+            select(UserBadge).where(
+                UserBadge.user_id == current_user.id,
+                UserBadge.badge_code == "CAZATALENTOS",
+            )
+        ).first()
+        if not existing_badge:
+            session.add(
+                UserBadge(
+                    user_id=current_user.id,
+                    badge_code="CAZATALENTOS",
+                    badge_title="Cazatalentos Temprano",
+                    badge_description="Votó por una obra cuando tenía menos de 100 votos verificados.",
+                    awarded_at=now,
+                )
+            )
+
     vote = TournamentVote(
         user_id=current_user.id,
         work_id=work.id,
         chapter_id=chapter.id,
+        tournament_id=tournament_id,
         stars=stars,
         review_text=review_text,
         has_spoilers=payload.has_spoilers,
         tip_tokens=tip_tokens,
+        device_fingerprint=payload.device_fingerprint,
+        ip_address=client_ip,
+        views_at_vote=views_at_vote,
+        created_at=now,
     )
     session.add(vote)
     try:
@@ -227,12 +325,14 @@ def cast_verified_vote(
     except IntegrityError:
         # Voto simultáneo duplicado: la base lo rechaza y se deshace también la propina.
         session.rollback()
-        bad("Ya votaste por este capítulo.", status.HTTP_409_CONFLICT)
+        bad("Ya votaste por este capítulo o por esta obra en el torneo actual.", status.HTTP_409_CONFLICT)
     session.refresh(current_user)
     return {
         "status": "vote_recorded",
         "work_verified_votes": locked_work.verified_votes_count,
         "new_token_balance": current_user.token_balance,
+        "monthly_votes_remaining": max(0, monthly_limit - (used_votes + 1)),
+        "tournament_id": tournament_id,
     }
 
 
@@ -390,4 +490,28 @@ def get_current_tournament(
                 "ranking": ranking,
             }
         )
-    return {"phase": _tournament_phase(now), "editions": result}
+
+    user_vote_status = None
+    if current_user:
+        finance.refresh_subscriptions(session, current_user)
+        base_votes = int(_vote_config(session, "VOTES_PER_MONTH", 10.0))
+        extra_votes = int(_vote_config(session, "PASS_EXTRA_VOTES", 3.0)) if current_user.has_mangala_pass else 0
+        limit = base_votes + extra_votes
+        month_start = datetime(now.year, now.month, 1)
+        used = session.exec(
+            select(func.count(TournamentVote.id)).where(
+                TournamentVote.user_id == current_user.id,
+                TournamentVote.created_at >= month_start,
+            )
+        ).one()
+        user_vote_status = {
+            "monthly_limit": limit,
+            "monthly_used": used,
+            "monthly_remaining": max(0, limit - used),
+            "has_pass": current_user.has_mangala_pass,
+        }
+
+    response_data = {"phase": _tournament_phase(now), "editions": result}
+    if user_vote_status is not None:
+        response_data["user_vote_status"] = user_vote_status
+    return response_data

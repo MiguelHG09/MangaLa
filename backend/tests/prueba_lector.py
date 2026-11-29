@@ -19,10 +19,13 @@ with cliente() as c:
     C = auth(login(c, "carlos_hn"))
 
     # ---------- datos de la semilla ----------
+    uid_marco = q1("select id from users where username='marco_lector'")
     libre = q("""select ch.id, ch.work_id, u.username from chapters ch join works w on w.id=ch.work_id
                  join mangala_profiles mp on mp.id=w.author_profile_id join users u on u.id=mp.user_id
                  where w.moderation_status='PUBLISHED' and w.age_rating<>'PLUS_16' and ch.chapter_number=1
-                   and u.username not in ('marco_lector','joven_lector') order by w.id limit 1""")
+                   and u.username not in ('marco_lector','joven_lector')
+                   and not exists (select 1 from tournament_votes_and_reviews tvr where tvr.user_id=:u and tvr.work_id=w.id)
+                 order by w.id limit 1""", u=uid_marco)
     check(bool(libre), "semilla: hay un capítulo 1 publicado para probar")
     ch_libre, wk_libre, autor_libre = libre[0]
     otra_obra = q1("select id from works where id<>:w and moderation_status='PUBLISHED' order by id limit 1", w=wk_libre)
