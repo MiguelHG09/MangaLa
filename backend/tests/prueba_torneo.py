@@ -33,9 +33,15 @@ Reglas que se comprueban:
   - Sin token: respuesta estándar con phase y editions (sin user_vote_status).
   - Con token de usuario: incluye user_vote_status (monthly_limit, monthly_used, monthly_remaining, has_pass).
 """
+import os
+
+os.environ.setdefault("JWT_SECRET", "x" * 48)
+os.environ.setdefault("SEED_ADMIN_PASSWORD", "AdminSecreta-123")
+os.environ.setdefault("SEED_DEMO_PASSWORD", "DemoSecreta-456")
+
 from datetime import datetime
-from app.auth import hash_password
 from tests.apoyo import auth, check, cliente, login, q, q1, terminar
+from app.auth import hash_password
 
 def insertar_obra(slug, title, profile_id, cat_id, fmt="MANGA_COMIC"):
     return q1("""insert into works (author_profile_id, category_id, title, slug, format, reading_dir, age_rating,
