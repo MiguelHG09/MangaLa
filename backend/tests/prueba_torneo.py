@@ -81,7 +81,7 @@ def insertar_lector(username, email, has_pass=False):
                                    reader_theme_pref, reader_font_size, reader_font_family, reader_line_height, bio, created_at)
                  values (:u, :e, :pw, 'Lector Test', '2000-01-01', true,
                          'HN', 'READER', 'ACTIVE', 50, :hp,
-                         'OLED', 18, 'SANS', 1.5, '', now()) returning id""",
+                         'OLED', 18, 'SANS', 1.5, '', now() - interval '30 days') returning id""",
               u=username, e=email, pw=hash_password("DemoSecreta-456"), hp=has_pass)
 
 with cliente() as c:

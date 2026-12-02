@@ -30,7 +30,7 @@ from typing import Dict, List, Optional
 
 from sqlmodel import Session, select
 
-from . import finance
+from . import finance, torneo
 from .auth import calculate_is_over_16, hash_password
 from .database import contrasena_semilla, engine
 from .models import (
@@ -96,7 +96,7 @@ def _user(session: Session, password_hash: str, username: str, email: str, full_
     if not user:
         user = User(username=username, email=email, password_hash=password_hash, full_name=full_name,
                     birth_date=birth, is_over_16=calculate_is_over_16(birth), country_code="HN", role=role,
-                    status="ACTIVE", token_balance=0)
+                    status="ACTIVE", token_balance=0, created_at=datetime.utcnow() - timedelta(days=60))
         session.add(user)
         session.flush()
     user.full_name, user.bio, user.status, user.reader_theme_pref = full_name, bio, "ACTIVE", theme
@@ -321,7 +321,7 @@ def _set_phase(session: Session, phase: str, work: Work, tournament: TournamentE
         enrollment = TournamentEnrollment(tournament_id=tournament.id, work_id=work.id, enrolled_at=now - timedelta(days=19))
     enrollment.verified_votes, enrollment.verified_readers = 312, 428
     enrollment.retention_rate, enrollment.rating_avg, enrollment.editorial_score = 81.0, 4.8, 92.0
-    enrollment.final_score, enrollment.is_disqualified = 93.6, False
+    enrollment.is_disqualified = False
     badge = session.exec(select(UserBadge).where(UserBadge.user_id == rebeca.id, UserBadge.badge_code == "CAZATALENTOS",
                                                  UserBadge.badge_title.contains(WORK_TITLE))).first()
     presale = session.exec(select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)).first()
@@ -362,6 +362,8 @@ def _set_phase(session: Session, phase: str, work: Work, tournament: TournamentE
                                   badge_title=f"Cazatalentos Oficial de {WORK_TITLE}",
                                   badge_description="Votó por la obra cuando tenía 12 lecturas y la obra ganó la Liga Novatos."))
     session.add_all([tournament, enrollment, work])
+    session.flush()
+    torneo.actualizar_puntajes(session, tournament)  # el mismo cálculo 40/35/15/10 que la tarea "puntajes_torneo"
     return notes
 
 

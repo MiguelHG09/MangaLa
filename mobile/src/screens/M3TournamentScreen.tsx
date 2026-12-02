@@ -56,7 +56,7 @@ export default function M3TournamentScreen() {
           {edition.ranking.map((row) => (
             <View key={row.work.id} style={ui.card}>
               <Text style={ui.kicker}>
-                #{row.rank} · {row.verified_votes} VOTOS VERIFICADOS
+                #{row.rank} · {row.final_score.toFixed(1)} PTS · {row.verified_votes} VOTOS VERIFICADOS
               </Text>
               <Text style={ui.h2}>{row.work.title}</Text>
               <Text style={ui.muted}>

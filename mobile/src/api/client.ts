@@ -21,6 +21,8 @@ import type {
   ContinueReadingItem,
   LoginResponse,
   MeResponse,
+  PageComment,
+  PageCommentsResponse,
   ReviewsResponse,
   TournamentResponse,
   WorkDetail,
@@ -31,6 +33,7 @@ import type {
   UploadedImage,
   User,
 } from "./types";
+import { deviceFingerprint } from "./device";
 
 export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL || "https://mangala.miguelhg09.workers.dev"
@@ -180,6 +183,32 @@ export function getWorkReviews(workId: number, limit = 30) {
   return apiRequest<ReviewsResponse>(`/api/works/${workId}/reviews?limit=${limit}`);
 }
 
+/** M5A · HU-20: comentarios del capítulo (o de una página) y cuántos hay por página. */
+export function getPageComments(workId: number, chapterId: number, pageNumber?: number) {
+  const page = pageNumber ? `?page_number=${pageNumber}` : "";
+  return apiRequest<PageCommentsResponse>(`/api/works/${workId}/chapters/${chapterId}/comments${page}`);
+}
+
+/** M5A · HU-20: comenta una página (1–500 caracteres; en novela ligera, page_number = pantalla o párrafo). */
+export function postPageComment(
+  workId: number,
+  chapterId: number,
+  comment: { page_number: number; text: string; has_spoilers: boolean },
+) {
+  return apiRequest<{ status: string; comment: PageComment }>(
+    `/api/works/${workId}/chapters/${chapterId}/comments`,
+    { method: "POST", body: comment },
+  );
+}
+
+/** M5A · HU-20: borra un comentario propio. */
+export function deletePageComment(workId: number, chapterId: number, commentId: number) {
+  return apiRequest<{ status: string; comment_id: number }>(
+    `/api/works/${workId}/chapters/${chapterId}/comments/${commentId}`,
+    { method: "DELETE" },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Lector, telemetría y torneo (reader_router.py) — M2, M3, M5A, M6
 // ---------------------------------------------------------------------------
@@ -208,7 +237,11 @@ export function sendReadingTelemetry(payload: {
   return apiRequest<{ proof_of_read_ok: boolean }>("/api/reader/telemetry", { method: "POST", body: payload });
 }
 
-export function castVerifiedVote(payload: {
+/**
+ * M6 · HU-23: voto verificado. Manda la huella del dispositivo (1 voto por obra al mes por teléfono).
+ * status "vote_quarantined": el voto quedó en revisión antifraude y cuenta cuando SA3 lo acepte; `detail` lo explica.
+ */
+export async function castVerifiedVote(payload: {
   work_id: number;
   chapter_id: number;
   stars: number;
@@ -216,10 +249,15 @@ export function castVerifiedVote(payload: {
   has_spoilers: boolean;
   tip_tokens: number;
 }) {
-  return apiRequest<{ status: string; work_verified_votes: number; new_token_balance: number }>(
-    "/api/reader/vote",
-    { method: "POST", body: payload },
-  );
+  const device_fingerprint = await deviceFingerprint();
+  return apiRequest<{
+    status: "vote_recorded" | "vote_quarantined";
+    detail: string;
+    work_verified_votes: number;
+    new_token_balance: number;
+    monthly_votes_remaining: number;
+    tournament_id: number | null;
+  }>("/api/reader/vote", { method: "POST", body: { ...payload, device_fingerprint } });
 }
 
 // ---------------------------------------------------------------------------

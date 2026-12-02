@@ -2,7 +2,8 @@
  * W6 · HU-08 — "Tu puntaje en el Torneo": desglose del puntaje oficial de cada obra del autor (o de su dupla)
  * con los pesos del reglamento: 40 % votos verificados (frente al líder de su edición), 35 % retención,
  * 15 % rating y 10 % evaluación editorial. Muestra la posición en la liga y si ya llega al mínimo de lectores
- * verificados que exige el torneo para poder ganar.
+ * verificados que exige el torneo para poder ganar. La retención que cuenta es la ajustada (HU-21): con pocos
+ * lectores se acerca a la media de la edición, para que 5 lectores al 100 % no le ganen a cientos.
  */
 import { useEffect, useState } from "react";
 import { fetchTournamentScore, type TournamentScoreEntry } from "../api/client";
@@ -54,7 +55,16 @@ function Entry({ e, weights }: { e: TournamentScoreEntry; weights: Record<string
           pct={c.votes_pct_of_leader}
           value={`${c.verified_votes} (líder: ${c.leader_votes})`}
         />
-        <Row label="Retención" weight={weights.retention} pct={c.retention_rate} value={`${c.retention_rate.toFixed(0)} %`} />
+        <Row
+          label="Retención"
+          weight={weights.retention}
+          pct={c.retention_adjusted}
+          value={
+            Math.round(c.retention_adjusted) === Math.round(c.retention_rate)
+              ? `${c.retention_rate.toFixed(0)} %`
+              : `${c.retention_adjusted.toFixed(0)} % (real ${c.retention_rate.toFixed(0)} %)`
+          }
+        />
         <Row label="Rating" weight={weights.rating} pct={(c.rating_avg / 5) * 100} value={`${c.rating_avg.toFixed(1)} ★`} />
         <Row
           label="Evaluación editorial"

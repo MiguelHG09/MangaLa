@@ -567,6 +567,7 @@ class TournamentVote(SQLModel, table=True):
     ip_address: Optional[str] = Field(default=None)
     views_at_vote: int = Field(default=0)  # Lecturas verificadas de la obra al votar (medalla Cazatalentos < 100)
     is_quarantined: bool = Field(default=False)  # Ráfaga sospechosa: no cuenta hasta revisión
+    quarantine_reason: Optional[str] = Field(default=None)  # Por qué quedó en cuarentena (lo ve SA3)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

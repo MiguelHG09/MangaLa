@@ -208,11 +208,34 @@ export interface ContinueReadingItem {
   updated_at: string;
 }
 
+/** M5A · HU-20: comentario anclado a una página (has_spoilers → difuminarlo hasta que el lector lo toque). */
+export interface PageComment {
+  id: number;
+  page_number: number;
+  text: string;
+  has_spoilers: boolean;
+  likes_count: number;
+  created_at: string;
+  author: { username: string | null; avatar_url: string | null };
+  is_mine: boolean;
+  can_delete: boolean;
+}
+
+export interface PageCommentsResponse {
+  chapter_id: number;
+  total: number;
+  /** Clave: número de página como texto ("1", "2", …). */
+  counts_by_page: Record<string, number>;
+  comments: PageComment[];
+}
+
 export interface TournamentRankingRow {
   rank: number;
   work: WorkSummary;
   verified_votes: number;
   verified_readers: number;
+  /** HU-21: puntaje oficial 40/35/15/10 (el ranking va ordenado por este valor). */
+  final_score: number;
   final_rank: number | null;
   is_winner: boolean;
 }

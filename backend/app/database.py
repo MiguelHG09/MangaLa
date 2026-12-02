@@ -290,6 +290,10 @@ def init_db_and_seed():
             token_balance=110,
             has_mangala_pass=True,
         )
+        # Cuentas de demostración con antigüedad: el antifraude (HU-23) deja en cuarentena los votos de cuentas
+        # de menos de 24 horas sin teléfono verificado, y estas cuentas votan en las pruebas y en la demo.
+        for u in [user_admin, user_prueba, user_carlos, user_elena, user_sofia, user_marco]:
+            u.created_at = now - timedelta(days=90)
         session.add_all([user_admin, user_prueba, user_carlos, user_elena, user_sofia, user_marco])
         session.commit()
         for u in [user_admin, user_prueba, user_carlos, user_elena, user_sofia, user_marco]:

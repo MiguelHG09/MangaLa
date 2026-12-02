@@ -1,11 +1,8 @@
 import hashlib
-import os
 import re
 from datetime import datetime, timedelta
-from io import BytesIO
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +18,7 @@ from ..models import (
     GlossaryTerm,
     MangalaProfile,
     MerchItem,
+    PageComment,
     PresaleCampaign,
     ReadingTelemetry,
     SmartSplitContract,
@@ -32,7 +30,8 @@ from ..models import (
     Work,
     WorkTag,
 )
-from ..validation import audit, bad
+from ..media import delete_uploaded, read_upload, save_image
+from ..validation import audit, bad, check_rate, clean_text, int_range, optional_text, page_params
 from ..visibility import (
     is_age_blocked,
     is_author_or_admin,
@@ -47,8 +46,17 @@ router = APIRouter(
     tags=["3. Catálogo 3FN, Creación de Obra, #Tags y Subida WebP sin PDF (W4, W5A, W7, M2, M4, M7)"],
 )
 
-MEDIA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", "media")
-os.makedirs(MEDIA_DIR, exist_ok=True)
+# W5A / W5B (HU-14/15/16): límites de la subida de capítulos. Cada página pasa por media.py (15 MB, solo
+# JPG/PNG/WebP, sin PDF, sin metadatos) y se guarda como WebP; las de webtoon se limitan por ancho.
+MAX_CHAPTER_PAGES = 60
+MAX_CHAPTER_TITLE = 120
+MAX_NOVEL_CHARS = 200_000
+MAX_CHAPTER_TOKEN_COST = 500
+# M5A (HU-20): comentarios por página.
+MAX_COMMENT_CHARS = 500
+MAX_NOVEL_ANCHOR = 500  # en novela ligera el comentario se ancla a una pantalla o párrafo (1..500)
+COMMENTS_PER_WINDOW = 20
+COMMENT_WINDOW = timedelta(minutes=10)
 
 
 def exigir_autoria(work: Work, user: User, session: Session) -> None:
@@ -215,6 +223,51 @@ def create_work_normalized(
     return {"status": "created", "work": work, "tags": payload.tags}
 
 
+@router.post("/{work_id}/cover")
+async def upload_work_cover(
+    work_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W4 (HU-12 / HU-13): sube o cambia la portada de la obra. Pasa por media.py (8 MB, JPG/PNG/WebP, sin PDF,
+    sin metadatos, máximo 1200 px) y se guarda como WebP. La portada anterior subida por aquí se borra.
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
+    saved = save_image(await read_upload(file, "cover"), "cover")
+    previous = work.cover_url
+    work.cover_url = saved.url
+    session.add(work)
+    audit(session, current_user.id, "WORK_COVER_UPDATED", f"Portada nueva de la obra '{work.title}' (id {work.id}).")
+    session.commit()
+    if previous != saved.url:
+        delete_uploaded(previous)
+    return {"status": "updated", "cover_url": saved.url, "width": saved.width, "height": saved.height}
+
+
+@router.post("/{work_id}/illustrations")
+async def upload_novel_illustration(
+    work_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W5B (HU-16): ilustración para el texto de una novela ligera. Devuelve la URL y el Markdown listo para
+    pegar en novel_content_md (el lector M5B lo muestra dentro del capítulo).
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
+    saved = save_image(await read_upload(file, "page"), "page")
+    return {"url": saved.url, "width": saved.width, "height": saved.height, "markdown": f"![Ilustración]({saved.url})"}
+
+
 @router.post("/{work_id}/chapters")
 async def upload_chapter_normalized(
     work_id: int,
@@ -227,69 +280,88 @@ async def upload_chapter_normalized(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W5A: Sube un capítulo rechazando .PDF, convirtiendo a .webp y guardando cada página en chapter_pages (3FN)."""
+    """
+    W5A / W5B (HU-14/15/16): publica un capítulo. Manga y webtoon: de 1 a 60 páginas JPG/PNG/WebP (PDF rechazado),
+    cada una por media.py (15 MB, sin metadatos) y guardada como WebP en chapter_pages (3FN); las páginas de
+    webtoon se limitan por ancho (1600 px) para no achicar la tira. Novela ligera: texto Markdown obligatorio.
+    El sello SHA-256 de autoría cubre los datos del capítulo y los bytes originales de cada página.
+    """
     work = session.get(Work, work_id)
     if not work:
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
     exigir_autoria(work, current_user, session)
 
+    chapter_number = int_range(chapter_number, "El número de capítulo", 1, 10_000)
+    title = clean_text(title, "El título del capítulo", MAX_CHAPTER_TITLE)
+    novel_content_md = optional_text(novel_content_md, "El texto del capítulo", MAX_NOVEL_CHARS)
+    token_cost = int_range(token_cost, "El costo en Tokens", 1, MAX_CHAPTER_TOKEN_COST) if requires_tokens else 0
+    is_novel = work.format == "NOVELA_LIGERA"
+    files = [f for f in files if f is not None]
+    if is_novel and not novel_content_md.strip():
+        bad("Escribe el texto del capítulo.")
+    if not is_novel and not files:
+        bad("Agrega al menos una página.")
+    if len(files) > MAX_CHAPTER_PAGES:
+        bad(f"Un capítulo puede tener máximo {MAX_CHAPTER_PAGES} páginas.")
+    if session.exec(select(Chapter.id).where(Chapter.work_id == work.id, Chapter.chapter_number == chapter_number)).first():
+        bad(f"El capítulo {chapter_number} ya existe en esta obra.", status.HTTP_409_CONFLICT)
+
     hasher = hashlib.sha256()
     hasher.update(f"{work_id}:{chapter_number}:{title}:{novel_content_md}".encode("utf-8"))
+    kind = "strip" if work.format == "WEBTOON_VERTICAL" else "page"
+    saved_pages = []
+    try:
+        for upload in files:
+            filename = (upload.filename or "").lower()
+            if filename.endswith(".pdf") or upload.content_type == "application/pdf":
+                bad("Archivo PDF rechazado: MangaLa prohíbe subir PDFs. Sube imágenes JPG/PNG/WebP por página.")
+            raw = await read_upload(upload, kind)
+            hasher.update(raw)
+            saved_pages.append(save_image(raw, kind))
 
-    processed_pages = []
-    for idx, upload in enumerate(files, start=1):
-        filename = (upload.filename or "").lower()
-        if filename.endswith(".pdf") or upload.content_type == "application/pdf":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Archivo PDF rechazado: MangaLa prohíbe subir PDFs. Sube imágenes JPG/PNG/WebP por página.",
-            )
-
-        raw_bytes = await upload.read()
-        hasher.update(raw_bytes)
-
-        img = Image.open(BytesIO(raw_bytes)).convert("RGB")
-        width_px, height_px = img.size
-        webp_filename = f"work_{work_id}_ch_{chapter_number}_p_{idx:02d}.webp"
-        webp_path = os.path.join(MEDIA_DIR, webp_filename)
-        img.save(webp_path, format="WEBP", quality=85, optimize=True)
-        size_kb = max(1, os.path.getsize(webp_path) // 1024)
-        processed_pages.append((idx, f"/media/{webp_filename}", width_px, height_px, size_kb))
-
-    sha256_seal = hasher.hexdigest()
-    chapter = Chapter(
-        work_id=work_id,
-        chapter_number=chapter_number,
-        title=title,
-        requires_tokens=requires_tokens,
-        token_cost=token_cost if requires_tokens else 0,
-        novel_content_md=novel_content_md,
-        sha256_authorship_seal=sha256_seal,
-        moderation_status="PUBLISHED",
-    )
-    session.add(chapter)
-    session.commit()
-    session.refresh(chapter)
-
-    for page_num, url, w_px, h_px, kb in processed_pages:
-        session.add(
-            ChapterPage(
-                chapter_id=chapter.id,
-                page_number=page_num,
-                image_webp_url=url,
-                width_px=w_px,
-                height_px=h_px,
-                file_size_kb=kb,
-                has_double_spread_warning=(w_px > h_px),
-                retention_pct=100,
-            )
+        chapter = Chapter(
+            work_id=work_id,
+            chapter_number=chapter_number,
+            title=title,
+            requires_tokens=requires_tokens,
+            token_cost=token_cost,
+            novel_content_md=novel_content_md,
+            sha256_authorship_seal=hasher.hexdigest(),
+            moderation_status="PUBLISHED",
         )
-    session.commit()
+        session.add(chapter)
+        session.flush()
+        for page_num, saved in enumerate(saved_pages, start=1):
+            session.add(
+                ChapterPage(
+                    chapter_id=chapter.id,
+                    page_number=page_num,
+                    image_webp_url=saved.url,
+                    width_px=saved.width,
+                    height_px=saved.height,
+                    file_size_kb=max(1, saved.size_bytes // 1024),
+                    has_double_spread_warning=(saved.width > saved.height),
+                    retention_pct=100,
+                )
+            )
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        for saved in saved_pages:
+            delete_uploaded(saved.url)
+        bad(f"El capítulo {chapter_number} ya existe en esta obra.", status.HTTP_409_CONFLICT)
+    except BaseException:
+        # Una página inválida (o cualquier error) no deja archivos sueltos de las páginas ya procesadas.
+        session.rollback()
+        for saved in saved_pages:
+            delete_uploaded(saved.url)
+        raise
+    session.refresh(chapter)
 
     return {
         "status": "published",
-        "sha256_authorship_seal": sha256_seal,
-        "webp_pages_count": len(processed_pages),
+        "sha256_authorship_seal": chapter.sha256_authorship_seal,
+        "webp_pages_count": len(saved_pages),
         "chapter": chapter,
     }
 
@@ -464,6 +536,41 @@ def get_work_detail(
     }
 
 
+def _readable_chapter(work_id: int, chapter_id: int, user: Optional[User], session: Session):
+    """
+    (obra, capítulo) si el usuario puede leerlo: obra visible (candado +16), capítulo publicado (el autor ve
+    también sus borradores) y, si es de estreno, desbloqueado con Tokens. Si no: 404 / 401 / 402.
+    """
+    work = _get_visible_work(work_id, user, session)
+    can_manage = is_author_or_admin(work, user, session)
+    chapter = session.get(Chapter, chapter_id)
+    if (
+        not chapter
+        or chapter.work_id != work.id
+        or (chapter.moderation_status != "PUBLISHED" and not can_manage)
+    ):
+        raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
+
+    if not is_chapter_free(chapter) and not can_manage:
+        if user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Inicia sesión para leer los capítulos de estreno.",
+            )
+        unlocked = session.exec(
+            select(ChapterUnlock).where(
+                ChapterUnlock.user_id == user.id,
+                ChapterUnlock.chapter_id == chapter.id,
+            )
+        ).first()
+        if not unlocked:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Capítulo de estreno: desbloquéalo con {chapter.token_cost} Tokens para leerlo.",
+            )
+    return work, chapter
+
+
 @router.get("/{work_id}/chapters/{chapter_id}")
 def get_chapter_content(
     work_id: int,
@@ -478,34 +585,7 @@ def get_chapter_content(
     - Capítulos de estreno (4+): requieren sesión y desbloqueo con Tokens (HTTP 402 si falta).
     - Glosario sin spoilers: solo términos habilitados hasta este capítulo.
     """
-    work = _get_visible_work(work_id, current_user, session)
-    can_manage = is_author_or_admin(work, current_user, session)
-
-    chapter = session.get(Chapter, chapter_id)
-    if (
-        not chapter
-        or chapter.work_id != work.id
-        or (chapter.moderation_status != "PUBLISHED" and not can_manage)
-    ):
-        raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
-
-    if not is_chapter_free(chapter) and not can_manage:
-        if current_user is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Inicia sesión para leer los capítulos de estreno.",
-            )
-        unlocked = session.exec(
-            select(ChapterUnlock).where(
-                ChapterUnlock.user_id == current_user.id,
-                ChapterUnlock.chapter_id == chapter.id,
-            )
-        ).first()
-        if not unlocked:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=f"Capítulo de estreno: desbloquéalo con {chapter.token_cost} Tokens para leerlo.",
-            )
+    work, chapter = _readable_chapter(work_id, chapter_id, current_user, session)
 
     pages = session.exec(
         select(ChapterPage).where(ChapterPage.chapter_id == chapter.id).order_by(ChapterPage.page_number)
@@ -559,6 +639,159 @@ def get_chapter_content(
             if progress
             else None
         ),
+    }
+
+
+# ==============================================================================
+# M5A / M5B (HU-20): comentarios por página. Los lee quien puede leer el capítulo; los escribe quien inició
+# sesión y puede leerlo. Se pueden reportar con POST /api/reports (target_type PAGE_COMMENT) y SA2 los oculta.
+# ==============================================================================
+class PageCommentRequest(BaseModel):
+    page_number: int
+    text: str
+    has_spoilers: bool = False
+
+
+def _comment_author(session: Session, user_id: int) -> dict:
+    user = session.get(User, user_id)
+    if not user:
+        return {"username": None, "avatar_url": None}
+    return {"username": user.username, "avatar_url": user.avatar_url}
+
+
+def _comment_row(session: Session, comment: PageComment, viewer: Optional[User]) -> dict:
+    is_mine = bool(viewer and viewer.id == comment.user_id)
+    return {
+        "id": comment.id,
+        "page_number": comment.page_number,
+        "text": comment.text,
+        "has_spoilers": comment.has_spoilers,
+        "likes_count": comment.likes_count,
+        "created_at": comment.created_at,
+        "author": _comment_author(session, comment.user_id),
+        "is_mine": is_mine,
+        "can_delete": is_mine or bool(viewer and viewer.role == "SUPERADMIN"),
+    }
+
+
+def _max_anchor(session: Session, chapter: Chapter) -> int:
+    pages = session.exec(select(func.count(ChapterPage.id)).where(ChapterPage.chapter_id == chapter.id)).one()
+    return pages or MAX_NOVEL_ANCHOR
+
+
+@router.get("/{work_id}/chapters/{chapter_id}/comments")
+def list_page_comments(
+    work_id: int,
+    chapter_id: int,
+    page_number: Optional[int] = None,
+    limit: int = 100,
+    offset: int = 0,
+    current_user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M5A (HU-20): comentarios visibles del capítulo (o de una página con ?page_number=), del más antiguo al
+    más nuevo, y cuántos hay por página (para el contador sobre cada página). has_spoilers → la App los difumina.
+    """
+    _, chapter = _readable_chapter(work_id, chapter_id, current_user, session)
+    limit, offset = page_params(limit, offset, max_limit=200)
+    visible = (PageComment.chapter_id == chapter.id, PageComment.is_hidden_by_admin == False)  # noqa: E712
+    counts = session.exec(
+        select(PageComment.page_number, func.count(PageComment.id)).where(*visible).group_by(PageComment.page_number)
+    ).all()
+    query = select(PageComment).where(*visible)
+    if page_number is not None:
+        query = query.where(PageComment.page_number == page_number)
+    total = session.exec(select(func.count()).select_from(query.subquery())).one()
+    comments = session.exec(
+        query.order_by(PageComment.page_number, PageComment.created_at, PageComment.id).offset(offset).limit(limit)
+    ).all()
+    return {
+        "chapter_id": chapter.id,
+        "total": total,
+        "counts_by_page": {str(page): count for page, count in counts},
+        "comments": [_comment_row(session, c, current_user) for c in comments],
+    }
+
+
+@router.post("/{work_id}/chapters/{chapter_id}/comments", status_code=status.HTTP_201_CREATED)
+def create_page_comment(
+    work_id: int,
+    chapter_id: int,
+    payload: PageCommentRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """M5A (HU-20): comenta una página (máximo 500 caracteres; 20 comentarios cada 10 minutos por cuenta)."""
+    _, chapter = _readable_chapter(work_id, chapter_id, current_user, session)
+    page_number = int_range(payload.page_number, "La página", 1, _max_anchor(session, chapter))
+    text = clean_text(payload.text, "El comentario", MAX_COMMENT_CHARS)
+    check_rate(session, PageComment, PageComment.user_id, current_user.id, COMMENTS_PER_WINDOW, COMMENT_WINDOW,
+               "Comentaste demasiado seguido. Espera unos minutos.")
+    comment = PageComment(user_id=current_user.id, chapter_id=chapter.id, page_number=page_number, text=text,
+                          has_spoilers=payload.has_spoilers)
+    session.add(comment)
+    session.commit()
+    session.refresh(comment)
+    return {"status": "created", "comment": _comment_row(session, comment, current_user)}
+
+
+@router.delete("/{work_id}/chapters/{chapter_id}/comments/{comment_id}")
+def delete_page_comment(
+    work_id: int,
+    chapter_id: int,
+    comment_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """M5A (HU-20): borra un comentario propio (el SuperAdmin puede borrar cualquiera; queda en la bitácora)."""
+    comment = session.get(PageComment, comment_id)
+    chapter = session.get(Chapter, chapter_id)
+    if not comment or comment.chapter_id != chapter_id or not chapter or chapter.work_id != work_id:
+        raise HTTPException(status_code=404, detail="Comentario no encontrado.")
+    if comment.user_id != current_user.id:
+        if current_user.role != "SUPERADMIN":
+            bad("Solo puedes borrar tus propios comentarios.", status.HTTP_403_FORBIDDEN)
+        audit(session, current_user.id, "PAGE_COMMENT_DELETED",
+              f"Comentario {comment.id} (cap. {chapter.chapter_number}, pág. {comment.page_number}) borrado por el SuperAdmin.",
+              target_user_id=comment.user_id, severity="WARN")
+    session.delete(comment)
+    session.commit()
+    return {"status": "deleted", "comment_id": comment_id}
+
+
+@router.get("/{work_id}/comments")
+def list_work_comments_for_author(
+    work_id: int,
+    limit: int = 50,
+    offset: int = 0,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W5 (HU-20): el autor (o co-autor, o el SuperAdmin) ve los comentarios más recientes de los lectores en todos
+    los capítulos de su obra, para responder o reportarlos (POST /api/reports, target_type PAGE_COMMENT).
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
+    limit, offset = page_params(limit, offset, max_limit=100)
+    rows = session.exec(
+        select(PageComment, Chapter)
+        .join(Chapter, Chapter.id == PageComment.chapter_id)
+        .where(Chapter.work_id == work.id, PageComment.is_hidden_by_admin == False)  # noqa: E712
+        .order_by(PageComment.created_at.desc(), PageComment.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    return {
+        "work_id": work.id,
+        "comments": [
+            {**_comment_row(session, comment, current_user), "chapter_id": chapter.id,
+             "chapter_number": chapter.chapter_number, "chapter_title": chapter.title}
+            for comment, chapter in rows
+        ],
     }
 
 

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from .. import finance
+from .. import finance, torneo
 from ..auth import get_current_user, get_optional_user
 from ..database import get_session
 from ..models import (
@@ -15,6 +15,7 @@ from ..models import (
     ChapterPage,
     ChapterUnlock,
     MangalaProfile,
+    PhoneVerification,
     ReadingTelemetry,
     SmartSplitContract,
     TournamentEdition,
@@ -45,6 +46,10 @@ MAX_ACTIVE_SECONDS = 24 * 3600
 MAX_REVIEW_CHARS = 2000
 MAX_TIP_TOKENS = 1000
 MAX_FINGERPRINT_CHARS = 200
+# Antifraude (HU-23, DoD-2): ráfagas desde una misma IP y cuentas recién creadas quedan en cuarentena (SA3).
+BURST_WINDOW_MINUTES = 10
+BURST_MAX_VOTES_SAME_IP = 4   # el 5.º voto por la misma obra desde la misma IP en 10 minutos queda en revisión
+NEW_ACCOUNT_HOURS = 24
 
 
 def _monthly_vote_quota(session: Session, user: User, now: datetime) -> tuple:
@@ -64,6 +69,35 @@ def _monthly_vote_quota(session: Session, user: User, now: datetime) -> tuple:
         )
     ).one()
     return limit, used
+
+
+def _has_verified_phone(session: Session, user: User) -> bool:
+    if session.exec(select(PhoneVerification.id).where(
+            PhoneVerification.user_id == user.id, PhoneVerification.verified_at != None)).first():  # noqa: E711
+        return True
+    profile = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == user.id)).first()
+    return bool(profile and profile.phone_verified_at)
+
+
+def _quarantine_reason(session: Session, user: User, work: Work, ip: Optional[str], now: datetime) -> Optional[str]:
+    """
+    HU-23 (DoD-2): devuelve por qué el voto debe esperar revisión en SA3, o None si cuenta de inmediato.
+    - Ráfaga: ya hay 4 votos por esta obra desde la misma IP en los últimos 10 minutos.
+    - Cuenta nueva: creada hace menos de 24 horas y sin teléfono verificado.
+    """
+    if ip:
+        recientes = session.exec(
+            select(func.count(TournamentVote.id)).where(
+                TournamentVote.work_id == work.id,
+                TournamentVote.ip_address == ip,
+                TournamentVote.created_at >= now - timedelta(minutes=BURST_WINDOW_MINUTES),
+            )
+        ).one()
+        if recientes >= BURST_MAX_VOTES_SAME_IP:
+            return f"Ráfaga: {recientes + 1} votos por esta obra desde la misma IP en {BURST_WINDOW_MINUTES} minutos."
+    if user.created_at > now - timedelta(hours=NEW_ACCOUNT_HOURS) and not _has_verified_phone(session, user):
+        return f"Cuenta nueva (menos de {NEW_ACCOUNT_HOURS} horas) sin teléfono verificado."
+    return None
 
 
 def _client_ip(request: Request) -> Optional[str]:
@@ -198,8 +232,9 @@ def cast_verified_vote(
 
     El capítulo manda: `work_id` debe ser el de ese capítulo, la obra debe estar publicada y
     visible para el lector (candado +16) y el autor o co-autor no puede votar su propia obra.
-    Antifraude (HU-23): cupo mensual de votos (10 base + 3 con Pase MangaLa), 1 voto por obra
-    por edición de torneo, huella de dispositivo e IP, e insignia Cazatalentos (<100 votos).
+    Antifraude (HU-23): cupo mensual de votos, 1 voto por obra por edición de torneo, 1 voto por obra al mes
+    por dispositivo (huella), y cuarentena (no cuenta hasta que SA3 lo acepte) para ráfagas desde una misma IP
+    y cuentas de menos de 24 horas sin teléfono verificado.
     """
     stars = payload.stars
     if stars not in STAR_STEPS:
@@ -285,6 +320,21 @@ def cast_verified_vote(
         if already_voted_tournament:
             bad("Ya emitiste tu voto para esta obra en la edición actual del Torneo.", status.HTTP_409_CONFLICT)
 
+    # Antifraude (HU-23, DoD-2): máximo 1 voto por obra al mes desde un mismo dispositivo, aunque cambie la cuenta.
+    client_ip = _client_ip(request)
+    if fingerprint:
+        same_device = session.exec(
+            select(TournamentVote.id).where(
+                TournamentVote.work_id == work.id,
+                TournamentVote.device_fingerprint == fingerprint,
+                TournamentVote.user_id != current_user.id,
+                TournamentVote.created_at >= datetime(now.year, now.month, 1),
+            )
+        ).first()
+        if same_device:
+            bad("Desde este dispositivo ya se votó por esta obra este mes.", status.HTTP_409_CONFLICT)
+    quarantine_reason = _quarantine_reason(session, locked_user, work, client_ip, now)
+
     if tip_tokens > 0:
         # Propina (HU-23): pasa por el motor financiero → 90 % del neto al autor (o a la dupla), 10 % plataforma.
         tip_platform_pct = finance.config(session, "PLATFORM_TIP_FEE_PCT")
@@ -295,27 +345,27 @@ def cast_verified_vote(
             description=f"Propina al autor ({tip_tokens} Tokens)",
         )
 
-    # Contador con bloqueo de fila: dos votos simultáneos no se pisan.
+    # Contador con bloqueo de fila: dos votos simultáneos no se pisan. Un voto en cuarentena no suma
+    # (ni a la obra ni al torneo) hasta que el SuperAdmin lo acepte en SA3 (HU-36).
     locked_work = session.exec(select(Work).where(Work.id == work.id).with_for_update()).one()
-    locked_work.verified_votes_count += 1
-    session.add(locked_work)
+    tournament_id = active_enrollment.tournament_id if active_enrollment else None
+    if not quarantine_reason:
+        locked_work.verified_votes_count += 1
+        session.add(locked_work)
+        if active_enrollment:
+            locked_enrollment = session.exec(
+                select(TournamentEnrollment)
+                .where(TournamentEnrollment.id == active_enrollment.id)
+                .with_for_update()
+            ).one()
+            torneo.sumar_voto(locked_enrollment, stars)
+            session.add(locked_enrollment)
+            session.flush()
+            torneo.actualizar_puntaje(session, session.get(TournamentEdition, active_enrollment.tournament_id),
+                                      locked_enrollment)
 
-    tournament_id = None
-    if active_enrollment:
-        tournament_id = active_enrollment.tournament_id
-        locked_enrollment = session.exec(
-            select(TournamentEnrollment)
-            .where(TournamentEnrollment.id == active_enrollment.id)
-            .with_for_update()
-        ).one()
-        locked_enrollment.verified_votes += 1
-        locked_enrollment.verified_readers += 1
-        session.add(locked_enrollment)
-
-    # Antifraude (HU-23): IP real y huella del dispositivo. views_at_vote = lecturas verificadas de la obra
-    # en este momento; la insignia Cazatalentos se entrega al cierre del torneo (app/torneo.py) si la obra
-    # queda en el Top 3 y tenía menos de 100 lecturas cuando el lector votó (HU-07.2, DoD-4).
-    client_ip = _client_ip(request)
+    # views_at_vote = lecturas verificadas de la obra en este momento; la insignia Cazatalentos se entrega al
+    # cierre del torneo (app/torneo.py) si la obra queda en el Top 3 y tenía menos de 100 lecturas (HU-07.2, DoD-4).
     views_at_vote = locked_work.verified_readers_count
 
     vote = TournamentVote(
@@ -330,6 +380,8 @@ def cast_verified_vote(
         device_fingerprint=fingerprint,
         ip_address=client_ip,
         views_at_vote=views_at_vote,
+        is_quarantined=bool(quarantine_reason),
+        quarantine_reason=quarantine_reason,
         created_at=now,
     )
     session.add(vote)
@@ -341,7 +393,11 @@ def cast_verified_vote(
         bad("Ya votaste por este capítulo o por esta obra en el torneo actual.", status.HTTP_409_CONFLICT)
     session.refresh(locked_user)
     return {
-        "status": "vote_recorded",
+        "status": "vote_quarantined" if quarantine_reason else "vote_recorded",
+        "detail": (
+            "Tu voto quedó en revisión antifraude: contará en cuanto el equipo de MangaLa lo apruebe."
+            if quarantine_reason else "Voto verificado registrado."
+        ),
         "work_verified_votes": locked_work.verified_votes_count,
         "new_token_balance": locked_user.token_balance,
         "monthly_votes_remaining": max(0, monthly_limit - (used_votes + 1)),
@@ -452,7 +508,7 @@ def get_current_tournament(
 ):
     """
     M3 (HU-21): Arena del Torneo Mensual. Ediciones activas (filtrables por liga y formato)
-    con su ranking por votos verificados Proof-of-Read. No hay voto directo desde aquí:
+    con su ranking por el puntaje oficial (40/35/15/10). No hay voto directo desde aquí:
     la App lleva a "Leer para Votar".
     """
     now = datetime.utcnow()
@@ -486,11 +542,13 @@ def get_current_tournament(
                     "work": work_summary(work, session),
                     "verified_votes": enrollment.verified_votes,
                     "verified_readers": enrollment.verified_readers,
+                    "final_score": round(enrollment.final_score, 1),
                     "final_rank": enrollment.final_rank,
                     "is_winner": enrollment.is_winner,
                 }
             )
-        ranking.sort(key=lambda r: (-r["verified_votes"], -r["verified_readers"]))
+        # HU-21: orden por el puntaje oficial (40/35/15/10, tarea "puntajes_torneo"); empates, por votos.
+        ranking.sort(key=lambda r: (-r["final_score"], -r["verified_votes"], -r["verified_readers"]))
         for position, row in enumerate(ranking, start=1):
             row["rank"] = position
         result.append(

@@ -6,7 +6,7 @@ Cada tarea abre su propia sesión, hace commit de su trabajo y, si falla, se ano
 tumbar el servidor. El SuperAdmin ve la última ejecución en GET /api/admin/jobs y puede correr una
 al instante con POST /api/admin/jobs/{nombre}/run (útil en demos y pruebas).
 
-Agregar una tarea (ej. Dev 2: recalcular el puntaje del torneo cada 10 minutos):
+Agregar una tarea (así está hecha "puntajes_torneo", el puntaje oficial del torneo cada 10 minutos):
 
     # app/torneo.py
     from .jobs import job

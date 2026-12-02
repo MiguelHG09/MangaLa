@@ -49,6 +49,7 @@ mobile/
 │   ├── screens/M1LoginScreen.tsx … M11OfflineVaultScreen.tsx   # Una pantalla por archivo (aquí se programa cada HU)
 │   ├── api/client.ts                 # Cliente HTTP (JWT, errores en español, todas las rutas del backend)
 │   ├── api/types.ts                  # Tipos de las respuestas del backend
+│   ├── api/device.ts                 # Huella del teléfono para el antifraude del voto (HU-23)
 │   ├── session/SessionProvider.tsx   # Sesión segura (expo-secure-store) y useSession()
 │   ├── theme/palettes.ts             # Paletas "jade" (actual) y "crema" (propuesta) — cambiar ACTIVE_PALETTE
 │   ├── theme/styles.ts               # Estilos compartidos (ui.card, ui.h1, ui.btnPrimary…)
