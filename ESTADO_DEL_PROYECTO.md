@@ -174,7 +174,7 @@ docker compose up -d db backend
 | HU-11 | M10 | **Listo** | Pase MangaLa (lector) y Mangala Pro (autor): suscribir, cancelar (sigue hasta fin de periodo), vencimiento | Cobro recurrente real |
 | HU-34 | SA1 | **Listo** | Ingresos reales, comisiones, escrow, retiros con transiciones válidas | — |
 | HU-35 | SA2 | **Listo** | Cola de reportes (ocultar/mantener con motivo), moderación de obras, categorías y #Tags validados | — |
-| HU-36 | SA3 | **Parcial** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador y abrir preventa | Revisar votos en cuarentena (cuando Abraham defina la detección antifraude) |
+| HU-36 | SA3 | **Parcial** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa y, al certificar, Top 3 con posición final e insignias Cazatalentos | Revisar votos en cuarentena (cuando exista la detección de ráfagas) |
 | HU-37 | SA4 | **Listo** | Precios, comisiones, paquetes y tasa de cambio validados y auditados | — |
 | HU-38 | SA5 | **Listo** | Cola KYC (aprobar con requisitos, rechazar con motivo), alta de lectores/SuperAdmins sin contraseña por defecto, suspender/reactivar/borrar con auto-protección, bitácora | — |
 
@@ -184,7 +184,7 @@ docker compose up -d db backend
 | :--- | :--- | :--- | :--- | :--- |
 | HU-12 / HU-13 | W4 | **Parcial** | Crear obra con formato, clasificación (sin `+18`), categoría y #Tags; entra **En Revisión** | Subir la portada: hoy solo se ve en el navegador y no se guarda (backend: endpoint con `media.py` tipo `cover`; web: enviarla) |
 | HU-14 / HU-15 / HU-16 | W5A | **Listo** | Subida de páginas, PDF rechazado, conversión a WebP, sello SHA-256, simulador móvil | Backend: pasar la subida a `media.py` para tener límites de tamaño. Editor de novela ligera (W5B), si entra en el alcance |
-| HU-24 / HU-25 | W3 | **Parcial** | Embudo de retención página por página del último capítulo con alerta de caída | Los porcentajes vienen de la semilla: calcularlos con la telemetría real de la App |
+| HU-24 / HU-25 | W3 | **Parcial** | Embudo de retención página por página del último capítulo con alerta de caída; solo lo ven el autor, el co-autor y el SuperAdmin | Los porcentajes vienen de la semilla: calcularlos con la telemetría real de la App |
 | HU-26 | W7 | **Parcial** | *Smart Split* 50/50 o 60/40 y pausa ética (*Hiatus*) | Crear y editar términos del glosario (hoy solo se leen) |
 
 ### 4.3 App del lector — backend Abraham · pantallas Sofía
@@ -195,9 +195,9 @@ docker compose up -d db backend
 | HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
 | HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
 | HU-20 | M5A | **Falta** | Backend: contenido del capítulo y telemetría listos (con upsert, validaciones estrictas y candado +16) | Pantalla del lector con datos reales (hoy es demo) y comentarios por página (sin endpoint aún) |
-| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con reglas de liga y formato, cupo mensual en `GET /api/reader/tournament` | Integrar puntaje ponderado oficial con jobs.py; pantalla M3 en app móvil |
+| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament` | Puntaje ponderado oficial 40/35/15/10 como tarea en `jobs.py`; botón de inscripción en W4 (Hugo); cupo restante en la pantalla M3 (Sofía) |
 | HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
-| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (10 base + 3 Pase MangaLa), vinculación a edición activa de torneo (máx 1 voto por obra/edición), antifraude (IP, huella), medalla Cazatalentos, propina 90/10 y contador atómico | Pantalla de voto real en app móvil (hoy demo) |
+| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico | Antifraude: 1 voto por dispositivo al mes, cuarentena de ráfagas desde una misma IP (`is_quarantined`) y exigir teléfono verificado o antigüedad; pantalla de voto real en la App (hoy demo) |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
 | HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |

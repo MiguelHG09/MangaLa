@@ -1,13 +1,14 @@
 import hashlib
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ..auth import get_current_user, get_optional_user
@@ -601,6 +602,25 @@ class EnrollWorkRequest(BaseModel):
     tournament_id: int
 
 
+# Liga Novatos (HU-07.1, DoD-2): primera obra del autor o sus primeros 3 meses como Mangala.
+NOVATOS_DIAS_DESDE_ACTIVACION = 90
+
+
+def _cumple_liga_novatos(session: Session, work: Work) -> bool:
+    profile = session.get(MangalaProfile, work.author_profile_id)
+    if profile and profile.created_at >= datetime.utcnow() - timedelta(days=NOVATOS_DIAS_DESDE_ACTIVACION):
+        return True
+    obras_anteriores = session.exec(
+        select(func.count(Work.id)).where(
+            Work.author_profile_id == work.author_profile_id,
+            Work.id != work.id,
+            Work.moderation_status == "PUBLISHED",
+            Work.created_at < work.created_at,
+        )
+    ).one()
+    return obras_anteriores == 0
+
+
 @router.post("/{work_id}/enroll", status_code=status.HTTP_201_CREATED)
 def enroll_work_in_tournament(
     work_id: int,
@@ -635,10 +655,13 @@ def enroll_work_in_tournament(
     if tournament.format != "ALL" and work.format != tournament.format:
         bad(f"Esta edición del torneo es exclusiva para formato {tournament.format} (la obra es {work.format}).", status.HTTP_400_BAD_REQUEST)
 
-    # Validar reglas de liga
+    # Validar reglas de liga (HU-07.1, DoD-2)
+    if work.is_tournament_winner:
+        bad("Esta obra ya ganó un Torneo Mensual: no puede volver a inscribirse.", status.HTTP_400_BAD_REQUEST)
     if tournament.league == "NOVATOS":
-        if work.is_tournament_winner:
-            bad("Una obra ganadora de un torneo anterior no puede competir en Liga Novatos.", status.HTTP_400_BAD_REQUEST)
+        if not _cumple_liga_novatos(session, work):
+            bad("La Liga Novatos es para la primera obra del autor o sus primeros 3 meses como Mangala.",
+                status.HTTP_400_BAD_REQUEST)
     elif tournament.league == "SERIALIZADOS":
         ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
         if ch_count < 2 and work.format != "ONE_SHOT":
@@ -672,7 +695,12 @@ def enroll_work_in_tournament(
         "TOURNAMENT_WORK_ENROLLED",
         f"Obra #{work.id} ('{work.title}') inscrita en Torneo #{tournament.id} ('{tournament.name}', Liga {tournament.league}).",
     )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Dos inscripciones simultáneas de la misma obra: la base deja pasar solo una.
+        session.rollback()
+        bad("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
     session.refresh(enrollment)
     return {
         "status": "enrolled",

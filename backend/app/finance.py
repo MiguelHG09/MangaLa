@@ -67,6 +67,8 @@ DEFAULTS: Dict[str, float] = {
     "EXCHANGE_RATE_HNL": 24.75,
     "WELCOME_BONUS_TOKENS": 120,
     "PRESALE_UNIT_USD": 12.00,
+    "VOTES_PER_MONTH": 10,
+    "PASS_EXTRA_VOTES": 3,
 }
 
 PLANS = {

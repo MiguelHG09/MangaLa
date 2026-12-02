@@ -27,7 +27,18 @@ Reglas que se comprueban:
     - Incrementa verified_votes y verified_readers en TournamentEnrollment.
     - 409 si el usuario ya votó por esa obra en esa edición de torneo.
     - Antifraude: registra device_fingerprint, ip_address y views_at_vote.
-    - Medalla Cazatalentos Temprano (CAZATALENTOS) si la obra tiene < 100 votos al votar.
+    - IP real: X-Real-IP (lo escribe el Worker con CF-Connecting-IP); X-Forwarded-For NO se usa.
+    - Huella del dispositivo: máximo 200 caracteres.
+    - views_at_vote = lecturas verificadas de la obra; el voto NO entrega insignias.
+
+- Inscripción, reglas de liga (HU-07.1, DoD-2):
+  - Una obra ganadora no vuelve a inscribirse en ninguna liga.
+  - Liga Novatos: primera obra del autor o sus primeros 3 meses como Mangala.
+
+- Cierre del torneo (SA3 certifica al ganador → app/torneo.py):
+  - Top 3 con posición final (la ganadora certificada va primero).
+  - Insignia "Cazatalentos Oficial de [Obra]" para quien votó una obra del Top 3 con < 100 lecturas;
+    no cuentan los votos en cuarentena ni las obras fuera del Top 3; nunca se duplica.
 
 - Consulta de Torneo (GET /api/reader/tournament):
   - Sin token: respuesta estándar con phase y editions (sin user_vote_status).
@@ -40,8 +51,14 @@ os.environ.setdefault("SEED_ADMIN_PASSWORD", "AdminSecreta-123")
 os.environ.setdefault("SEED_DEMO_PASSWORD", "DemoSecreta-456")
 
 from datetime import datetime
-from tests.apoyo import auth, check, cliente, login, q, q1, terminar
+from sqlmodel import Session
+from starlette.requests import Request as StarletteRequest
+from tests.apoyo import ADMIN_PASSWORD, auth, check, cliente, login, q, q1, terminar
+from app import torneo
 from app.auth import hash_password
+from app.database import engine
+from app.models import TournamentEdition
+from app.routers.reader_router import _client_ip
 
 def insertar_obra(slug, title, profile_id, cat_id, fmt="MANGA_COMIC"):
     return q1("""insert into works (author_profile_id, category_id, title, slug, format, reading_dir, age_rating,
@@ -129,6 +146,8 @@ with cliente() as c:
     # 1.9 Regla de liga NOVATOS: rechaza obras que ya fueron ganadoras previas (is_tournament_winner=True)
     check(c.post(f"/api/works/{wk_nahual}/enroll", headers=P, json={"tournament_id": tour_novatos}).status_code == 400,
           "inscripción: Liga Novatos rechaza obra ganadora previa → 400")
+    check(c.post(f"/api/works/{wk_nahual}/enroll", headers=P, json={"tournament_id": tour_serializados}).status_code == 400,
+          "inscripción: una obra que ya ganó no vuelve a inscribirse en ninguna liga → 400")
 
     # 1.10 Regla de liga SERIALIZADOS: exige >= 2 capítulos (a menos que sea ONE_SHOT)
     ts = int(datetime.utcnow().timestamp())
@@ -162,6 +181,25 @@ with cliente() as c:
     check(c.post(f"/api/works/{w_un_cap}/enroll", headers=C, json={"tournament_id": tour_serializados}).status_code == 409,
           "inscripción: repetida en el mismo torneo → 409")
 
+    # 1.13 Liga Novatos: primera obra del autor o sus primeros 3 meses como Mangala (HU-07.1, DoD-2)
+    w_nov = insertar_obra(f"obra-novato-{ts}", "Obra Novato", pid_carlos, cat1)
+    insertar_capitulo(w_nov, 1, "Cap 1")
+    check(c.post(f"/api/works/{w_nov}/enroll", headers=C, json={"tournament_id": tour_novatos}).status_code == 201,
+          "Liga Novatos: autor en sus primeros 3 meses → 201 aunque ya tenga otras obras")
+    alta_carlos = q1("select created_at from mangala_profiles where id=:p", p=pid_carlos)
+    q("update mangala_profiles set created_at=now() - interval '120 days' where id=:p", p=pid_carlos)
+    w_nov2 = insertar_obra(f"obra-novato-2-{ts}", "Obra Novato 2", pid_carlos, cat1)
+    insertar_capitulo(w_nov2, 1, "Cap 1")
+    r_nov2 = c.post(f"/api/works/{w_nov2}/enroll", headers=C, json={"tournament_id": tour_novatos})
+    check(r_nov2.status_code == 400 and "Liga Novatos" in r_nov2.json()["detail"],
+          "Liga Novatos: autor con más de 3 meses y obras anteriores publicadas → 400")
+    q("update works set created_at=now() - interval '1 day' where author_profile_id=:p and id<>:w and moderation_status='PUBLISHED'",
+      p=pid_carlos, w=w_nov2)
+    q("update works set created_at=now() - interval '2 days' where id=:w", w=w_nov2)
+    check(c.post(f"/api/works/{w_nov2}/enroll", headers=C, json={"tournament_id": tour_novatos}).status_code == 201,
+          "Liga Novatos: la primera obra del autor sí entra aunque el autor tenga más de 3 meses")
+    q("update mangala_profiles set created_at=:f where id=:p", p=pid_carlos, f=alta_carlos)
+
     # =========================================================================
     # PARTE 2: VOTO VERIFICADO, CUPO MENSUAL Y VINCULACIÓN (POST /api/reader/vote)
     # =========================================================================
@@ -179,7 +217,23 @@ with cliente() as c:
     enr_readers_antes = q1("select verified_readers from tournament_enrollments where tournament_id=:t and work_id=:w",
                            t=tour_serializados, w=w_un_cap)
 
-    r_vote = c.post("/api/reader/vote", headers=M, json={
+    # Antifraude: la huella del dispositivo tiene un largo máximo (no se guarda nada si se pasa)
+    r_huella = c.post("/api/reader/vote", headers=M, json={"work_id": w_un_cap, "chapter_id": ch_single, "stars": 5.0,
+                                                           "device_fingerprint": "F" * 201})
+    check(r_huella.status_code == 400 and q1("select count(*) from tournament_votes_and_reviews where user_id=:u and chapter_id=:c",
+                                            u=uid_marco, c=ch_single) == 0,
+          "antifraude: huella del dispositivo de más de 200 caracteres → 400 y no se guarda el voto")
+
+    # Antifraude: X-Real-IP (lo escribe el Worker) manda; X-Forwarded-For lo puede inventar el celular
+    def req(headers, client=("10.0.0.9", 1234)):
+        return StarletteRequest({"type": "http", "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+                                 "client": client})
+    check(_client_ip(req({"X-Forwarded-For": "6.6.6.6"})) == "10.0.0.9",
+          "antifraude: la IP no se toma de X-Forwarded-For (el cliente lo puede falsificar)")
+    check(_client_ip(req({"X-Real-IP": "203.0.113.7", "X-Forwarded-For": "6.6.6.6"})) == "203.0.113.7",
+          "antifraude: la IP sale de X-Real-IP, que el Worker escribe con CF-Connecting-IP")
+
+    r_vote = c.post("/api/reader/vote", headers={**M, "X-Real-IP": "203.0.113.7", "X-Forwarded-For": "6.6.6.6"}, json={
         "work_id": w_un_cap,
         "chapter_id": ch_single,
         "stars": 5.0,
@@ -202,15 +256,18 @@ with cliente() as c:
     check(enr_readers_despues == enr_readers_antes + 1, "voto: incrementa verified_readers en la inscripción del torneo")
 
     # Antifraude comprobado en BD
-    vote_record = q("""select device_fingerprint, views_at_vote, tournament_id
+    vote_record = q("""select device_fingerprint, views_at_vote, tournament_id, ip_address
                        from tournament_votes_and_reviews where user_id=:u and chapter_id=:c""",
                     u=uid_marco, c=ch_single)[0]
     check(vote_record[0] == "fp-test-marco-12345" and vote_record[2] == tour_serializados,
           "voto: guarda device_fingerprint y tournament_id")
+    check(vote_record[3] == "203.0.113.7", "voto: guarda la IP real (X-Real-IP), no la de X-Forwarded-For")
+    check(vote_record[1] == q1("select verified_readers_count from works where id=:w", w=w_un_cap),
+          "voto: views_at_vote guarda las lecturas verificadas de la obra al votar")
 
-    # Medalla Cazatalentos comprobada: la obra tenía 0 votos verificados (<100)
+    # La insignia Cazatalentos NO se entrega al votar: se decide al cierre del torneo (Parte 4)
     has_cazatalentos = q1("select count(*) from user_badges where user_id=:u and badge_code='CAZATALENTOS'", u=uid_marco)
-    check(has_cazatalentos >= 1, "antifraude/gamificación: otorga insignia CAZATALENTOS al votar obra con <100 lecturas")
+    check(has_cazatalentos == 0, "Cazatalentos: votar no entrega la insignia (se decide al cierre, Top 3)")
 
     # 2.2 Antifraude: máximo 1 voto por obra en la misma edición mensual del torneo
     ch3 = insertar_capitulo(w_un_cap, 3, "Cap 3")
@@ -287,5 +344,58 @@ with cliente() as c:
     uvs = r_auth.json()["user_vote_status"]
     check(uvs["monthly_limit"] == 13 and uvs["monthly_used"] == 11 and uvs["monthly_remaining"] == 2 and uvs["has_pass"] is True,
           "torneo consulta: datos de cupo mensual exactos (límite 13, usados 11, restantes 2, has_pass=True)")
+
+    # =========================================================================
+    # PARTE 4: CIERRE DEL TORNEO E INSIGNIA CAZATALENTOS (SA3 → app/torneo.py)
+    # =========================================================================
+    A = auth(login(c, "admin", ADMIN_PASSWORD))
+    t4 = q1("""insert into tournament_editions (name, slug, league, format, starts_at, ends_at, genre_freeze_at, status,
+                                               min_verified_readers, proof_min_scroll_pct, proof_min_seconds,
+                                               presale_goal_copies, prize_description, created_at)
+               values ('Torneo de Prueba de Cierre', :s, 'ABIERTA', 'ALL', now() - interval '20 days',
+                       now() + interval '5 days', now() - interval '1 day', 'ACTIVE', 30, 75, 45, 100, 'Prueba', now())
+               returning id""", s=f"torneo-cierre-{ts}")
+    obras4 = {}
+    for clave, score in (("gana", 50), ("segunda", 90), ("tercera", 80), ("cuarta", 70)):
+        w = insertar_obra(f"cierre-{clave}-{ts}", f"Obra {clave} {ts}", pid_carlos, cat1)
+        obras4[clave] = (w, insertar_capitulo(w, 1, "Cap 1"))
+        q("""insert into tournament_enrollments (tournament_id, work_id, verified_votes, verified_readers, retention_rate,
+                                                rating_avg, editorial_score, final_score, is_winner, is_disqualified, enrolled_at)
+             values (:t, :w, 10, 40, 80, 4.5, 80, :sc, false, false, now())""", t=t4, w=w, sc=score)
+    votantes = {n: insertar_lector(f"cazador_{n}_{ts}", f"cazador_{n}_{ts}@mangala.lat") for n in ("uno", "dos", "tres", "cuatro")}
+
+    def voto_directo(user, clave, lecturas, cuarentena=False):
+        w, ch = obras4[clave]
+        q("""insert into tournament_votes_and_reviews (user_id, work_id, chapter_id, tournament_id, stars, review_text,
+                                                      has_spoilers, tip_tokens, likes_count, is_hidden_by_admin,
+                                                      views_at_vote, is_quarantined, created_at)
+             values (:u, :w, :c, :t, 5.0, '', false, 0, 0, false, :v, :qq, now())""",
+          u=votantes[user], w=w, c=ch, t=t4, v=lecturas, qq=cuarentena)
+
+    voto_directo("uno", "gana", 12)                     # temprano + ganadora → insignia
+    voto_directo("uno", "cuarta", 5)                    # temprano, pero la obra quedó 4.ª → nada
+    voto_directo("dos", "segunda", 150)                 # la obra ya tenía 150 lecturas → nada
+    voto_directo("tres", "tercera", 40, cuarentena=True)  # voto en cuarentena → nada
+    voto_directo("cuatro", "tercera", 99)               # temprano + Top 3 → insignia
+
+    r_cierre = c.post(f"/api/admin/tournaments/{t4}/declare-winner", headers=A,
+                      json={"winner_work_id": obras4["gana"][0], "force_early_close": True})
+    check(r_cierre.status_code == 200 and r_cierre.json()["cazatalentos_awarded"] == 2,
+          "cierre: SA3 certifica al ganador y entrega 2 insignias Cazatalentos" + ("" if r_cierre.status_code == 200 else f" → {r_cierre.text[:150]}"))
+
+    def insignias(user):
+        return [r[0] for r in q("select badge_title from user_badges where user_id=:u and badge_code='CAZATALENTOS'", u=votantes[user])]
+    check(insignias("uno") == [f"Cazatalentos Oficial de Obra gana {ts}"],
+          "Cazatalentos: título por obra y solo por la obra del Top 3 (no por la 4.ª)")
+    check(insignias("dos") == [], "Cazatalentos: no se entrega si la obra ya tenía 100 lecturas o más")
+    check(insignias("tres") == [], "Cazatalentos: un voto en cuarentena no cuenta")
+    check(insignias("cuatro") == [f"Cazatalentos Oficial de Obra tercera {ts}"], "Cazatalentos: también para la 3.ª del Top")
+    rangos = dict(q("select work_id, final_rank from tournament_enrollments where tournament_id=:t", t=t4))
+    check([rangos[obras4[k][0]] for k in ("gana", "segunda", "tercera", "cuarta")] == [1, 2, 3, None],
+          "cierre: posición final del Top 3 (la ganadora certificada va primero)")
+    with Session(engine) as s4:
+        repetidas = torneo.otorgar_cazatalentos(s4, s4.get(TournamentEdition, t4))
+        s4.commit()
+    check(repetidas == 0 and len(insignias("uno")) == 1, "Cazatalentos: correr el cierre otra vez no duplica insignias")
 
 terminar()
