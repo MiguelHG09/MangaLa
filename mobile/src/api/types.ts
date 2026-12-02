@@ -2,7 +2,7 @@
  * Tipos de las respuestas del backend FastAPI que usa la App Móvil.
  * Reflejan los modelos de backend/app/models.py y las rutas de lectura (works_router / reader_router).
  */
-export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA";
+export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA" | "ONE_SHOT";
 export type ReadingDirection = "RTL" | "LTR";
 export type AgeRating = "ATP" | "PLUS_13" | "PLUS_16";
 export type UserRole = "READER" | "MANGALA" | "SUPERADMIN";
@@ -146,8 +146,20 @@ export interface ChapterListItem {
 }
 
 /** GET /api/works/{id} (M4). */
+/** M4 · HU-19: artículo de la tienda oficial de la obra (el pago es simulado). */
+export interface MerchItem {
+  id: number;
+  sku: string;
+  name: string;
+  item_type: "APPAREL" | "POSTER" | "COLLECTIBLE" | "DIGITAL_VOLUME" | string;
+  price_usd: number;
+  stock_available: number;
+  is_active: boolean;
+}
+
 export interface WorkDetail {
   work: Work;
+  merch_items?: MerchItem[];
   category: Category | null;
   tags: string[];
   author: PublicAuthor | null;
@@ -259,6 +271,8 @@ export interface TournamentEdition {
 export interface TournamentResponse {
   phase: { code: "CLASIFICATORIA" | "FINALISTAS" | "AUDITORIA"; label: string };
   editions: TournamentEdition[];
+  /** Solo con sesión (HU-21): cupo de votos del mes. */
+  user_vote_status?: { monthly_limit: number; monthly_used: number; monthly_remaining: number; has_pass: boolean };
 }
 
 export interface Review {

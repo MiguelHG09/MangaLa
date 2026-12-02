@@ -37,6 +37,8 @@ from .models import (
     EditorialModerationLog,
     GlossaryTerm,
     MangalaProfile,
+    MerchItem,
+    PageComment,
     ReadingTelemetry,
     SecurityAuditLog,
     Tag,
@@ -152,6 +154,57 @@ Y esta vez fue ella la que no supo qué contestar.""",
                 ("sofia_sv", 4.5, "La escena del bus de las 6:42 es perfecta para empezar.", False)],
     "earnings": {"unlocks": 0, "tips": 45},
 }
+
+
+# Tienda oficial de cada obra (M4, HU-19): sku, nombre, tipo, precio en USD, existencias.
+MERCH = {
+    "cenizas-de-copan": [("EJ-CENIZAS-CAMISETA", "Camiseta Balam de Copán", "APPAREL", 18.0, 40),
+                         ("EJ-CENIZAS-POSTER", "Póster Cenizas de Copán (A3)", "POSTER", 7.5, 60)],
+    "el-ultimo-leon-de-montana": [("EJ-LEON-PELUCHE", "Peluche de Tulín", "COLLECTIBLE", 14.0, 30),
+                                  ("EJ-LEON-POSTER", "Póster El Último León de Montaña (A3)", "POSTER", 6.0, 80)],
+    "no-llegues-tarde": [("EJ-NOLLEGUES-SEPARADORES", "Separadores No llegues tarde (set de 3)", "POSTER", 3.5, 100),
+                         ("EJ-NOLLEGUES-BOLSO", "Bolso rojo de Valeria", "APPAREL", 16.0, 25)],
+}
+
+
+def _tienda(session: Session, work: Work) -> None:
+    for sku, name, kind, price, stock in MERCH.get(work.slug, []):
+        if not session.exec(select(MerchItem).where(MerchItem.sku == sku)).first():
+            session.add(MerchItem(work_id=work.id, sku=sku, name=name, item_type=kind, price_usd=price,
+                                  stock_available=stock, author_royalty_pct=30, is_active=True))
+
+
+# Comentarios de página (HU-20) para que el lector no se vea vacío: (usuario, capítulo, página, texto, spoiler).
+COMENTARIOS = {
+    "el-ultimo-leon-de-montana": [
+        ("rebeca", 1, 1, "Ese humo sobre Celaque se siente real. Así se ve la montaña en verano.", False),
+        ("joven_lector", 1, 3, "Tulín es demasiado tierno, lo quiero de peluche.", False),
+        ("carlos_hn", 1, 8, "Ixchel sí encuentra a la mamá de Tulín, pero en el cafetal y no en el río.", True),
+    ],
+    "cenizas-de-copan": [
+        ("rebeca", 1, 1, "El rojo de la guacamaya en esta página, qué belleza.", False),
+        ("elena_gt", 1, 2, "Me encanta que salga Copán tal como es.", False),
+        ("carlos_hn", 1, 4, "La niña es la heredera del último rey y por eso escucha la ceniza.", True),
+    ],
+    "no-llegues-tarde": [
+        ("rebeca", 1, 1, "Yo también tomaba el bus de las 6:42. Me sentí en casa.", False),
+        ("joven_lector", 1, 1, "Mateo llega tarde a propósito para sentarse con ella.", True),
+    ],
+}
+
+
+def _comentarios(session: Session, work: Work) -> None:
+    now = datetime.utcnow()
+    for hours, (username, number, page, text, spoiler) in enumerate(COMENTARIOS.get(work.slug, []), start=1):
+        user = session.exec(select(User).where(User.username == username)).first()
+        chapter = session.exec(select(Chapter).where(Chapter.work_id == work.id, Chapter.chapter_number == number)).first()
+        if not user or not chapter:
+            continue
+        exists = session.exec(select(PageComment.id).where(PageComment.user_id == user.id, PageComment.chapter_id == chapter.id,
+                                                           PageComment.text == text)).first()
+        if not exists:
+            session.add(PageComment(user_id=user.id, chapter_id=chapter.id, page_number=page, text=text,
+                                    has_spoilers=spoiler, created_at=now - timedelta(hours=hours * 5)))
 
 
 def _category(session: Session, slug: str) -> Category:
@@ -417,6 +470,9 @@ def aplicar(session: Session) -> Dict[str, object]:
         _inscribir(session, tournament, work, spec["stats"])
         _resenas(session, work, chapters[1], tournament, spec["reviews"])
         _ganancias(session, work, spec["earnings"]["unlocks"], spec["earnings"]["tips"])
+    for work in (cenizas, leon, no_llegues):
+        _tienda(session, work)
+        _comentarios(session, work)
     _lectura(session, "marco_lector", ch_leon[2], 5, LEON["pages"], 62.0)
     _lectura(session, "marco_lector", ch_no_llegues[2], 1, 1, 55.0)
     _favoritas_de_rebeca(session, [cenizas, leon, no_llegues])

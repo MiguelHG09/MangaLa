@@ -45,6 +45,11 @@ export interface Palette {
   accentSoft: string;
   coral: string;
   danger: string;
+  /** Hoja: éxito, meta alcanzada, lectura verificada. */
+  success: string;
+  successText: string;
+  /** Arena: reembolsado o desactivado. */
+  neutral: string;
   /** Cara de Balam junto al nombre (null = solo el texto "MangaLa"). */
   logoImage: ImageSourcePropType | null;
 }
@@ -69,30 +74,39 @@ const jade: Palette = {
   accentSoft: "rgba(217, 155, 38, 0.22)",
   coral: "#E8561E",
   danger: "#E5484D",
+  success: "#2E9E7B",
+  successText: "#5CC4A4",
+  neutral: "#A7C4BC",
   logoImage: BALAM_MARK,
 };
 
-/** Colores tomados del logo de Balam crema: crema #F6E2C9, espresso #2D1C15, ámbar #E49A37. */
+/**
+ * Manual de marca v2.1 ("La marca en la app"): fondo Papel, superficies en Crema, texto e íconos en Cacao y
+ * UNA sola acción principal en Ámbar por pantalla (con texto cacao). Tostado para texto ámbar sobre claro.
+ */
 const crema: Palette = {
   mode: "light",
-  background: "#F7EBDB",
-  surface: "#FFF8EF",
-  surfaceElevated: "#F6E2C9",
-  header: "#FFF8EF",
-  border: "#E2CBAA",
-  input: "#FFFDF8",
-  text: "#2D1C15",
-  textMuted: "#7A5F4C",
-  primary: "#2D1C15",
-  primaryBright: "#6B4226",
-  onPrimary: "#F6E2C9",
-  primarySoft: "rgba(45, 28, 21, 0.10)",
-  accent: "#E49A37",
-  accentText: "#9A5B0C",
-  onAccent: "#2D1C15",
-  accentSoft: "rgba(228, 154, 55, 0.22)",
-  coral: "#D9481A",
-  danger: "#C62828",
+  background: "#FBF4E8", // Papel
+  surface: "#F5E5CB", // Crema
+  surfaceElevated: "#EEDAB8",
+  header: "#FBF4E8",
+  border: "rgba(44, 29, 22, 0.14)",
+  input: "#FBF4E8",
+  text: "#2C1D16", // Cacao
+  textMuted: "#735A48",
+  primary: "#2C1D16",
+  primaryBright: "#2C1D16",
+  onPrimary: "#F5E5CB",
+  primarySoft: "rgba(44, 29, 22, 0.08)",
+  accent: "#E59E36", // Ámbar
+  accentText: "#9A5A0C", // Tostado
+  onAccent: "#2C1D16",
+  accentSoft: "rgba(229, 158, 54, 0.22)",
+  coral: "#C8452B",
+  danger: "#C8452B", // Achiote
+  success: "#6F9A5A", // Hoja
+  successText: "#4A6E3C",
+  neutral: "#B7A590", // Arena
   logoImage: BALAM_MARK,
 };
 
@@ -101,11 +115,16 @@ export const palettes: Record<PaletteName, Palette> = { jade, crema };
 /** Paleta activa: impórtala como `colors` en cualquier pantalla o componente. */
 export const colors: Palette = palettes[ACTIVE_PALETTE];
 
-/** Temas del lector (M5A/M5B); son independientes de la paleta de la app. */
+/**
+ * Temas del lector (M5A/M5B), independientes de la paleta de la app. "OLED" es el modo noche del manual:
+ * se invierte la proporción y manda el cacao (fondo casi negro para pantallas OLED, tarjetas en Corteza).
+ */
 export const readerThemes = {
-  OLED: { bg: "#050D0C", text: "#F4FBF7" },
-  SEPIA: { bg: "#2B2118", text: "#F6EBD3" },
-  PAPEL: { bg: "#F6EBD3", text: "#142623" },
+  OLED: { bg: "#140D0A", text: "#F5E5CB", card: "#4A3328", muted: "#C9B79F" },
+  SEPIA: { bg: "#EEDAB8", text: "#2C1D16", card: "#F5E5CB", muted: "#5B4436" },
+  PAPEL: { bg: "#FBF4E8", text: "#2C1D16", card: "#F5E5CB", muted: "#735A48" },
 } as const;
+
+export const READER_THEME_LABEL = { OLED: "Noche", SEPIA: "Sepia", PAPEL: "Papel" } as const;
 
 export type ReaderThemeName = keyof typeof readerThemes;

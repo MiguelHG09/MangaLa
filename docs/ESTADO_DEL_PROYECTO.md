@@ -22,7 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/ejemplos-y-paleta-crema` | La App en crema (paleta de Sofía) con las fuentes del manual de marca, sin códigos ni flechas, con portadas y el lector mostrando el capítulo real; y el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas) |
+| `feat/ejemplos-y-paleta-crema` | La App en crema con el manual de marca v2.1 (colores, fuentes, una sola acción ámbar por pantalla, sin códigos ni flechas) y las pantallas **Must** de la App terminadas: inicio con buscador, nuevos talentos y top del torneo (HU-18), votos que te quedan (HU-21), tienda en la ficha (HU-19), lector con lectura verificada, comentarios por página y ajustes (HU-20, HU-22) y voto real (HU-23). Trae también el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas) |
 
 ---
 
@@ -138,12 +138,19 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
 3. Escanea el QR de la terminal (iPhone: con la cámara; Android: desde Expo Go).
 4. Qué probar:
    - **M1:** inicia sesión con `marco_lector`, o crea una cuenta nueva (la edad se valida en el servidor).
-   - **M2:** "Seguir leyendo" y obras publicadas.
-   - **M3:** ranking del torneo por liga.
+   - **M2:** buscador, etiquetas, "Seguir leyendo" con el botón ámbar "Continuar cap. N", el carrusel "Nuevos
+     talentos · 48 h" y el top del torneo.
+   - **M3:** ranking del torneo por liga y cuántos votos te quedan este mes.
    - **M4:** abre una obra: portada, capítulos 1–3 gratis y los de estreno (4 en adelante) se desbloquean con Tokens.
-     *Cenizas de Copán* muestra la preventa cuando la historia del pitch está en la fase `preventa` (3.5).
-   - **Lector:** abre un capítulo: las páginas del manga (*El Último León de Montaña*, *Cenizas de Copán*) o el
-     texto de la novela (*No llegues tarde*) con los temas Negro OLED, Sepia y Papel.
+     Abajo está la **tienda oficial** (camiseta, póster, peluche…) con compra simulada. *Cenizas de Copán* muestra
+     la preventa cuando la historia del pitch está en la fase `preventa` (3.5).
+   - **Lector (M5):** las páginas del manga (*El Último León de Montaña*, *Cenizas de Copán*) o el texto de la novela
+     (*No llegues tarde*). Lee hasta el final durante 45 segundos y aparece "Lectura verificada". En "Ajustes de
+     lectura" cambia el tema (Noche, Sepia, Papel) y, en la novela, la letra y el interlineado: se guardan en tu
+     cuenta. Cada página tiene sus comentarios (con spoiler tapado, borrar el tuyo y reportar) y un interruptor para
+     ocultarlos.
+   - **Voto (M6):** "Terminar capítulo · Votar": estrellas con medias, reseña con marca de spoiler y propina. Con
+     `marco_lector` vota *Cenizas de Copán* (en las otras dos ya votó y verás el aviso).
    - **M10 (pestaña Tokens):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
    - Con `joven_lector` comprueba que las obras `+16` no aparecen.
    - La App ya abre en **crema** (la paleta de Sofía) con las fuentes del manual de marca. La paleta verde
@@ -163,7 +170,7 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **18 suites con 711 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
+  Al corte pasan **18 suites con 713 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
   datos de prueba (`MANGALA_SEED_FIXTURES=1`, ya lo pone `run_all.sh`).
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
@@ -236,14 +243,14 @@ Se puede repetir sin duplicar nada.
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
 | HU-17 | M2 | **Listo** | "Seguir leyendo" desde la telemetría y obras publicadas | — |
-| HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
-| HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
-| HU-20 | M5A | **Parcial** | Backend: contenido del capítulo y telemetría (con upsert, validaciones estrictas y candado +16). Comentarios por página: leer con contador por página, escribir (500 caracteres, 20 cada 10 min, mismos candados que leer), borrar el propio, reportar y vista del autor | Pantalla del lector con datos reales (hoy es demo) y los comentarios (`getPageComments`, `postPageComment`, `deletePageComment`). En W5 el autor ya ve y reporta los comentarios |
-| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra | Cupo restante en la pantalla M3 (Sofía). En W4, "Mis obras" ya inscribe las obras publicadas con los torneos abiertos que admiten su formato y explica por qué no se puede cuando aplica (`GET /api/works/{id}/tournaments`) |
-| HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
-| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono | Pantalla de voto real en la App (hoy demo), con el mensaje de `vote_quarantined` |
+| HU-18 | M2 | **Listo** | Carrusel "Nuevos talentos · 48 h" (*Boost 48h*), top 3 del torneo por liga, buscador y etiquetas en el inicio | — |
+| HU-19 | M4 | **Listo** | Ficha con capítulos, desbloqueo, rating con histograma, preventa con los estados de dinero del manual, advertencia `+16` y tienda oficial con compra `MERCH` (ciudad y medio de pago) | — |
+| HU-20 | M5A | **Listo** | Lector con el capítulo real, lectura verificada (mide el recorrido y los segundos de lectura activa, los manda cada 8 s y al salir; 75 % y 45 s) y comentarios por página: contador, hoja con spoiler tapado, publicar con marca de spoiler, borrar el propio, reportar e interruptor para ocultarlos. En W5 el autor ve y reporta los comentarios | — |
+| HU-21 | M3 | **Listo** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra ; M3 muestra los votos que te quedan este mes. En W4, "Mis obras" ya inscribe las obras publicadas con los torneos abiertos que admiten su formato y explica por qué no se puede cuando aplica (`GET /api/works/{id}/tournaments`) | — |
+| HU-22 | M5A/M5B | **Listo** | Ajustes en el lector: tema Noche / Sepia / Papel, tamaño de letra, interlineado y tipo de letra de la novela; se guardan con `updateMe` y se aplican al abrir cualquier capítulo. Glosario sin spoilers | — |
+| HU-23 | M6 | **Listo** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono. Pantalla de voto real: estrellas con medias, reseña con spoiler, propina, votos que quedan y los avisos del servidor (incluido el voto en revisión) | — |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
-| HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
+| HU-28 | M7 | **Parcial** | Reseñas reales en M7 con spoiler tapado; reportar (`reportContent`, backend) | "Me gusta" a reseñas (backend) y reportar desde M7 |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
 | HU-30 | M5A | **Falta** | — | *Panel Clip* 9:16 con QR (backend con `media.py` tipo `panel_clip` y pantalla) |
 | HU-31 | M8 | **Parcial** | Cuenta real, cerrar sesión, **insignias** (p. ej. Cazatalentos) y **Top 4** leídos de `GET /api/auth/me`; backend para avatar (`uploadMyImage`) | Elegir el Top 4 desde la ficha de la obra (backend de escritura), estanterías, histograma y avatar en pantalla |
@@ -287,22 +294,19 @@ lista de torneos por obra, reseñas destacadas, retención con telemetría real,
 crear o terminar el *Smart Split*. Pendiente opcional: dividir el paquete de la web en partes (hoy pesa 525 kB).
 
 ### Sofía (frontend móvil)
+Sus **Must** (HU-18 a HU-23) los terminó Miguel en la rama `feat/ejemplos-y-paleta-crema`, con sus cambios de crema y
+los ajustes del manual de marca. Falta:
+
 | HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-20 | M5A | Must | Lector con el capítulo real (`getChapter`), telemetría al leer (`sendReadingTelemetry`) y comentarios por página con interruptor para ocultarlos y *spoiler-blur* (`getPageComments`, `postPageComment`, `deletePageComment`, reportar con `reportContent`) | Ya |
-| HU-22 | M5A/M5B | Must | Ajustes del lector (tema, letra, interlineado con `updateMe`) aplicados al leer | Ya |
-| HU-23 | M6 | Must | Pantalla de voto real (`castVerifiedVote`, ya manda la huella del teléfono), mostrando los mensajes del servidor (cupo, ya votaste, mismo dispositivo) y el `detail` cuando el voto queda en revisión (`status: vote_quarantined`) | Ya |
-| HU-21 | M3 | Must | Mostrar los votos que le quedan al lector en el mes (`user_vote_status` de `getTournament`) | Ya |
-| HU-18 | M2 | Must | Carrusel de nuevos talentos (*Boost 48h*) y top del torneo | Ya |
-| HU-19 | M4 | Must | Tienda de merch en la ficha (`getWork` trae `merch_items`; `checkout` con `MERCH`) | Ya |
 | HU-27 | M7 | Should | Buscador por #Tag y formato (`listWorks`) | Ya |
-| HU-28 | M7 | Should | Reseñas reales con *spoiler-blur* y reportar (`getWorkReviews`, `reportContent`) | Ya (los "me gusta" esperan a Abraham) |
+| HU-28 | M7 | Should | Reportar reseñas desde M7 (`reportContent`); las reseñas reales con *spoiler-blur* ya están | Ya (los "me gusta" esperan a Abraham) |
 | HU-31 | M8 | Should | Subir avatar (`uploadMyImage`). Insignias, Top 4 y "Cambiar contraseña" ya están | Ya (elegir el Top 4 espera a Abraham) |
 | HU-29 | M7 | Should | Listas curadas | Espera a Abraham |
 | HU-32 | M9 | Could | Perfil del autor | Espera a Abraham |
 | HU-30, HU-33 | M5A, M11 | Could | *Panel Clip* y bóveda offline | Espera a Abraham |
 
-También: revisar el PR de la paleta crema.
+También: revisar el PR `feat/ejemplos-y-paleta-crema`.
 
 ---
 

@@ -1,4 +1,4 @@
-/** Logo de MangaLa: cara de Balam (imagen oficial) + nombre en la paleta activa. */
+/** Logo de MangaLa: cara de Balam (imagen oficial) + nombre en RocknRoll One, en un color (manual v2.1: en toda la app). */
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { fonts } from "../theme/fonts";
@@ -11,7 +11,7 @@ export function BrandLogo({ size = 20 }: { size?: number }) {
         <Image source={colors.logoImage} style={{ width: size * 1.6, height: size * 1.6, borderRadius: size * 0.4 }} />
       ) : null}
       <Text style={[styles.text, { fontSize: size }]}>
-        Manga<Text style={styles.accent}>La</Text>
+        MangaLa
       </Text>
     </View>
   );
@@ -19,6 +19,5 @@ export function BrandLogo({ size = 20 }: { size?: number }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  text: { color: colors.text, fontFamily: fonts.display },
-  accent: { color: colors.mode === "dark" ? colors.primaryBright : colors.accent },
+  text: { color: colors.text, fontFamily: fonts.display, letterSpacing: -0.3 },
 });

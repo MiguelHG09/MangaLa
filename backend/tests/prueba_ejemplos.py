@@ -29,7 +29,7 @@ def aplicar():
 def conteos():
     return (q1("select count(*) from works"), q1("select count(*) from chapters"), q1("select count(*) from chapter_pages"),
             q1("select count(*) from tournament_votes_and_reviews"), q1("select count(*) from creator_earnings"),
-            q1("select count(*) from tournament_enrollments"))
+            q1("select count(*) from tournament_enrollments"), q1("select count(*) from merch_items"), q1("select count(*) from page_comments"))
 
 
 def en_disco(url):
@@ -91,6 +91,14 @@ with cliente() as c:
     rebeca = q1("select id from users where username='rebeca'")
     top4 = [row[0] for row in q("select w.slug from user_top_favorites f join works w on w.id=f.work_id where f.user_id=:u order by f.rank_slot", u=rebeca)]
     check(top4 == ["cenizas-de-copan", "el-ultimo-leon-de-montana", "no-llegues-tarde"], f"Top 4 de Rebeca: las obras nuevas ({top4})")
+
+    tienda = c.get(f"/api/works/{leon['id']}").json().get("merch_items", [])
+    check(len(tienda) == 2 and all(i["price_usd"] > 0 for i in tienda), "M4: tienda oficial de ejemplo en El Último León")
+
+    cap1 = c.get(f"/api/works/{leon['id']}").json()["chapters"][0]["id"]
+    coms = c.get(f"/api/works/{leon['id']}/chapters/{cap1}/comments", headers=P).json()
+    check(len(coms["comments"]) >= 3 and any(x["has_spoilers"] for x in coms["comments"])
+          and coms["counts_by_page"].get("1", 0) >= 1, "M5A: comentarios de página de ejemplo (uno con spoiler)")
 
     antes = conteos()
     res2 = aplicar()

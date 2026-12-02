@@ -16,8 +16,8 @@ const pill = {
 };
 
 const button = {
-  borderRadius: 12,
-  paddingVertical: 12,
+  borderRadius: 14,
+  paddingVertical: 13,
   paddingHorizontal: 14,
   alignItems: "center" as const,
   marginTop: 6,
@@ -34,6 +34,7 @@ export const ui = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
+  /** Tarjeta destacada ("Seguir leyendo", saldo, preventa): crema más cálida con borde ámbar. */
   cardAccent: {
     backgroundColor: colors.surfaceElevated,
     borderColor: colors.accent,
@@ -43,8 +44,8 @@ export const ui = StyleSheet.create({
     gap: 8,
   },
   kicker: { color: colors.accentText, fontSize: 11, fontFamily: fonts.bodyBold, letterSpacing: 0.8 },
-  h1: { color: colors.text, fontSize: 21, fontFamily: fonts.display },
-  h2: { color: colors.text, fontSize: 17, fontFamily: fonts.display },
+  h1: { color: colors.text, fontSize: 22, fontFamily: fonts.display, letterSpacing: -0.35 },
+  h2: { color: colors.text, fontSize: 17, fontFamily: fonts.display, letterSpacing: -0.25 },
   body: { color: colors.text, fontSize: 14, lineHeight: 21, fontFamily: fonts.body },
   muted: { color: colors.textMuted, fontSize: 13, lineHeight: 19, fontFamily: fonts.body },
   label: { color: colors.primaryBright, fontSize: 12, fontFamily: fonts.bodyBold, marginTop: 6 },
@@ -62,6 +63,9 @@ export const ui = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginVertical: 4 },
   badgePrimary: { ...pill, backgroundColor: colors.primarySoft, color: colors.primaryBright },
   badgeAccent: { ...pill, backgroundColor: colors.accentSoft, color: colors.accentText },
+  badgeSuccess: { ...pill, backgroundColor: "rgba(111, 154, 90, 0.18)", color: colors.successText },
+  badgeDanger: { ...pill, backgroundColor: "rgba(200, 69, 43, 0.14)", color: colors.danger },
+  badgeNeutral: { ...pill, backgroundColor: "rgba(183, 165, 144, 0.28)", color: colors.textMuted },
   chip: {
     borderColor: colors.border,
     borderWidth: 1,
@@ -70,7 +74,7 @@ export const ui = StyleSheet.create({
     paddingVertical: 6,
     backgroundColor: colors.input,
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primaryBright },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.text, fontSize: 12, fontFamily: fonts.bodyBold },
   chipTextActive: { color: colors.onPrimary },
   btnPrimary: { ...button, backgroundColor: colors.primary },
@@ -80,8 +84,8 @@ export const ui = StyleSheet.create({
   btnSecondary: {
     ...button,
     paddingVertical: 10,
-    borderColor: colors.border,
-    borderWidth: 1,
+    borderColor: colors.primary,
+    borderWidth: 1.5,
   },
   btnSecondaryText: { color: colors.primaryBright, fontFamily: fonts.bodyBold, fontSize: 13 },
   btnDisabled: { opacity: 0.55 },
@@ -103,6 +107,10 @@ export const ui = StyleSheet.create({
   },
   errorText: { color: colors.danger, fontSize: 13, fontFamily: fonts.bodyBold },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
+  /** Barra de progreso (lectura, preventa, cupo de votos). */
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.primarySoft, overflow: "hidden" },
+  trackFill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
+  sectionTitle: { color: colors.text, fontSize: 18, fontFamily: fonts.display, letterSpacing: -0.3, marginTop: 4 },
   /** Portada de la obra (proporción 2:3, como un tomo). */
   cover: { width: 84, aspectRatio: 2 / 3, borderRadius: 10, backgroundColor: colors.surfaceElevated },
   coverLarge: { width: 150, aspectRatio: 2 / 3, borderRadius: 14, alignSelf: "center", backgroundColor: colors.surfaceElevated },

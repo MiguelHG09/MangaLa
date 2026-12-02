@@ -1,23 +1,35 @@
 /**
  * M7 · Comunidad, #Tags y Joyas Ocultas — HU-27, HU-28, HU-29.
  * "Joyas ocultas" (< 300 lecturas verificadas) viene de GET /api/works?hidden_gems_only=true.
- * FASE 1 (pendiente): buscador por #Tags, reseñas reales (getWorkReviews) y listas curadas.
+ * Las reseñas son reales (getWorkReviews): las que tienen spoiler se ven tapadas hasta que el lector decide leerlas.
+ * Pendiente (Should): buscador por #Tags y listas curadas.
  */
 import { router } from "expo-router";
 import React, { useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { listWorks } from "../api/client";
+import { getWorkReviews, listWorks } from "../api/client";
 import { useAsync } from "../components/useAsync";
 import { ui } from "../theme/styles";
 
 export default function M7CommunityScreen() {
-  const [revealSpoiler, setRevealSpoiler] = useState(false);
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
   const { data: gems, error, reload } = useAsync(() => listWorks({ hiddenGemsOnly: true }), []);
+  const { data: reviews } = useAsync(async () => {
+    const works = (await listWorks()).slice(0, 4);
+    const lists = await Promise.all(
+      works.map(({ work }) =>
+        getWorkReviews(work.id, 3)
+          .then((r) => r.reviews.map((review) => ({ review, title: work.title })))
+          .catch(() => []),
+      ),
+    );
+    return lists.flat().slice(0, 4);
+  }, []);
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.card}>
-        <Text style={ui.kicker}>COMUNIDAD, #TAGS Y JOYAS OCULTAS</Text>
+        <Text style={ui.kicker}>COMUNIDAD</Text>
         <Text style={ui.h1}>Explora por #Tags y reseñas</Text>
         <View style={ui.row}>
           <Text style={ui.badgePrimary}>#Romance</Text>
@@ -46,19 +58,21 @@ export default function M7CommunityScreen() {
         </View>
       ))}
 
-      <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>RESEÑA CON VELO ANTI-SPOILERS (DEMOSTRACIÓN)</Text>
-        <Text style={ui.muted}>@carlos_hn · 5.0 ★ · Capítulo 4</Text>
-        {revealSpoiler ? (
-          <Text style={ui.body}>
-            Cuando el jaguar revela que el verdadero sello estaba bajo la estela del decimosexto rey quedé sin palabras.
+      {reviews?.length ? <Text style={ui.sectionTitle}>Lo que dicen los lectores</Text> : null}
+      {(reviews ?? []).map(({ review, title }) => (
+        <View key={review.id} style={ui.card}>
+          <Text style={ui.muted}>
+            @{review.author_username ?? "lector"} · {review.stars.toFixed(1)} ★ · {title}
           </Text>
-        ) : (
-          <TouchableOpacity style={ui.btnSecondary} onPress={() => setRevealSpoiler(true)}>
-            <Text style={ui.btnSecondaryText}>Alerta de spoiler · Toca para revelar</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+          {review.has_spoilers && !revealed.has(review.id) ? (
+            <TouchableOpacity style={ui.btnSecondary} onPress={() => setRevealed(new Set([...revealed, review.id]))}>
+              <Text style={ui.btnSecondaryText}>Tiene spoilers · Toca para leerla</Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={ui.body}>{review.review_text}</Text>
+          )}
+        </View>
+      ))}
     </ScrollView>
   );
 }

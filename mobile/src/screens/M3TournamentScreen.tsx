@@ -1,14 +1,16 @@
 /**
  * M3 · Arena del Torneo Mensual — HU-21.
- * Ranking real por liga (GET /api/reader/tournament). No hay voto directo: "Leer para votar"
- * lleva a la ficha de la obra, porque el voto exige Proof-of-Read.
+ * Ranking real por liga (GET /api/reader/tournament), ordenado por el puntaje oficial, y los votos que le
+ * quedan al lector este mes (user_vote_status). No hay voto directo: "Leer para votar" lleva a la ficha de
+ * la obra, porque para votar hay que leer el capítulo (75 % y 45 segundos).
  */
 import { router } from "expo-router";
 import React, { useState } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { getTournament } from "../api/client";
+import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { getTournament, mediaUrl } from "../api/client";
 import { ErrorView, LoadingView } from "../components/StateViews";
 import { useAsync } from "../components/useAsync";
+import { fonts } from "../theme/fonts";
 import { ui } from "../theme/styles";
 
 type League = "SERIALIZADOS" | "NOVATOS";
@@ -26,6 +28,27 @@ export default function M3TournamentScreen() {
         <Text style={ui.muted}>
           Para votar necesitas leer al menos el 75 % del capítulo con 45 segundos de lectura activa.
         </Text>
+        {data?.user_vote_status ? (
+          <View style={{ gap: 6 }}>
+            <Text style={ui.body}>
+              Te quedan <Text style={{ fontFamily: fonts.bodyBold }}>{data.user_vote_status.monthly_remaining}</Text> de{" "}
+              {data.user_vote_status.monthly_limit} votos este mes
+              {data.user_vote_status.has_pass ? " (incluye los extra de tu Pase MangaLa)" : ""}.
+            </Text>
+            <View style={ui.track}>
+              <View
+                style={[
+                  ui.trackFill,
+                  {
+                    width: `${Math.round(
+                      (data.user_vote_status.monthly_remaining / Math.max(1, data.user_vote_status.monthly_limit)) * 100,
+                    )}%`,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+        ) : null}
         <View style={ui.row}>
           {(["SERIALIZADOS", "NOVATOS"] as League[]).map((option) => (
             <TouchableOpacity
@@ -54,17 +77,22 @@ export default function M3TournamentScreen() {
           </Text>
           {edition.ranking.length === 0 ? <Text style={ui.muted}>Todavía no hay obras inscritas.</Text> : null}
           {edition.ranking.map((row) => (
-            <View key={row.work.id} style={ui.card}>
-              <Text style={ui.kicker}>
-                #{row.rank} · {row.final_score.toFixed(1)} PTS · {row.verified_votes} VOTOS VERIFICADOS
-              </Text>
-              <Text style={ui.h2}>{row.work.title}</Text>
-              <Text style={ui.muted}>
-                {row.work.author_pen_name ?? ""} · {row.verified_readers} lectores certificados
-              </Text>
-              <TouchableOpacity style={ui.btnPrimary} onPress={() => router.push(`/work/${row.work.id}`)}>
-                <Text style={ui.btnPrimaryText}>Leer para votar</Text>
-              </TouchableOpacity>
+            <View key={row.work.id} style={[ui.card, { flexDirection: "row", gap: 12 }]}>
+              {row.work.cover_url ? (
+                <Image source={{ uri: mediaUrl(row.work.cover_url) }} style={[ui.cover, { width: 72 }]} accessibilityLabel={`Portada de ${row.work.title}`} />
+              ) : null}
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={ui.kicker}>
+                  #{row.rank} · {row.final_score.toFixed(1)} PTS{row.is_winner ? " · GANADORA" : ""}
+                </Text>
+                <Text style={ui.h2}>{row.work.title}</Text>
+                <Text style={ui.muted}>
+                  {row.work.author_pen_name ?? ""} · {row.verified_votes} votos verificados · {row.verified_readers} lectores
+                </Text>
+                <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push(`/work/${row.work.id}`)}>
+                  <Text style={ui.btnSecondaryText}>Leer para votar</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ))}
         </View>

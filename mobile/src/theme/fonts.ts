@@ -1,7 +1,7 @@
 /**
  * Tipografías del manual de marca (las mismas que la web):
  * - Títulos y cabeceras: RocknRoll One.
- * - Texto de la interfaz: Zen Maru Gothic (medio y negrita).
+ * - Interfaz y lectura: Zen Maru Gothic (regular y negrita), como pide el manual de marca v2.1.
  *
  * Van dentro de la App (assets/fonts/) recortadas a los caracteres del español: ~190 KB en lugar de ~10 MB,
  * porque las originales traen también el alfabeto japonés. Licencia SIL Open Font License 1.1 (OFL-*.txt).
@@ -23,7 +23,7 @@ export const fonts = {
 export function useBrandFonts(): boolean {
   const [loaded, error] = useFonts({
     [fonts.display]: require("../../assets/fonts/RocknRollOne-Regular.ttf"),
-    [fonts.body]: require("../../assets/fonts/ZenMaruGothic-Medium.ttf"),
+    [fonts.body]: require("../../assets/fonts/ZenMaruGothic-Regular.ttf"),
     [fonts.bodyBold]: require("../../assets/fonts/ZenMaruGothic-Bold.ttf"),
   });
   return loaded || Boolean(error);

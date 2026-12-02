@@ -31,7 +31,7 @@ const CATEGORY: Record<string, string> = {
   MERCH: "Merch oficial",
   DIGITAL_VOLUME: "Tomo digital",
 };
-const ESCROW: Record<string, string> = { HELD_ESCROW: "En Balam Escrow", COMPLETED: "Pagado", REFUNDED: "Reembolsado" };
+const ESCROW: Record<string, string> = { HELD_ESCROW: "Fondos retenidos", COMPLETED: "Pagado", REFUNDED: "Reembolsado" };
 
 /** El backend envía fechas UTC sin zona horaria: se marcan como UTC antes de convertirlas. */
 function day(iso?: string | null): string {
@@ -130,7 +130,7 @@ export default function M10WalletScreen() {
           </Text>
           {receipt.tokens_added ? <Text style={ui.body}>+{receipt.tokens_added} Tokens acreditados</Text> : null}
           {receipt.escrow_status === "HELD_ESCROW" ? (
-            <Text style={ui.muted}>Tu pago queda en Balam Escrow: si la preventa no llega a la meta, se te reembolsa el 100 %.</Text>
+            <Text style={ui.muted}>Tus fondos quedan retenidos: si la preventa no llega a la meta, se te reembolsa el 100 %.</Text>
           ) : null}
           <TouchableOpacity style={ui.btnSecondary} onPress={() => setReceipt(null)}>
             <Text style={ui.btnSecondaryText}>Cerrar recibo</Text>
@@ -206,11 +206,11 @@ export default function M10WalletScreen() {
             )
           ) : (
             <TouchableOpacity
-              style={[ui.btnAccent, busy !== null && ui.btnDisabled]}
+              style={[ui.btnPrimary, busy !== null && ui.btnDisabled]}
               disabled={busy !== null}
               onPress={() => buy("pass", "Pase MangaLa — 1 mes", pass.price_usd, { item_type: "SUBSCRIPTION", plan: "PASE_LECTOR" })}
             >
-              <Text style={ui.btnAccentText}>{busy === "pass" ? "Procesando…" : `Suscribirme por ${usd(pass.price_usd)}`}</Text>
+              <Text style={ui.btnPrimaryText}>{busy === "pass" ? "Procesando…" : `Suscribirme por ${usd(pass.price_usd)}`}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -218,7 +218,7 @@ export default function M10WalletScreen() {
 
       {data.presales.length ? (
         <View style={ui.card}>
-          <Text style={ui.h2}>Preventa física (Balam Escrow)</Text>
+          <Text style={ui.h2}>Preventa del tomo físico</Text>
           <Text style={ui.muted}>Si la campaña no llega a la meta, se te devuelve el 100 % de tu pago.</Text>
           <Text style={ui.label}>Ciudad de entrega</Text>
           <TextInput

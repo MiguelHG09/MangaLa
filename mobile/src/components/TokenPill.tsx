@@ -10,7 +10,7 @@ export function TokenPill() {
   const { tokenBalance } = useSession();
   return (
     <TouchableOpacity style={styles.pill} onPress={() => router.push("/wallet")} accessibilityLabel="Abrir billetera de Tokens">
-      <Text style={styles.text}>{tokenBalance} Tokens +</Text>
+      <Text style={styles.text}>{tokenBalance} tokens</Text>
     </TouchableOpacity>
   );
 }

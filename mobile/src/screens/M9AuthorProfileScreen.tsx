@@ -15,7 +15,7 @@ export default function M9AuthorProfileScreen() {
         <Text style={ui.kicker}>PERFIL PÚBLICO DEL MANGALA</Text>
         <Text style={ui.h1}>@prueba_hn [HN]</Text>
         <View style={ui.row}>
-          <Text style={ui.badgePrimary}>Mangala verificado ✓</Text>
+          <Text style={ui.badgePrimary}>Mangala verificado</Text>
           <Text style={ui.badgeAccent}>Abierto a dupla creativa</Text>
         </View>
         <Text style={ui.body}>

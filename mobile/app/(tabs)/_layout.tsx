@@ -23,7 +23,7 @@ export default function TabsLayout() {
         headerTitle: () => <BrandLogo />,
         headerRight: () => <TokenPill />,
         tabBarStyle: { backgroundColor: colors.header, borderTopColor: colors.border },
-        tabBarActiveTintColor: colors.primaryBright,
+        tabBarActiveTintColor: colors.mode === "light" ? colors.accentText : colors.primaryBright,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontFamily: fonts.bodyBold },
       }}

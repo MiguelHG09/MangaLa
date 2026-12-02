@@ -65,7 +65,7 @@ Sin pantallas de la app.
 | # | Frase | Dispositivo · cuenta | Pantalla y qué tocar | Estado | Captura |
 | :---: | :--- | :--- | :--- | :---: | :---: |
 | 3.1 | "Para Rebeca, una app… sin anuncios" | Celular · `rebeca` | **M2 Inicio**: arriba "Seguir leyendo · *Cenizas de Copán* · Cap. 4" y las obras publicadas. Cero anuncios | **Real** | [30](./capturas/30_m2_inicio_rebeca.png) |
-| 3.2 | "cómoda para leer de noche" | Celular · `rebeca` | Toca **Reanudar en la pág. 6** → **M5 Lector** | **Demo** (el lector muestra texto fijo y aún no aplica su tema OLED) | [35](./capturas/35_m5_lector.png) |
+| 3.2 | "cómoda para leer de noche" | Celular · `rebeca` | Toca **Continuar cap. 4** → **M5 Lector**: abre en la pág. 6 con su tema **Noche** (guardado en su cuenta) | **Real** | [35](./capturas/35_m5_lector.png) |
 | 3.3 | "sigue funcionando aunque no tenga internet" | Celular · `rebeca` | Pestaña **Pasaporte** → **Abrir bóveda offline (M11)** | **Demo** | [37](./capturas/37_m11_offline.png) |
 | 3.4 | "su Pasaporte Lector… presume las historias que descubrió" | Celular · `rebeca` | Pestaña **Pasaporte (M8)**: cuenta, Pase activo y su **Top 4** con *Cenizas* en el #1 | **Real** | [32](./capturas/32_m8_pasaporte.png) |
 | 3.5 | "Para Laura, el Web Studio: sube capítulos" | Laptop · `laura` (ventana A) | Menú **Subir Capítulo y Simulador (W5A)**: páginas, sello SHA-256 y vista en celular | **Real** | [11](./capturas/11_w5a_subir_capitulo.png) |
@@ -78,10 +78,10 @@ Sin pantallas de la app.
 | # | Frase | Dispositivo · cuenta | Pantalla y qué tocar | Estado | Captura |
 | :---: | :--- | :--- | :--- | :---: | :---: |
 | 4.1 | "Cada mes hay un torneo con ligas separadas. Laura compite en la liga Novatos" | Celular · `rebeca` (o laptop, W1) | Pestaña **Torneo (M3)** → chip **Liga Novatos**: *Cenizas de Copán* #1 con 312 votos verificados | **Real** (fase `torneo`) | [31](./capturas/31_m3_torneo_novatos.png) · [02](./capturas/02_w1_top_torneo.png) |
-| 4.2 | "para votar, Rebeca tiene que haber leído de verdad: 75 % y 45 segundos" | Celular · `rebeca` | En **M3** se lee la regla. Desde el lector, **Terminar capítulo · Votar** → **M6** "Certificado de lectura verificada" | Regla **Real** en el servidor (el voto se rechaza sin el 75 % y los 45 s); pantalla M6 **Demo** | [36](./capturas/36_m6_voto.png) |
+| 4.2 | "para votar, Rebeca tiene que haber leído de verdad: 75 % y 45 segundos" | Celular · `rebeca` | En **M3** se lee la regla. Desde el lector, **Terminar capítulo · Votar** → **M6**: estrellas, reseña y propina. Al final del capítulo el lector marca **"Lectura verificada"** cuando llega al 75 % y 45 s | **Real** (si Rebeca ya votó por *Cenizas*, M6 muestra el aviso "Ya emitiste tu voto…": votar antes con otra obra o mostrar el aviso) | [36](./capturas/36_m6_voto.png) |
 | 4.3 | "Cenizas de Copán gana." | Laptop · `admin` (ventana B) | **SA3**: tarjeta de la Liga Novatos con *Cenizas* (312 votos · 428 lectores · retención 81 % · rating 4.8) y el botón **Certificar ganador** | **Real** | [21](./capturas/21_sa3_novatos_certificar.png) |
-| 4.4 | "Y se abre una preventa del tomo físico, dentro de la app, con una meta de 100 ejemplares." | Celular · `rebeca` | Abre *Cenizas* (**M4**): sello **Ganador del torneo** y la tarjeta **Preventa física · Balam Escrow — 99 / 100** | **Real** (fase `preventa`) | [40](./capturas/40_m4_preventa_99.png) |
-| 4.5 | (en vivo) Rebeca reserva la copia 100 | Celular · `rebeca` | **Pre-ordenar mi copia física** → **M10** → escribe "Tegucigalpa" en *Ciudad de entrega* → **Reservar** en "Tomo 1 · Edición Coleccionista — Cenizas de Copán" → confirma. Vuelve a M4: **100 / 100** | **Real** (pago simulado) | [41](./capturas/41_m10_reservar.png) · [42](./capturas/42_m4_preventa_100.png) |
+| 4.4 | "Y se abre una preventa del tomo físico, dentro de la app, con una meta de 100 ejemplares." | Celular · `rebeca` | Abre *Cenizas* (**M4**): sello **Ganador del torneo** y la tarjeta **Preventa del tomo físico — 99 / 100** con el estado **Fondos retenidos** | **Real** (fase `preventa`) | [40](./capturas/40_m4_preventa_99.png) |
+| 4.5 | (en vivo) Rebeca reserva la copia 100 | Celular · `rebeca` | **Reservar mi copia** → **M10** → escribe "Tegucigalpa" en *Ciudad de entrega* → **Reservar** en "Tomo 1 · Edición Coleccionista — Cenizas de Copán" → confirma. Vuelve a M4: **100 / 100** | **Real** (pago simulado) | [41](./capturas/41_m10_reservar.png) · [42](./capturas/42_m4_preventa_100.png) |
 | 4.6 | "Si se llega, la imprenta aliada imprime sin riesgo, porque los libros ya están vendidos." | Laptop · `admin` | **SA1** → bloque **Fideicomiso Balam Escrow · Preventas físicas**: *Cenizas* 100/100 "Fondos retenidos" → **Cerrar y enviar a imprenta** → confirmar → **"Meta alcanzada: en imprenta"** | **Real** | [45](./capturas/45_sa1_preventa_meta.png) · [46](./capturas/46_sa1_en_imprenta.png) |
 | 4.7 | "Si no, se devuelve el cien por ciento del dinero." | Laptop · `admin` | En el mismo bloque, *El Último Nahual* va en 86/100: su botón dice **Cerrar y reembolsar** y solo se activa al vencer el plazo (una tarea automática lo hace sola) | **Real** | [46](./capturas/46_sa1_en_imprenta.png) |
 | 4.8 | "Laura tiene su primer libro." | Laptop · `laura` | **Tokens, Merch y Billetera (W6)**: la preventa de *Cenizas* aparece en su saldo (Balam Escrow). En la landing, la preventa al 100 % | **Real** | [47](./capturas/47_w6_laura_preventa.png) · [44](./capturas/44_w1_preventa_100.png) |
@@ -209,8 +209,6 @@ ligas separadas, meta de 100 copias y reembolso del 100 %.
 
 | Ventana | Hoy | Quién | Qué falta |
 | :--- | :---: | :--- | :--- |
-| M5 Lector (3.2) | Demo | Sofía | Lector con el capítulo real y el tema OLED de la cuenta (el backend ya lo da: HU-20 / HU-22) |
-| M6 Voto (4.2) | Demo | Sofía + Abraham | Pantalla real (el backend del voto ya existe) y voto ligado al torneo (HU-23) |
 | M11 Bóveda offline (3.3) | Demo | Abraham + Sofía | Descargas cifradas (HU-33) |
 | M9 Perfil del autor | Demo | Abraham + Sofía | Perfil público con obras (HU-32). Hoy muestra un autor fijo, por eso **no se usa en el guion** ([38](./capturas/38_m9_perfil_laura.png)) |
 | W7 buscar guionista (3.7) | Parcial | Abraham + Hugo | Si el equipo decide mostrarlo |

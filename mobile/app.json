@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#F7EBDB",
+    "backgroundColor": "#FBF4E8",
     "primaryColor": "#2D1C15",
     "ios": {
       "supportsTablet": true,
