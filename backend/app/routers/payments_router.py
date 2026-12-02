@@ -550,9 +550,12 @@ def get_creator_tournament_score(
         tournament = session.get(TournamentEdition, enrollment.tournament_id)
         work = session.get(Work, enrollment.work_id)
         rivals = session.exec(
-            select(TournamentEnrollment).where(
+            select(TournamentEnrollment)
+            .join(Work, Work.id == TournamentEnrollment.work_id)
+            .where(
                 TournamentEnrollment.tournament_id == tournament.id,
                 TournamentEnrollment.is_disqualified == False,  # noqa: E712
+                Work.moderation_status == "PUBLISHED",
             )
         ).all()
         ranking = sorted(rivals, key=lambda e: (-e.final_score, -e.verified_votes, e.id))

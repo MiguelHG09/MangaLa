@@ -10,9 +10,13 @@ import React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoadingView } from "../src/components/StateViews";
 import { SessionProvider, useSession } from "../src/session/SessionProvider";
+import { fonts, useBrandFonts } from "../src/theme/fonts";
 import { colors } from "../src/theme/palettes";
 
 export default function RootLayout() {
+  // Las fuentes de marca cargan en milisegundos (van dentro de la App); si fallan, sigue con la del sistema.
+  const fontsReady = useBrandFonts();
+  if (!fontsReady) return null;
   return (
     <SafeAreaProvider>
       <SessionProvider>
@@ -34,7 +38,7 @@ function RootNavigator() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.header },
         headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: "800" },
+        headerTitleStyle: { fontFamily: fonts.display },
         contentStyle: { backgroundColor: colors.background },
         headerBackTitle: "Atrás",
       }}

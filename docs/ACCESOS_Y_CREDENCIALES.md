@@ -30,9 +30,10 @@ Se entra con el **usuario o el correo** y la contraseña de la columna "Contrase
 | Usuario | Contraseña | Dónde se usa | Para qué |
 | :--- | :--- | :--- | :--- |
 | `admin` | `SEED_ADMIN_PASSWORD` | Web → `/studio` | SuperAdmin: consola SA1–SA5 |
-| `prueba` | `SEED_DEMO_PASSWORD` | Web y App | Autor (*El Último Nahual*) y lector con Pase y Tokens |
-| `carlos_hn` | `SEED_DEMO_PASSWORD` | Web | Autor con una obra en revisión (para moderar en SA2) |
-| `elena_gt` | `SEED_DEMO_PASSWORD` | Web | Autora de novela ligera, co-autora con *Smart Split* 50/50 |
+| `prueba` | `SEED_DEMO_PASSWORD` | Web y App | Autor (*El Último León de Montaña*) y lector con Pase y Tokens |
+| `lili` | `SEED_DEMO_PASSWORD` | Web | Autora de la novela de ejemplo *No llegues tarde* |
+| `carlos_hn` | `SEED_DEMO_PASSWORD` | Web | Autor (sus obras de ejemplo anteriores están ocultas) |
+| `elena_gt` | `SEED_DEMO_PASSWORD` | Web | Autora (sus obras de ejemplo anteriores están ocultas) |
 | `sofia_sv` | `SEED_DEMO_PASSWORD` | Web | Autora con KYC pendiente (para la cola de SA5) |
 | `marco_lector` | `SEED_DEMO_PASSWORD` | App | Lector con "Seguir leyendo", votos y estantería |
 | `joven_lector` | `SEED_DEMO_PASSWORD` | App | Lector de 15 años: no ve obras `+16` |

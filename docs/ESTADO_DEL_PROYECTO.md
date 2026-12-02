@@ -22,9 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/dev1-hu03-hu08-hu36` | Cambiar y recuperar la contraseña (web y App), contraseña temporal en SA5, puntaje del torneo en W6, revisión de votos en cuarentena en SA3 |
-| `feat/dev2-must-backend` | Backend de los Must de Abraham: puntaje oficial automático y ranking de M3 por puntaje (HU-21), antifraude del voto (HU-23), portada (HU-12/13), subida de capítulos con `media.py` e ilustraciones de novela (HU-14/15/16) y comentarios por página (HU-20) |
-| `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo; la revisa Sofía) |
+| `feat/ejemplos-y-paleta-crema` | La App en crema (paleta de Sofía) con las fuentes del manual de marca, sin códigos ni flechas, con portadas y el lector mostrando el capítulo real; y el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas) |
 
 ---
 
@@ -50,9 +48,9 @@ contraseña y llave, cómo verlas y cómo cambiarlas: [`ACCESOS_Y_CREDENCIALES.m
 | Usuario | Para qué sirve |
 | :--- | :--- |
 | `admin` | SuperAdmin: consola `SA1` a `SA5` |
-| `prueba` | Autor Mangala **y** lector: obra *El Último Nahual*, 250 Tokens, Pase MangaLa activo, KYC verificado |
-| `carlos_hn` | Autor con una obra publicada y otra **en revisión** (para moderar en `SA2`) |
-| `elena_gt` | Autora de una novela ligera y co-autora con *Smart Split* 50/50 |
+| `prueba` | Autor Mangala **y** lector: obra *El Último León de Montaña*, 250 Tokens, Pase MangaLa activo, KYC verificado |
+| `lili` | Autora de la novela ligera *No llegues tarde* (KYC verificado) |
+| `carlos_hn` · `elena_gt` | Autores sin obras visibles: sus obras de ejemplo anteriores están ocultas (ver 3.6) |
 | `sofia_sv` | Autora con KYC **pendiente** sin teléfono confirmado (en `SA5` solo se puede rechazar) |
 | `marco_lector` | Lector con "Seguir leyendo", votos y estantería |
 | `joven_lector` | Lector de **15 años**: no ve las obras `+16` |
@@ -89,14 +87,14 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 1. **W3:** embudo de retención página por página del último capítulo, con la alerta de caída.
 2. **W6:** saldo disponible, ganancias recientes, activar Fast-Pass y pedir un retiro (mínimo $25).
 3. **W7:** contrato *Smart Split* (50/50 o 60/40) y pausa ética (*Hiatus*).
-4. **W6 — Tu puntaje en el Torneo:** el desglose 40/35/15/10 de *El Último Nahual* y su posición en la liga.
+4. **W6 — Tu puntaje en el Torneo:** el desglose 40/35/15/10 de *El Último León de Montaña* y su posición en la liga.
 5. **Mi perfil Mangala (W2P) → Cambiar contraseña:** pide la actual; al cambiarla se cierran tus otras sesiones.
 
 **D. Como SuperAdmin (`admin`)**
 1. **SA1:** ingresos reales, comisiones, *Balam Escrow* y retiros pendientes (aprobar o rechazar). Un retiro de un
    autor sin KYC verificado no se puede pagar.
 2. **SA2:** arriba, la **cola de reportes**: ocultar o mantener, siempre con motivo. Abajo, el catálogo: publica la
-   obra que creaste en B (o *La Leyenda del Cadejo Negro* de `carlos_hn`), y crea categorías y #Tags.
+   obra que creaste en B, y crea categorías y #Tags.
 3. **SA3:** crea un torneo (las fechas deben ir en orden y durar 7–62 días). En cada torneo ves las obras inscritas:
    pon la **evaluación editorial** (0–100) o **descalifica** una obra (con motivo; sale del top público).
    **Certificar ganador** abre su preventa en 0 copias; si el torneo aún no cierra, pide confirmar el cierre anticipado.
@@ -142,12 +140,14 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
    - **M1:** inicia sesión con `marco_lector`, o crea una cuenta nueva (la edad se valida en el servidor).
    - **M2:** "Seguir leyendo" y obras publicadas.
    - **M3:** ranking del torneo por liga.
-   - **M4:** abre una obra: los capítulos 1–3 son gratis y los de estreno (4 en adelante) se desbloquean con Tokens.
-     En *El Último Nahual* mira la preventa; en una obra `+16`, la advertencia de contenido.
+   - **M4:** abre una obra: portada, capítulos 1–3 gratis y los de estreno (4 en adelante) se desbloquean con Tokens.
+     *Cenizas de Copán* muestra la preventa cuando la historia del pitch está en la fase `preventa` (3.5).
+   - **Lector:** abre un capítulo: las páginas del manga (*El Último León de Montaña*, *Cenizas de Copán*) o el
+     texto de la novela (*No llegues tarde*) con los temas Negro OLED, Sepia y Papel.
    - **M10 (pestaña Tokens):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
    - Con `joven_lector` comprueba que las obras `+16` no aparecen.
-   - **Paleta crema (opcional, cuando se fusione `feat/movil-paleta-crema`):** en PowerShell,
-     `$env:EXPO_PUBLIC_PALETA = "crema"` y luego `npx expo start -c` (detalles en [`mobile/README.md`](../mobile/README.md)).
+   - La App ya abre en **crema** (la paleta de Sofía) con las fuentes del manual de marca. La paleta verde
+     ("jade") sigue en `mobile/src/theme/palettes.ts` por si se quiere volver (una línea: `ACTIVE_PALETTE`).
 
 ### 3.4 El backend en tu computadora (para Abraham y quien toque `backend/`)
 
@@ -163,7 +163,8 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **16 suites con 632 comprobaciones**.
+  Al corte pasan **18 suites con 711 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
+  datos de prueba (`MANGALA_SEED_FIXTURES=1`, ya lo pone `run_all.sh`).
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ### 3.5 La demo del pitch
@@ -177,6 +178,21 @@ docker compose exec backend python -m app.demo_pitch preventa   # Cenizas ganó:
 ```
 
 Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
+
+### 3.6 Las obras de ejemplo
+
+Una base nueva arranca con el catálogo de ejemplo: *Cenizas de Copán*, *No llegues tarde* (`lili`) y
+*El Último León de Montaña* (`prueba`), con sus portadas reales, capítulos, torneo y reseñas. En una base que ya
+existía (el Raspberry Pi) se aplica una vez a mano:
+
+```bash
+docker compose exec backend python -m app.ejemplos aplicar     # crea o pone al día las 3 y oculta las anteriores
+docker compose exec backend python -m app.ejemplos restaurar   # vuelve a publicar las anteriores
+```
+
+Las obras de ejemplo anteriores **no se borran** (tienen ventas, votos y ganancias en libros de solo inserción):
+quedan `SUSPENDED` con su registro en la bitácora editorial, fuera del catálogo, del torneo y de la landing.
+Se puede repetir sin duplicar nada.
 
 ---
 

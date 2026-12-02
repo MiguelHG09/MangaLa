@@ -36,12 +36,19 @@ Al levantar el contenedor por primera vez, la base de datos se inicializa y siem
 | Rol | Usuario (`username`) | Correo (`email`) | Contraseña | Vista de Destino al Iniciar Sesión en Web (`W2`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `SEED_ADMIN_PASSWORD` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Tokens y `SA5` Seguridad/Usuarios) |
-| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos —el 4 con Fast-Pass—, 42 páginas WebP de ejemplo, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
+| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con la obra de ejemplo *El Último León de Montaña*, 4 capítulos —el 4 con Fast-Pass—, 36 páginas de ejemplo, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
+
+**Obras de ejemplo** (las que se ven en la App, la web y la landing; ver [`backend/app/ejemplos.py`](./backend/app/ejemplos.py)):
+*Cenizas de Copán* (`@laura_dibuja` y `@diego_guion`, Liga Novatos), *No llegues tarde* (`@lili`, novela ligera, Liga
+Serializados) y *El Último León de Montaña* (`@prueba_hn`, manga, Liga Serializados), con sus portadas reales.
+Las obras de ejemplo anteriores (*El Último Nahual*, *Crónicas de Copán*, *Sombra de Jade*, *Ecos del Morazán*,
+*La Leyenda del Cadejo Negro* y *Luz de Lempira*) quedan ocultas; las pruebas del backend las siguen usando como datos de prueba.
 
 Además existen cuentas de autores y lectores del ecosistema centroamericano (todas con `SEED_DEMO_PASSWORD`):
-- `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
-- `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* (novela con texto real), del one-shot *Luz de Lempira* (Liga Novatos) y co-autora en *Smart Split* (`50% / 50%`).
-- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
+- `@lili` (`lili@mangala.lat`) — Autora de *No llegues tarde* (KYC verificado).
+- `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor (sus obras de ejemplo anteriores están ocultas).
+- `@elena_gt` (`elena.gt@mangala.lat`) — Autora (sus obras de ejemplo anteriores están ocultas).
+- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
 - `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras (tiene "Continuar leyendo", votos y estantería).
 - `@joven_lector` (`joven.hn@mangala.lat`) — Lector de **15 años**: sirve para probar el candado `+16` (no ve las obras `PLUS_16`).
 

@@ -109,7 +109,7 @@ export function ForgotPasswordScreen() {
 
   return (
     <Shell
-      kicker="M1 · RECUPERAR CONTRASEÑA"
+      kicker="RECUPERAR CONTRASEÑA"
       title={step === "request" ? "¿Olvidaste tu contraseña?" : "Escribe el código"}
       subtitle={step === "request" ? "Te enviaremos un código de 6 dígitos." : "Y elige tu contraseña nueva."}
     >
@@ -175,7 +175,7 @@ export function ChangePasswordScreen() {
 
   return (
     <Shell
-      kicker={forced ? "CONTRASEÑA TEMPORAL" : "M8 · TU CUENTA"}
+      kicker={forced ? "CONTRASEÑA TEMPORAL" : "TU CUENTA"}
       title={forced ? "Elige tu propia contraseña" : "Cambiar contraseña"}
       subtitle={
         forced
@@ -189,7 +189,7 @@ export function ChangePasswordScreen() {
       <Text style={[ui.muted, { marginTop: 6 }]}>Mínimo 8 caracteres, con letras y números.</Text>
       {error ? <Text style={ui.errorText}>{error}</Text> : null}
       <TouchableOpacity style={[ui.btnPrimary, (busy || !current || !password) && ui.btnDisabled]} disabled={busy || !current || !password} onPress={save}>
-        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={ui.btnPrimaryText}>{forced ? "Guardar y entrar →" : "Cambiar contraseña"}</Text>}
+        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={ui.btnPrimaryText}>{forced ? "Guardar y entrar" : "Cambiar contraseña"}</Text>}
       </TouchableOpacity>
       {forced ? (
         <TouchableOpacity style={ui.btnSecondary} onPress={() => void signOut()}>

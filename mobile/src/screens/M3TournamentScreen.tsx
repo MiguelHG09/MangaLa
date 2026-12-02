@@ -20,7 +20,7 @@ export default function M3TournamentScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M3 · TORNEO MENSUAL PROOF-OF-READ</Text>
+        <Text style={ui.kicker}>TORNEO MENSUAL</Text>
         <Text style={ui.h1}>Ranking auditado por lectura real</Text>
         {data ? <Text style={ui.badgeAccent}>{data.phase.label}</Text> : null}
         <Text style={ui.muted}>
@@ -63,7 +63,7 @@ export default function M3TournamentScreen() {
                 {row.work.author_pen_name ?? ""} · {row.verified_readers} lectores certificados
               </Text>
               <TouchableOpacity style={ui.btnPrimary} onPress={() => router.push(`/work/${row.work.id}`)}>
-                <Text style={ui.btnPrimaryText}>Leer para votar →</Text>
+                <Text style={ui.btnPrimaryText}>Leer para votar</Text>
               </TouchableOpacity>
             </View>
           ))}

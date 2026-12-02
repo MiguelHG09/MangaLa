@@ -4,8 +4,12 @@ Imágenes de ejemplo para los datos sembrados (portadas, páginas, avatares, ban
 La base de datos apunta a archivos /media/*.webp que antes nunca se creaban. Al arrancar, el backend
 llama a ensure_demo_media(): genera SOLO los archivos que falten, con un estilo sencillo y marcados
 como "ejemplo". Nunca sobrescribe imágenes reales subidas por los autores (W5A).
+
+Obras de ejemplo (app/ejemplos.py): sus portadas reales viven en app/ejemplos_media/ y se copian a
+/media/ejemplos/; las páginas de sus capítulos se arman con recortes de la portada de la obra.
 """
 import hashlib
+import shutil
 import textwrap
 from pathlib import Path
 
@@ -16,6 +20,9 @@ from .database import engine
 from .models import Chapter, ChapterPage, DigitalVolume, GlossaryTerm, MangalaProfile, User, Work
 
 MEDIA_DIR = Path(__file__).resolve().parent.parent / "media"
+EXAMPLES_SRC = Path(__file__).resolve().parent / "ejemplos_media"
+EXAMPLES_URL = "/media/ejemplos/"
+CREAM, CACAO, CACAO_SOFT = "#FBF4E8", "#2C1D16", "#735A48"
 
 # Paleta Jade Ancestral + acentos (la imagen de cada elemento elige 2 colores de forma estable)
 COLORS = ["#061816", "#133832", "#2E9E7B", "#5CC4A4", "#D99B26", "#F0B849", "#E8561E", "#2D1C15", "#6B4226", "#F6E2C9"]
@@ -28,6 +35,14 @@ def _font(size: int):
         return ImageFont.load_default(size=size)
     except TypeError:  # Pillow < 10.1
         return ImageFont.load_default()
+
+
+def _font_es(size: int):
+    """Fuente con tildes y eñes (Zen Maru Gothic, OFL) para las páginas de las obras de ejemplo."""
+    try:
+        return ImageFont.truetype(str(EXAMPLES_SRC / "fuentes" / "ZenMaruGothic-Bold.ttf"), size)
+    except OSError:
+        return _font(size)
 
 
 def _pick(seed: str, n: int = 2):
@@ -92,6 +107,69 @@ def _page(path: Path, title: str, chapter: int, page: int, w: int, h: int) -> No
     img.save(path, "WEBP", quality=80)
 
 
+def _rng(seed: str) -> int:
+    return int(hashlib.sha256(seed.encode()).hexdigest(), 16)
+
+
+def _crop(art: Image.Image, box_w: float, box_h: float, seed: str) -> Image.Image:
+    """Un recorte de la portada con la proporción de la viñeta (zoom y posición estables por semilla)."""
+    h = _rng(seed)
+    aspect = box_w / box_h
+    zoom = 0.38 + (h % 1000) / 1000 * 0.5  # entre 38 % y 88 % del ancho de la portada
+    cw = min(art.width, art.width * zoom)
+    ch = cw / aspect
+    if ch > art.height:
+        ch = art.height
+        cw = ch * aspect
+    x = (h // 1000 % 1000) / 1000 * (art.width - cw)
+    y = (h // 1000000 % 1000) / 1000 * (art.height - ch)
+    return art.crop((int(x), int(y), int(x + cw), int(y + ch))).resize((max(1, int(box_w)), max(1, int(box_h))), Image.LANCZOS)
+
+
+def _art_page(path: Path, art_path: Path, title: str, chapter: int, chapter_title: str, page: int, w: int, h: int) -> None:
+    """Página de manga de ejemplo hecha con viñetas recortadas de la portada de la obra."""
+    art = Image.open(art_path).convert("RGB")
+    img = Image.new("RGB", (w, h), CREAM)
+    draw = ImageDraw.Draw(img)
+    margin, gutter, footer = 30, 16, 46
+    if page == 1:  # portadilla del capítulo
+        box = [margin, margin, w - margin, h - margin - footer - 120]
+        img.paste(_crop(art, box[2] - box[0], box[3] - box[1], f"{title}-{chapter}-portadilla"), (box[0], box[1]))
+        draw.rectangle(box, outline=CACAO, width=5)
+        draw.text((margin, box[3] + 22), f"Capítulo {chapter}", font=_font_es(30), fill=CACAO_SOFT)
+        draw.text((margin, box[3] + 60), textwrap.shorten(chapter_title, 34, placeholder="…"), font=_font_es(40), fill=CACAO)
+    else:
+        rows = 3 if page % 2 else 2
+        usable_h = h - margin * 2 - footer
+        cell_h = (usable_h - gutter * (rows - 1)) / rows
+        for r in range(rows):
+            y0 = margin + r * (cell_h + gutter)
+            cols = 1 if (r + page) % 3 == 0 else 2
+            cell_w = (w - margin * 2 - gutter * (cols - 1)) / cols
+            for c in range(cols):
+                x0 = margin + c * (cell_w + gutter)
+                img.paste(_crop(art, cell_w, cell_h, f"{title}-{chapter}-{page}-{r}-{c}"), (int(x0), int(y0)))
+                draw.rectangle([x0, y0, x0 + cell_w, y0 + cell_h], outline=CACAO, width=4)
+    draw.text((margin, h - margin - 26), f"{title} · Cap. {chapter} · Pág. {page:02d} — página de ejemplo",
+              font=_font_es(20), fill=CACAO_SOFT)
+    img.save(path, "WEBP", quality=80)
+
+
+def _copy_examples() -> int:
+    """Copia (o pone al día) las portadas reales de las obras de ejemplo en /media/ejemplos/."""
+    if not EXAMPLES_SRC.is_dir():
+        return 0
+    target = MEDIA_DIR / "ejemplos"
+    target.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for src in sorted(EXAMPLES_SRC.glob("*.webp")):
+        dst = target / src.name
+        if not dst.exists() or dst.read_bytes() != src.read_bytes():
+            shutil.copyfile(src, dst)
+            copied += 1
+    return copied
+
+
 def _avatar(path: Path, label: str, size: int = 256) -> None:
     color, _ = _pick(label)
     img = Image.new("RGB", (size, size), "#0A1F1C")
@@ -120,7 +198,7 @@ def _target(url: str):
 def ensure_demo_media() -> int:
     """Genera las imágenes de ejemplo que falten. Devuelve cuántas creó."""
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-    created = 0
+    created = _copy_examples()
 
     def make(url, builder, *args):
         nonlocal created
@@ -140,8 +218,14 @@ def ensure_demo_media() -> int:
         for page, chapter in session.exec(
             select(ChapterPage, Chapter).where(ChapterPage.chapter_id == Chapter.id)
         ).all():
-            title = works[chapter.work_id].title if chapter.work_id in works else "MangaLa"
-            make(page.image_webp_url, _page, title, chapter.chapter_number, page.page_number, page.width_px, page.height_px)
+            work = works.get(chapter.work_id)
+            title = work.title if work else "MangaLa"
+            art = _target(work.cover_url) if work and (work.cover_url or "").startswith(EXAMPLES_URL) else None
+            if art is not None and art.exists() and (page.image_webp_url or "").startswith(EXAMPLES_URL):
+                make(page.image_webp_url, _art_page, art, title, chapter.chapter_number, chapter.title,
+                     page.page_number, page.width_px, page.height_px)
+            else:
+                make(page.image_webp_url, _page, title, chapter.chapter_number, page.page_number, page.width_px, page.height_px)
         for user in session.exec(select(User)).all():
             make(user.avatar_url, _avatar, user.full_name or user.username)
             make(user.banner_url, _banner, user.username)

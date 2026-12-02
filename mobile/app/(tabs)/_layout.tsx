@@ -4,6 +4,7 @@ import { Tabs } from "expo-router";
 import React from "react";
 import { BrandLogo } from "../../src/components/BrandLogo";
 import { TokenPill } from "../../src/components/TokenPill";
+import { fonts } from "../../src/theme/fonts";
 import { colors } from "../../src/theme/palettes";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -24,7 +25,7 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.header, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.primaryBright,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontWeight: "700" },
+        tabBarLabelStyle: { fontFamily: fonts.bodyBold },
       }}
     >
       <Tabs.Screen name="index" options={tab("Inicio", "home")} />

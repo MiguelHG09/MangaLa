@@ -18,7 +18,7 @@ export default function M6VoteScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M6 · VOTO VERIFICADO PROOF-OF-READ</Text>
+        <Text style={ui.kicker}>VOTO VERIFICADO</Text>
         <Text style={ui.h1}>Certificado de lectura verificada ✓</Text>
         <Text style={ui.muted}>18/18 páginas leídas (100 %) · 1 min 35 s activos.</Text>
 
@@ -31,7 +31,7 @@ export default function M6VoteScreen() {
           ))}
         </View>
 
-        <Text style={ui.label}>Reseña para la comunidad (M7)</Text>
+        <Text style={ui.label}>Reseña para la comunidad</Text>
         <TextInput
           style={[ui.input, { minHeight: 90, textAlignVertical: "top" }]}
           value={review}
@@ -43,12 +43,12 @@ export default function M6VoteScreen() {
 
         <TouchableOpacity style={ui.btnAccent} onPress={() => setVoted(true)}>
           <Text style={ui.btnAccentText}>
-            {voted ? "¡Voto registrado! (demostración)" : "Emitir voto verificado + propina de 20 Tokens →"}
+            {voted ? "¡Voto registrado! (demostración)" : "Emitir voto verificado + propina de 20 Tokens"}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/tournament")}>
-          <Text style={ui.btnSecondaryText}>Ver ranking del torneo (M3)</Text>
+          <Text style={ui.btnSecondaryText}>Ver ranking del torneo</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

@@ -1147,3 +1147,12 @@ def init_db_and_seed():
         from .seed_v4 import seed_v4
 
         seed_v4(session, hash_password, clave_demo)
+
+        # 4) Catálogo de ejemplo (app/ejemplos.py): Cenizas de Copán, No llegues tarde y El Último León de
+        #    Montaña; las obras de arriba quedan ocultas. Las pruebas del backend (MANGALA_SEED_FIXTURES=1)
+        #    usan las obras de arriba como datos de prueba y no lo aplican.
+        if os.getenv("MANGALA_SEED_FIXTURES", "").strip() != "1":
+            from .ejemplos import aplicar
+
+            aplicar(session)
+            session.commit()

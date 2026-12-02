@@ -15,6 +15,9 @@ PY="${PYTHON:-python}"
 export PYTHONPATH="$PWD"
 # Las tareas automáticas (app/jobs.py) no corren solas durante las pruebas; se prueban a mano.
 export MANGALA_JOBS="${MANGALA_JOBS:-off}"
+# Las pruebas usan las obras de ejemplo anteriores (El Último Nahual, Crónicas de Copán…) como datos de prueba:
+# no se aplica el catálogo de ejemplo nuevo de app/ejemplos.py.
+export MANGALA_SEED_FIXTURES="${MANGALA_SEED_FIXTURES:-1}"
 
 total_ok=0
 suites_con_fallos=()

@@ -105,7 +105,7 @@ export default function M10WalletScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M10 · BILLETERA DE TOKENS</Text>
+        <Text style={ui.kicker}>BILLETERA DE TOKENS</Text>
         <Text style={ui.h1}>{data.token_balance} Tokens</Text>
         <Text style={ui.muted}>
           1 USD = {symbol} {data.currency.rate.toFixed(2)} · Un capítulo de estreno cuesta {data.pricing.chapter_unlock_tokens} Tokens.

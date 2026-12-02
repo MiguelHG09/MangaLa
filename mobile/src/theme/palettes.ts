@@ -4,13 +4,12 @@
  * Toda la app toma sus colores de `colors` (al final de este archivo), así que cambiar
  * de paleta es cambiar UNA línea: ACTIVE_PALETTE.
  *
- * - "jade":  Jade Ancestral Inmersivo — manual de marca actual (fondo oscuro). PREDETERMINADA.
- * - "crema": propuesta de Sofía — fondo crema predominante, café espresso y ámbar, con el
- *            el mismo logo de Balam (assets/brand/). Pendiente de aprobación porque cambia
- *            el manual de marca y ya no coincidiría con los mockups.
+ * - "jade":  Jade Ancestral Inmersivo, la paleta original (fondo oscuro). Queda como alternativa.
+ * - "crema": la de Sofía y la ACTIVA — fondo crema, café espresso y ámbar, como el manual de marca
+ *            que usa la web (papel, crema, cacao y ámbar). Logo: la cara de Balam (assets/brand/).
  *
- * Al cambiar a "crema" revisa también app.json: "userInterfaceStyle": "light" y
- * "backgroundColor": "#F7EBDB".
+ * Si se cambia de paleta, revisa también app.json: "userInterfaceStyle" ("light" para crema,
+ * "dark" para jade) y "backgroundColor".
  */
 import type { ImageSourcePropType } from "react-native";
 
@@ -19,7 +18,7 @@ export type PaletteName = "jade" | "crema";
 /** Logo oficial (cara de Balam); se regenera con scripts/generar_marca.py. */
 const BALAM_MARK: ImageSourcePropType = require("../../assets/brand/balam-mark.png");
 
-export const ACTIVE_PALETTE: PaletteName = "jade";
+export const ACTIVE_PALETTE: PaletteName = "crema";
 
 export interface Palette {
   /** "dark" usa barra de estado clara; "light", oscura. */

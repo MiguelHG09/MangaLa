@@ -1,6 +1,7 @@
 /** Logo de MangaLa: cara de Balam (imagen oficial) + nombre en la paleta activa. */
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
+import { fonts } from "../theme/fonts";
 import { colors } from "../theme/palettes";
 
 export function BrandLogo({ size = 20 }: { size?: number }) {
@@ -18,6 +19,6 @@ export function BrandLogo({ size = 20 }: { size?: number }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  text: { color: colors.text, fontWeight: "800" },
+  text: { color: colors.text, fontFamily: fonts.display },
   accent: { color: colors.mode === "dark" ? colors.primaryBright : colors.accent },
 });

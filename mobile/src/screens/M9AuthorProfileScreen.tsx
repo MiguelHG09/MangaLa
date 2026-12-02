@@ -12,17 +12,17 @@ export default function M9AuthorProfileScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M9 · PERFIL PÚBLICO DEL MANGALA</Text>
-        <Text style={ui.h1}>@prueba_hn / @carlos_hn [HN]</Text>
+        <Text style={ui.kicker}>PERFIL PÚBLICO DEL MANGALA</Text>
+        <Text style={ui.h1}>@prueba_hn [HN]</Text>
         <View style={ui.row}>
           <Text style={ui.badgePrimary}>Mangala verificado ✓</Text>
           <Text style={ui.badgeAccent}>Abierto a dupla creativa</Text>
         </View>
         <Text style={ui.body}>
-          Autor centroamericano de fantasía ancestral y mitología maya. Creador de El Último Nahual.
+          Autor hondureño de aventuras en los bosques de Centroamérica. Creador de El Último León de Montaña.
         </Text>
         <TouchableOpacity style={ui.btnAccent} onPress={() => router.push("/wallet")}>
-          <Text style={ui.btnAccentText}>Apoyar pre-orden física ($12.00 USD) o merch oficial →</Text>
+          <Text style={ui.btnAccentText}>Apoyar pre-orden física ($12.00 USD) o merch oficial</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

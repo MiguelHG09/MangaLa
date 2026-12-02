@@ -47,7 +47,7 @@ export default function M8PassportScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primaryBright} />}
     >
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M8 · PASAPORTE LECTOR</Text>
+        <Text style={ui.kicker}>PASAPORTE LECTOR</Text>
         <Text style={ui.h1}>
           @{user?.username} [{user?.country_code}]
         </Text>
@@ -88,14 +88,14 @@ export default function M8PassportScreen() {
               <Text style={[ui.body, { flex: 1 }]}>
                 #{item.rank_slot} · {item.work!.title}
               </Text>
-              <Text style={ui.link}>Ver →</Text>
+              <Text style={ui.link}>Ver</Text>
             </TouchableOpacity>
           ))
         )}
       </View>
 
       <TouchableOpacity style={ui.btnPrimary} onPress={() => router.push("/vault")}>
-        <Text style={ui.btnPrimaryText}>Abrir bóveda offline y tomos digitales (M11) →</Text>
+        <Text style={ui.btnPrimaryText}>Abrir bóveda offline y tomos digitales</Text>
       </TouchableOpacity>
 
       <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/account-password")}>

@@ -7,6 +7,9 @@ import json, os
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
 from datetime import datetime, timedelta
+import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 fallos = 0

@@ -5,8 +5,8 @@
  */
 import { router } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { getContinueReading, listWorks } from "../api/client";
+import { Image, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { getContinueReading, listWorks, mediaUrl } from "../api/client";
 import { ErrorView, LoadingView } from "../components/StateViews";
 import { useAsync } from "../components/useAsync";
 import { useSession } from "../session/SessionProvider";
@@ -17,6 +17,7 @@ const FORMAT_LABEL: Record<string, string> = {
   MANGA_COMIC: "Manga / Cómic",
   WEBTOON_VERTICAL: "Webtoon vertical",
   NOVELA_LIGERA: "Novela ligera",
+  ONE_SHOT: "One-shot",
 };
 
 export default function M2HomeScreen() {
@@ -61,7 +62,7 @@ export default function M2HomeScreen() {
             style={ui.btnPrimary}
             onPress={() => router.push(`/reader/${resume.work.id}/${resume.chapter.id}`)}
           >
-            <Text style={ui.btnPrimaryText}>Reanudar en la pág. {resume.last_page_read} →</Text>
+            <Text style={ui.btnPrimaryText}>Reanudar en la pág. {resume.last_page_read}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -74,7 +75,7 @@ export default function M2HomeScreen() {
       <View style={ui.sectionHeader}>
         <Text style={ui.h2}>Obras publicadas</Text>
         <TouchableOpacity onPress={() => router.push("/community")}>
-          <Text style={ui.link}>Buscar #Tags →</Text>
+          <Text style={ui.link}>Buscar #Tags</Text>
         </TouchableOpacity>
       </View>
 
@@ -82,18 +83,24 @@ export default function M2HomeScreen() {
 
       {works.map(({ work, author, category }) => (
         <TouchableOpacity key={work.id} style={ui.card} onPress={() => router.push(`/work/${work.id}`)}>
-          <View style={ui.row}>
-            <Text style={ui.badgePrimary}>{FORMAT_LABEL[work.format] ?? work.format}</Text>
-            {work.boost_48h_active ? <Text style={ui.badgeAccent}>Nuevo talento · Boost 48h</Text> : null}
-            <Text style={ui.badgeAccent}>{work.verified_votes_count} votos Proof-of-Read</Text>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            {work.cover_url ? (
+              <Image source={{ uri: mediaUrl(work.cover_url) }} style={ui.cover} accessibilityLabel={`Portada de ${work.title}`} />
+            ) : null}
+            <View style={{ flex: 1, gap: 6 }}>
+              <View style={ui.row}>
+                <Text style={ui.badgePrimary}>{FORMAT_LABEL[work.format] ?? work.format}</Text>
+                {work.boost_48h_active ? <Text style={ui.badgeAccent}>Nuevo talento</Text> : null}
+              </View>
+              <Text style={ui.h2}>{work.title}</Text>
+              <Text style={ui.muted}>
+                {author?.pen_name ?? "Autor"} · {category?.name ?? ""} · {work.verified_votes_count} votos
+              </Text>
+              <Text style={ui.body} numberOfLines={3}>
+                {work.synopsis}
+              </Text>
+            </View>
           </View>
-          <Text style={ui.h2}>{work.title}</Text>
-          <Text style={ui.muted}>
-            {author?.pen_name ?? "Autor"} · {category?.name ?? ""}
-          </Text>
-          <Text style={ui.body} numberOfLines={2}>
-            {work.synopsis}
-          </Text>
         </TouchableOpacity>
       ))}
     </ScrollView>

@@ -7,6 +7,9 @@ import os, sys, tempfile
 os.environ.setdefault("DATABASE_URL", "sqlite:///" + os.path.join(tempfile.mkdtemp(), "r.db"))
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "Vieja-Admin-1"; os.environ["SEED_DEMO_PASSWORD"] = "Vieja-Demo-22"
+import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 from sqlmodel import SQLModel, Session, select
 from app.database import engine, init_db_and_seed
 from app.models import User

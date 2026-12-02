@@ -5,8 +5,8 @@
  */
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { ApiError, unlockChapter, getWork } from "../api/client";
+import { Alert, Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ApiError, getWork, mediaUrl, unlockChapter } from "../api/client";
 import type { ChapterListItem } from "../api/types";
 import { ErrorView, LoadingView } from "../components/StateViews";
 import { useAsync } from "../components/useAsync";
@@ -88,15 +88,18 @@ export default function M4WorkDetailScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.card}>
+        {work.cover_url ? (
+          <Image source={{ uri: mediaUrl(work.cover_url) }} style={ui.coverLarge} accessibilityLabel={`Portada de ${work.title}`} />
+        ) : null}
         <View style={ui.row}>
           {work.is_tournament_winner ? <Text style={ui.badgeAccent}>GANADOR DEL TORNEO</Text> : null}
-          <Text style={ui.badgePrimary}>{work.format === "NOVELA_LIGERA" ? "NOVELA LIGERA" : work.reading_dir === "RTL" ? "MANGA · DER→IZQ" : "LECTURA IZQ→DER"}</Text>
+          <Text style={ui.badgePrimary}>{work.format === "NOVELA_LIGERA" ? "NOVELA LIGERA" : work.reading_dir === "RTL" ? "MANGA · DE DERECHA A IZQUIERDA" : "DE IZQUIERDA A DERECHA"}</Text>
           <Text style={ui.badgePrimary}>{work.age_rating === "PLUS_16" ? "+16" : work.age_rating === "PLUS_13" ? "+13" : "ATP"}</Text>
         </View>
         <Text style={ui.h1}>{work.title}</Text>
         {author ? (
           <TouchableOpacity onPress={() => router.push(`/author/${author.id}`)}>
-            <Text style={ui.link}>Por {author.pen_name} · Ver perfil del Mangala →</Text>
+            <Text style={ui.link}>Por {author.pen_name} · Ver perfil del Mangala</Text>
           </TouchableOpacity>
         ) : null}
         <Text style={ui.muted}>{category?.name ?? ""}</Text>
@@ -115,7 +118,7 @@ export default function M4WorkDetailScreen() {
         {resumeChapter ? (
           <TouchableOpacity style={ui.btnPrimary} onPress={() => openChapter(resumeChapter)}>
             <Text style={ui.btnPrimaryText}>
-              Seguir leyendo · Cap. {resumeChapter.chapter_number}, pág. {progress?.last_page_read} →
+              Seguir leyendo · Cap. {resumeChapter.chapter_number}, pág. {progress?.last_page_read}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -156,7 +159,7 @@ export default function M4WorkDetailScreen() {
             llega a la meta, se reembolsa el 100 %.
           </Text>
           <TouchableOpacity style={ui.btnAccent} onPress={() => router.push("/wallet")}>
-            <Text style={ui.btnAccentText}>Pre-ordenar mi copia física →</Text>
+            <Text style={ui.btnAccentText}>Pre-ordenar mi copia física</Text>
           </TouchableOpacity>
         </View>
       ) : null}

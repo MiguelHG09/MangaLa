@@ -17,11 +17,11 @@ export default function M7CommunityScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.card}>
-        <Text style={ui.kicker}>M7 · COMUNIDAD, #TAGS Y JOYAS OCULTAS</Text>
+        <Text style={ui.kicker}>COMUNIDAD, #TAGS Y JOYAS OCULTAS</Text>
         <Text style={ui.h1}>Explora por #Tags y reseñas</Text>
         <View style={ui.row}>
-          <Text style={ui.badgePrimary}>#MitologíaMaya</Text>
-          <Text style={ui.badgePrimary}>#Nahual</Text>
+          <Text style={ui.badgePrimary}>#Romance</Text>
+          <Text style={ui.badgePrimary}>#Aventura</Text>
           <Text style={ui.badgeAccent}>Joyas ocultas (&lt; 300 lecturas)</Text>
         </View>
       </View>
@@ -41,7 +41,7 @@ export default function M7CommunityScreen() {
             {author?.pen_name ?? ""} · {category?.name ?? ""}
           </Text>
           <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push(`/work/${work.id}`)}>
-            <Text style={ui.btnSecondaryText}>Descubrir obra →</Text>
+            <Text style={ui.btnSecondaryText}>Descubrir obra</Text>
           </TouchableOpacity>
         </View>
       ))}

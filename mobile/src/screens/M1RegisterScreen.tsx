@@ -107,7 +107,7 @@ export default function M1RegisterScreen() {
     <KeyboardAvoidingView style={ui.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
         <View style={ui.cardAccent}>
-          <Text style={ui.kicker}>M1 · CREAR CUENTA (SIN OAUTH2)</Text>
+          <Text style={ui.kicker}>CREAR CUENTA</Text>
           <Text style={ui.h2}>Una sola cuenta para leer, votar y publicar</Text>
 
           <Text style={ui.label}>Usuario</Text>
@@ -164,7 +164,7 @@ export default function M1RegisterScreen() {
         {apiError ? <Text style={ui.errorText}>{apiError}</Text> : null}
 
         <TouchableOpacity style={[ui.btnPrimary, busy && ui.btnDisabled]} onPress={submit} disabled={busy} accessibilityRole="button">
-          <Text style={ui.btnPrimaryText}>{busy ? "Creando tu cuenta…" : "Crear mi cuenta →"}</Text>
+          <Text style={ui.btnPrimaryText}>{busy ? "Creando tu cuenta…" : "Crear mi cuenta"}</Text>
         </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>

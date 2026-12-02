@@ -1,5 +1,7 @@
 """Prueba del bloque 4 (SuperAdmin SA2, SA3 y SA5 · HU-35, HU-36 y HU-38) contra PostgreSQL 16 real."""
 import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
 from datetime import date, datetime, timedelta
