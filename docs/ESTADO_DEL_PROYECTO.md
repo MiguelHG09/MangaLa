@@ -150,8 +150,8 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **10 suites con 405 comprobaciones**.
-- Para usar la App Móvil contra tu backend local: crea `mobile/.env` con `EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090`.
+  Al corte pasan **12 suites con 494 comprobaciones** (con los PR #9 y #10 de Abraham fusionados).
+- Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ### 3.5 La demo del pitch
 

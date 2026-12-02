@@ -126,7 +126,7 @@ Fuera del `.env`:
 | ¿Qué versión está en línea? | https://mangala.miguelhg09.workers.dev/api/health → bloque `deploy` |
 | App en el celular | Expo Go (SDK 54) y `cd mobile && npm install && npm run start:tunel`; escanea el QR |
 | Cargar la historia del pitch | En el Pi: `docker compose exec backend python -m app.demo_pitch torneo` (o `preventa`) |
-| Backend en tu computadora | `cp .env.example .env` → llénalo → `docker compose up -d db backend` → http://localhost:8090/docs |
+| Backend en tu computadora | `cp .env.example .env` → cambia cada `CAMBIAR` de `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ caracteres), `SEED_ADMIN_PASSWORD` y `SEED_DEMO_PASSWORD` (10+ caracteres) por valores tuyos → `docker compose up -d db backend` → http://localhost:8090/docs. Las cuentas de prueba se crean solas con **tus** contraseñas |
 | Web contra tu backend local | `npm install` y luego `MANGALA_API_PROXY=http://localhost:8090 npm run dev` → http://localhost:8443 (en PowerShell: `$env:MANGALA_API_PROXY="http://localhost:8090"; npm run dev`) |
 | Pruebas del backend | `cd backend && pip install -r requirements-dev.txt && PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh` |
 

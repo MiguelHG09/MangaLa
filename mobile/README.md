@@ -23,7 +23,7 @@ npm run start:tunel     # funciona aunque tu laptop y tu celular estén en redes
 2. Escanea el código QR que aparece en la terminal.
 3. Inicia sesión con una cuenta del equipo (por ejemplo `prueba`); la contraseña te la comparten en privado (`SEED_DEMO_PASSWORD`).
 
-> `start:tunel` usa ngrok a través de Expo: la primera vez la CLI pedirá instalar `@expo/ngrok`. Para probar contra tu backend local, crea `mobile/.env` con `EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090`.
+> `start:tunel` usa ngrok a través de Expo: la primera vez la CLI pedirá instalar `@expo/ngrok`. Para probar contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ---
 
@@ -60,7 +60,7 @@ mobile/
 
 | Pantalla | Estado |
 | :--- | :--- |
-| **M1** Login | Real (JWT guardado en el teléfono; sin "login falso"). Registro +16: pendiente (HU-01/02). |
+| **M1** Login y registro | Real: JWT guardado en el teléfono; registro con fecha de nacimiento (+16), país y 3 #Tags (HU-01/02). |
 | **M2** Inicio | Real: "Seguir leyendo" (`/api/reader/continue`) y obras publicadas. |
 | **M3** Torneo | Real: ranking por liga (`/api/reader/tournament`). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Tokens, calificaciones y preventa (`/api/works/{id}`). |

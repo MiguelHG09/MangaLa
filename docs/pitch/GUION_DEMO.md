@@ -167,7 +167,7 @@ docker compose exec backend python -m app.demo_pitch torneo
 npm install && MANGALA_API_PROXY=http://localhost:8090 npm run dev   # web en http://localhost:8443
 ```
 
-Para el celular contra tu backend local: en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090`.
+Para el celular contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 En tu computadora sí puedes empezar de cero con `docker compose down -v` (borra **solo tu base local**).
 **En el Raspberry Pi nunca uses `down -v`:** borraría la base de producción.
 

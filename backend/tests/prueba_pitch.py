@@ -46,7 +46,7 @@ with cliente() as c:
     top = c.get("/api/public/tournament/top").json()["leagues"]
     novatos = next(l for l in top if l["league"] == "NOVATOS")
     check(novatos["top"][0]["work"]["title"] == "Cenizas de Copán", "W1: la landing muestra Cenizas primera en Novatos")
-    ret = c.get(f"/api/reader/retention/{obra}").json()
+    ret = c.get(f"/api/reader/retention/{obra}", headers=L).json()  # W3 es un dato del autor: va con la sesión de Laura
     caida = next(p for p in ret["pages_funnel"] if p["page_number"] == 9)
     check(caida["retention_pct"] == 72 and caida["drop_alert_note"], "W3: el embudo de Laura muestra la caída en la página 9")
     fin_l = c.get("/api/payments/studio/finance", headers=L).json()
