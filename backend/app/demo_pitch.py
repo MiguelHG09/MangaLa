@@ -5,7 +5,7 @@ Crea las cuentas y los datos que el guion necesita para mostrarse en la app, sin
 
 - @laura   Laura Mejía, 19 años, Tegucigalpa. Ilustradora (Mangala con KYC verificado), autora de
            *Cenizas de Copán*, su primera historia, que compite en la Liga Novatos.
-- @rebeca  Rebeca Ortiz, 18 años, Tegucigalpa. Lectora con Pase MangaLa, tema OLED y Tokens.
+- @rebeca  Rebeca Ortiz, 18 años, Tegucigalpa. Lectora con Pase MangaLa, tema OLED y Plumas.
            Descubrió *Cenizas de Copán* cuando tenía 12 lecturas, votó y le dejó propina a Laura.
 - @diego   Diego Paz, guionista. Forma dupla con Laura (Smart Split 60/40).
 
@@ -64,6 +64,8 @@ PHASES = ("torneo", "preventa")
 WORK_SLUG = "cenizas-de-copan"
 WORK_TITLE = "Cenizas de Copán"
 PAGES_PER_CHAPTER = 10
+# Portada real (app/ejemplos_media/) y páginas armadas con recortes de ella (demo_media.py).
+COVER_URL = "/media/ejemplos/cenizas_de_copan.webp"
 LATEST_CHAPTER_PAGES = 18
 # Embudo del último capítulo (W3): la caída fuerte está en la página 9, como cuenta el pitch.
 RETENTION = [100, 99, 98, 97, 95, 94, 93, 91, 72, 70, 69, 68, 67, 67, 66, 66, 65, 65]
@@ -144,6 +146,20 @@ def _tags(session: Session, user_id: Optional[int], work_id: Optional[int], slug
             session.add(UserFavoriteTag(user_id=user_id, tag_id=tag.id))
 
 
+def _page_url(chapter_number: int, page_number: int) -> str:
+    return f"/media/ejemplos/{WORK_SLUG}_c{chapter_number}_p{page_number:02d}.webp"
+
+
+def aplicar_portada_y_paginas(session: Session, work: Work) -> None:
+    """Pone la portada real y las páginas de ejemplo nuevas sin tocar la fase del pitch (app/ejemplos.py)."""
+    work.cover_url = COVER_URL
+    session.add(work)
+    for page, chapter in session.exec(select(ChapterPage, Chapter).where(ChapterPage.chapter_id == Chapter.id,
+                                                                         Chapter.work_id == work.id)).all():
+        page.image_webp_url = _page_url(chapter.chapter_number, page.page_number)
+        session.add(page)
+
+
 def _work(session: Session, laura: MangalaProfile, diego: MangalaProfile) -> tuple:
     now = datetime.utcnow()
     category = session.exec(select(Category).where(Category.slug == "fantasia-mesoamericana")).first() \
@@ -158,7 +174,7 @@ def _work(session: Session, laura: MangalaProfile, diego: MangalaProfile) -> tup
     work.publication_status, work.moderation_status = "ONGOING", "PUBLISHED"
     work.synopsis = ("En Copán, una niña encuentra cenizas que todavía están calientes después de mil años. "
                      "Quien las toca escucha a los antiguos… y el jaguar de la Gran Plaza vuelve a despertar.")
-    work.cover_url = "/media/cenizas_cover.webp"
+    work.cover_url = COVER_URL
     work.boost_48h_active = True
     work.verified_votes_count, work.verified_readers_count = 312, 428
     work.hiatus_active = False
@@ -183,8 +199,8 @@ def _work(session: Session, laura: MangalaProfile, diego: MangalaProfile) -> tup
         count = LATEST_CHAPTER_PAGES if number == CHAPTERS[-1][0] else PAGES_PER_CHAPTER
         existing = {p.page_number: p for p in session.exec(select(ChapterPage).where(ChapterPage.chapter_id == chapter.id)).all()}
         for n in range(1, count + 1):
-            page = existing.get(n) or ChapterPage(chapter_id=chapter.id, page_number=n,
-                                                  image_webp_url=f"/media/cenizas_c{number}_p{n:02d}.webp")
+            page = existing.get(n) or ChapterPage(chapter_id=chapter.id, page_number=n, image_webp_url="")
+            page.image_webp_url = _page_url(number, n)
             page.width_px, page.height_px, page.file_size_kb = 800, 1280, 190 + n * 3
             page.retention_pct = RETENTION[n - 1] if count == LATEST_CHAPTER_PAGES else max(80, 100 - n * 2)
             page.has_double_spread_warning = count == LATEST_CHAPTER_PAGES and n == 9
@@ -276,19 +292,24 @@ def _rebeca_history(session: Session, rebeca: User, work: Work, chapters: Dict[i
         fee = finance.config(session, "PLATFORM_TIP_FEE_PCT")
         finance.spend_tokens(session, locked, tip, tx_type="AUTHOR_TIP", work=work, chapter_id=chapters[1].id,
                              earning_source="TIP", platform_pct=fee, creator_share_pct=int(100 - fee),
-                             description=f"Propina a Laura ({tip} Tokens)")
+                             description=f"Propina a Laura ({tip} Plumas)")
         session.add(TournamentVote(user_id=rebeca.id, work_id=work.id, chapter_id=chapters[1].id,
                                    tournament_id=tournament.id, stars=5.0, tip_tokens=tip, views_at_vote=12,
                                    review_text="La encontré cuando tenía 12 lecturas. El final del capítulo 1 me dejó "
                                                "sin dormir: así se dibuja Copán.",
                                    created_at=now - timedelta(days=9)))
 
-    for slot, slug in enumerate([WORK_SLUG, "el-ultimo-nahual", "sombra-de-jade", "cronicas-de-copan"], start=1):
-        other = session.exec(select(Work).where(Work.slug == slug)).first()
+    candidates = [WORK_SLUG, "el-ultimo-leon-de-montana", "no-llegues-tarde",
+                  "el-ultimo-nahual", "sombra-de-jade", "cronicas-de-copan"]
+    visible = [w for w in (session.exec(select(Work).where(Work.slug == slug)).first() for slug in candidates)
+               if w and w.moderation_status == "PUBLISHED"]
+    taken = {f.work_id for f in session.exec(select(UserTopFavorite).where(UserTopFavorite.user_id == rebeca.id)).all()}
+    pending = [w for w in visible if w.id not in taken]
+    for slot in range(1, 5):
         current = session.exec(select(UserTopFavorite).where(UserTopFavorite.user_id == rebeca.id,
                                                              UserTopFavorite.rank_slot == slot)).first()
-        if other and not current:
-            session.add(UserTopFavorite(user_id=rebeca.id, work_id=other.id, rank_slot=slot))
+        if not current and pending:
+            session.add(UserTopFavorite(user_id=rebeca.id, work_id=pending.pop(0).id, rank_slot=slot))
 
 
 def _month_earnings(session: Session, work: Work) -> None:

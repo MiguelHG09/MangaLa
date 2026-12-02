@@ -261,7 +261,7 @@ export async function castVerifiedVote(payload: {
 }
 
 // ---------------------------------------------------------------------------
-// Tokens (payments_router.py) — M4, M10, M11
+// Plumas (payments_router.py) — M4, M10, M11
 // ---------------------------------------------------------------------------
 
 export function unlockChapter(chapterId: number) {

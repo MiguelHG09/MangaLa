@@ -772,7 +772,7 @@ export function SuperAdminConsole({
     "Tiraje físico de 100 copias en Balam Escrow + Merch Oficial + Destacado Hero",
   );
 
-  // SA4 State — Configuración de Precios por Tokens y Comisiones
+  // SA4 State — Configuración de Precios por Plumas y Comisiones
   const [chapterTokensCost, setChapterTokensCost] = useState(15);
   const [volumeTokensCost, setVolumeTokensCost] = useState(120);
   const [suggestedTipTokens, setSuggestedTipTokens] = useState(20);
@@ -786,7 +786,7 @@ export function SuperAdminConsole({
     {
       id: 1,
       code: "STARTER_60",
-      name: "Paquete Inicial — 60 Tokens",
+      name: "Paquete Inicial — 60 Plumas",
       baseTokens: 60,
       bonusTokens: 0,
       priceUsd: 1.99,
@@ -795,7 +795,7 @@ export function SuperAdminConsole({
     {
       id: 2,
       code: "POPULAR_200",
-      name: "Paquete Popular — 200 Tokens (+20 Bono)",
+      name: "Paquete Popular — 200 Plumas (+20 Bono)",
       baseTokens: 200,
       bonusTokens: 20,
       priceUsd: 4.99,
@@ -804,7 +804,7 @@ export function SuperAdminConsole({
     {
       id: 3,
       code: "PRO_500",
-      name: "Cofre Mangala — 500 Tokens (+80 Bono)",
+      name: "Cofre Mangala — 500 Plumas (+80 Bono)",
       baseTokens: 500,
       bonusTokens: 80,
       priceUsd: 9.99,
@@ -1262,7 +1262,7 @@ export function SuperAdminConsole({
       });
       await Promise.all(tokenPacks.map((pkg) => saveTokenPackage(pkg)));
       notify(
-        `Tarifas guardadas: capítulo ${chapterTokensCost} Tokens, tomo digital ${volumeTokensCost} Tokens, split ${100 - platformChapterFeePct}%/${platformChapterFeePct}%, tasa L ${exchangeRateHnl}.`,
+        `Tarifas guardadas: capítulo ${chapterTokensCost} Plumas, tomo digital ${volumeTokensCost} Plumas, split ${100 - platformChapterFeePct}%/${platformChapterFeePct}%, tasa L ${exchangeRateHnl}.`,
         "PRICING_UPDATED",
         "platform_pricing_configs",
       );
@@ -1312,7 +1312,7 @@ export function SuperAdminConsole({
       setNewBirthDate("");
       setNewTokens(0);
       notify(
-        `Cuenta @${cleanUser} (${newRole}) creada${newTokens ? ` con ${newTokens} Tokens de regalo` : ""}. Comparte la contraseña en privado.`,
+        `Cuenta @${cleanUser} (${newRole}) creada${newTokens ? ` con ${newTokens} Plumas de regalo` : ""}. Comparte la contraseña en privado.`,
         "USER_CREATED",
         `@${cleanUser}`,
       );
@@ -1457,9 +1457,9 @@ export function SuperAdminConsole({
             className={activeTab === "SA4" ? "active" : ""}
             onClick={() => setActiveTab("SA4")}
           >
-            <Icon name="coins" />
+            <Icon name="feather" />
             <span>
-              Precios de Tokens,{" "}
+              Precios de Plumas,{" "}
               <br />
               Paquetes y Comisiones
             </span>
@@ -1547,7 +1547,7 @@ export function SuperAdminConsole({
               </div>
               <div style={{ display: "flex", gap: "10px" }}>
                 <Button onClick={() => setActiveTab("SA4")}>
-                  <Icon name="settings" size={16} /> Configurar Precios de Tokens
+                  <Icon name="settings" size={16} /> Configurar Precios de Plumas
                 </Button>
                 <Button primary onClick={() => setActiveTab("SA2")}>
                   Obras en Revisión ({worksInReviewCount}) →
@@ -1557,10 +1557,10 @@ export function SuperAdminConsole({
 
             <div className="kpi-grid">
               <article className="card kpi-card kpi-0">
-                <Icon name="coins" />
+                <Icon name="feather" />
                 <small>Volumen Bruto Transaccionado (GMV)</small>
                 <strong>{lempiras(kpis.gmvUsd, exchangeRateHnl)}</strong>
-                <span>Tokens + Preventas + Pass</span>
+                <span>Plumas + Preventas + Pass</span>
               </article>
               <article className="card kpi-card kpi-1">
                 <Icon name="wallet" />
@@ -2316,7 +2316,7 @@ export function SuperAdminConsole({
         )}
 
         {/* =====================================================================
-            SA4 — CONFIGURACIÓN DE PRECIOS DE TOKENS, PAQUETES Y COMISIONES
+            SA4 — CONFIGURACIÓN DE PRECIOS DE PLUMAS, PAQUETES Y COMISIONES
            ===================================================================== */}
         {activeTab === "SA4" && (
           <>
@@ -2325,7 +2325,7 @@ export function SuperAdminConsole({
                 <button onClick={() => setActiveTab("SA1")}>
                   ← Volver al Dashboard de Ingresos
                 </button>
-                <h1>Motor de Precios por Tokens, Paquetes de Recarga y Comisiones</h1>
+                <h1>Motor de Precios por Plumas, Paquetes de Recarga y Comisiones</h1>
                 <Badge>
                   Tabla platform_pricing_configs y token_packages · Impacto inmediato en la App y el Estudio
                 </Badge>
@@ -2339,16 +2339,16 @@ export function SuperAdminConsole({
               <section className="card">
                 <div className="panel-title">
                   <div>
-                    <small>COSTOS UNITARIOS EN TOKENS Y SPLIT DE REGALÍAS</small>
+                    <small>COSTOS UNITARIOS EN PLUMAS Y SPLIT DE REGALÍAS</small>
                     <h2>Parámetros Económicos Globales (platform_pricing_configs)</h2>
                   </div>
-                  <Icon name="coins" />
+                  <Icon name="feather" />
                 </div>
 
                 <div className="work-form">
                   <div className="two-fields">
                     <label className="web-field">
-                      <span>Desbloqueo de Capítulo de Estreno (Tokens)</span>
+                      <span>Desbloqueo de Capítulo de Estreno (Plumas)</span>
                       <input
                         type="number"
                         value={chapterTokensCost}
@@ -2359,7 +2359,7 @@ export function SuperAdminConsole({
                       <small>Capítulos 1 al 3 siempre son gratuitos</small>
                     </label>
                     <label className="web-field">
-                      <span>Tomo Digital Compilado (Tokens)</span>
+                      <span>Tomo Digital Compilado (Plumas)</span>
                       <input
                         type="number"
                         value={volumeTokensCost}
@@ -2373,7 +2373,7 @@ export function SuperAdminConsole({
 
                   <div className="two-fields">
                     <label className="web-field">
-                      <span>Propina Sugerida en Voto del Torneo (Tokens)</span>
+                      <span>Propina Sugerida en Voto del Torneo (Plumas)</span>
                       <input
                         type="number"
                         value={suggestedTipTokens}
@@ -2455,7 +2455,7 @@ export function SuperAdminConsole({
                 <div className="panel-title">
                   <div>
                     <small>PAQUETES DE RECARGA EN LA TIENDA MÓVIL</small>
-                    <h2>Configuración de Paquetes de Tokens (token_packages)</h2>
+                    <h2>Configuración de Paquetes de Plumas (token_packages)</h2>
                   </div>
                   <Badge>Precios en Lempiras</Badge>
                 </div>
@@ -2489,7 +2489,7 @@ export function SuperAdminConsole({
                         }}
                       >
                         <label className="web-field">
-                          <span>Tokens Base</span>
+                          <span>Plumas Base</span>
                           <input
                             type="number"
                             value={pkg.baseTokens}
@@ -2504,7 +2504,7 @@ export function SuperAdminConsole({
                           />
                         </label>
                         <label className="web-field">
-                          <span>Tokens Bono</span>
+                          <span>Plumas Bono</span>
                           <input
                             type="number"
                             value={pkg.bonusTokens}
@@ -2679,7 +2679,7 @@ export function SuperAdminConsole({
                       />
                     </label>
                     <label className="web-field">
-                      <span>Tokens de Regalo (0–1000)</span>
+                      <span>Plumas de Regalo (0–1000)</span>
                       <input
                         type="number"
                         min={0}
@@ -2783,7 +2783,7 @@ export function SuperAdminConsole({
                       <th>Nombre y País</th>
                       <th>Rol</th>
                       <th>KYC Mangala</th>
-                      <th>Saldo Tokens / Obras</th>
+                      <th>Saldo Plumas / Obras</th>
                       <th>Estado</th>
                       <th>Acciones de Seguridad</th>
                     </tr>
@@ -2826,7 +2826,7 @@ export function SuperAdminConsole({
                           )}
                         </td>
                         <td>
-                          <b>{u.tokenBalance} Tokens</b>
+                          <b>{u.tokenBalance} Plumas</b>
                           <small className="block-muted">
                             {u.worksCount} obras publicadas
                           </small>

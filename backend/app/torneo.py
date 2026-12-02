@@ -8,7 +8,7 @@ Reglas del Torneo Mensual (HU-21 / HU-23).
 - sumar_voto: suma un voto verificado a la inscripción (votos, lectores y rating promedio). Lo usan el voto
   normal y SA3 al aceptar un voto que estaba en cuarentena. actualizar_puntaje recalcula solo la obra votada.
 - top_finalistas: el Top 3 de una edición (la obra ganadora certificada siempre va primero; después,
-  por puntaje oficial y votos verificados). Las obras descalificadas no cuentan.
+  por puntaje oficial y votos verificados). Las obras descalificadas u ocultas (no publicadas) no cuentan.
 - otorgar_cazatalentos: insignia permanente "Cazatalentos Oficial de [Obra]" (HU-07.2, DoD-4) para
   cada lector que votó por una obra del Top 3 cuando esa obra tenía menos de 100 lecturas verificadas.
   Los votos en cuarentena no cuentan. Se puede llamar más de una vez: nunca duplica una insignia.
@@ -55,11 +55,14 @@ def puntaje_oficial(enrollment: TournamentEnrollment, max_votes: int, mean_reten
 
 
 def _inscripciones_activas(session: Session, tournament: TournamentEdition) -> List[TournamentEnrollment]:
+    """Inscripciones que compiten: sin descalificar y de obras publicadas (una obra suspendida u oculta no cuenta)."""
     return session.exec(
         select(TournamentEnrollment)
+        .join(Work, Work.id == TournamentEnrollment.work_id)
         .where(
             TournamentEnrollment.tournament_id == tournament.id,
             TournamentEnrollment.is_disqualified == False,  # noqa: E712
+            Work.moderation_status == "PUBLISHED",
         )
         .order_by(TournamentEnrollment.id)  # siempre el mismo orden de escritura: evita bloqueos cruzados
     ).all()
@@ -108,12 +111,7 @@ def sumar_voto(enrollment: TournamentEnrollment, stars: float) -> None:
 
 
 def top_finalistas(session: Session, tournament: TournamentEdition) -> List[TournamentEnrollment]:
-    enrollments = session.exec(
-        select(TournamentEnrollment).where(
-            TournamentEnrollment.tournament_id == tournament.id,
-            TournamentEnrollment.is_disqualified == False,  # noqa: E712
-        )
-    ).all()
+    enrollments = _inscripciones_activas(session, tournament)
     orden = sorted(
         enrollments,
         key=lambda e: (e.work_id != tournament.winner_work_id, -e.final_score, -e.verified_votes, e.enrolled_at),

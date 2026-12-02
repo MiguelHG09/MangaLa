@@ -42,7 +42,7 @@ from ..visibility import FREE_CHAPTERS, is_age_blocked, is_author_or_admin, is_c
 
 router = APIRouter(
     prefix="/api/payments",
-    tags=["2. Motor Financiero: Tokens, Suscripciones, Preventa, Merch y Retiros (M10, M4, W6)"],
+    tags=["2. Motor Financiero: Plumas, Suscripciones, Preventa, Merch y Retiros (M10, M4, W6)"],
 )
 
 # Configuraciones que el lector puede ver (el resto es interno de SA4).
@@ -111,7 +111,7 @@ def _require_delivery(city: Optional[str]) -> str:
 # ==============================================================================
 @router.get("/catalog")
 def get_payment_and_merch_catalog(session: Session = Depends(get_session)):
-    """Paquetes de Tokens activos, planes, preventas abiertas y merch activo. Los precios son los del servidor."""
+    """Paquetes de Plumas activos, planes, preventas abiertas y merch activo. Los precios son los del servidor."""
     now = datetime.utcnow()
     configs = session.exec(select(PlatformPricingConfig).order_by(PlatformPricingConfig.id)).all()
     presales = session.exec(select(PresaleCampaign).where(PresaleCampaign.escrow_status == "COLLECTING_IN_ESCROW")).all()
@@ -230,8 +230,8 @@ def process_checkout(
     session: Session = Depends(get_session),
 ):
     """
-    M10 / M4 / W6: compra de paquete de Tokens, suscripción, preventa física, merch o tomo digital.
-    El cliente solo indica QUÉ compra; el precio, los Tokens y las comisiones los calcula el servidor.
+    M10 / M4 / W6: compra de paquete de Plumas, suscripción, preventa física, merch o tomo digital.
+    El cliente solo indica QUÉ compra; el precio, las Plumas y las comisiones los calcula el servidor.
     Pago simulado: se aprueba al instante (ver app/finance.py).
     """
     user = finance.lock_user(session, current_user.id)
@@ -253,7 +253,7 @@ def process_checkout(
     if payload.item_type == "TOKEN_PACK":
         pkg = session.get(TokenPackage, payload.token_package_id or 0)
         if not pkg or not pkg.is_active:
-            raise HTTPException(status_code=404, detail="Paquete de Tokens no disponible.")
+            raise HTTPException(status_code=404, detail="Paquete de Plumas no disponible.")
         web_bonus = round(pkg.base_tokens * finance.config(session, "WEB_TOPUP_BONUS_PCT") / 100) if channel == "WEB" else 0
         tokens_to_add = pkg.base_tokens + pkg.bonus_tokens + web_bonus
         category, total = "TOKENS", pkg.price_usd
@@ -423,7 +423,7 @@ def cancel_subscription(
 
 
 # ==============================================================================
-# M4 — DESBLOQUEO DE CAPÍTULO CON TOKENS (70 / 30)
+# M4 — DESBLOQUEO DE CAPÍTULO CON PLUMAS (70 / 30)
 # ==============================================================================
 @router.post("/chapters/{chapter_id}/unlock")
 def unlock_chapter_with_tokens(
@@ -550,9 +550,12 @@ def get_creator_tournament_score(
         tournament = session.get(TournamentEdition, enrollment.tournament_id)
         work = session.get(Work, enrollment.work_id)
         rivals = session.exec(
-            select(TournamentEnrollment).where(
+            select(TournamentEnrollment)
+            .join(Work, Work.id == TournamentEnrollment.work_id)
+            .where(
                 TournamentEnrollment.tournament_id == tournament.id,
                 TournamentEnrollment.is_disqualified == False,  # noqa: E712
+                Work.moderation_status == "PUBLISHED",
             )
         ).all()
         ranking = sorted(rivals, key=lambda e: (-e.final_score, -e.verified_votes, e.id))

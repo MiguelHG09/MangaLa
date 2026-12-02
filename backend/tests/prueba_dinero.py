@@ -1,5 +1,7 @@
 """Prueba del motor financiero (bloque 1 de Dev 1) contra PostgreSQL 16 real."""
 import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
 from datetime import datetime, timedelta
@@ -44,7 +46,7 @@ with TestClient(app) as c:
         "total_usd": 0.01, "tokens_to_add": 1000000})
     o = r.json()
     check(r.status_code == 200 and o["order"]["total_usd"] == pk["price_usd"], f"checkout: precio del servidor (${o['order']['total_usd']}), ignora total_usd del cliente")
-    check(bal("marco_lector") - antes == pk["tokens_on_web"], f"checkout: suma {pk['tokens_on_web']} Tokens (no 1 000 000)")
+    check(bal("marco_lector") - antes == pk["tokens_on_web"], f"checkout: suma {pk['tokens_on_web']} Plumas (no 1 000 000)")
     check(abs(o["order"]["store_fee_usd"] - round(pk["price_usd"] * 0.035, 2)) < 0.011, "checkout web: comisión de pasarela 3.5 %")
     check(o["receipt_folio"].startswith("#ML-") and len(o["receipt_folio"]) == 10, f"checkout: folio {o['receipt_folio']}")
     check(q1("select count(*) from token_ledger where user_id=(select id from users where username='marco_lector') and tx_type='TOPUP_PURCHASE' and tokens_delta=:t", t=pk["tokens_on_web"]) == 1, "checkout: asiento en token_ledger")
@@ -68,7 +70,7 @@ with TestClient(app) as c:
     antes, filas = bal("marco_lector"), q1("select count(*) from creator_earnings where source_type='CHAPTER_UNLOCK'")
     r = c.post(f"/api/payments/chapters/{cap[4]}/unlock", headers=H["marco_lector"]); u = r.json()
     costo = q1("select token_cost from chapters where id=:i", i=cap[4])
-    check(r.status_code == 200 and u["status"] == "unlocked" and antes - bal("marco_lector") == costo, f"HU-06: desbloqueo cobra {costo} Tokens")
+    check(r.status_code == 200 and u["status"] == "unlocked" and antes - bal("marco_lector") == costo, f"HU-06: desbloqueo cobra {costo} Plumas")
     nuevas = q("select split_pct, net_usd, store_fee_usd from creator_earnings where source_type='CHAPTER_UNLOCK' order by id desc limit 2")
     neto_esperado = round(costo * 0.025 * (1 - 0.035) * 0.70 * 0.5, 4)  # marco recargó por última vez en PLAY_STORE → 15 %
     neto_esperado_app = round(costo * 0.025 * (1 - 0.15) * 0.70 * 0.5, 4)
@@ -197,7 +199,7 @@ with TestClient(app) as c:
     except Exception:
         check(True, "BD: rechaza canal de venta inválido (CHECK)")
     neg = q1("select count(*) from users where token_balance < 0")
-    check(neg == 0, "ningún saldo de Tokens negativo")
+    check(neg == 0, "ningún saldo de Plumas negativo")
 
 print("FALLOS:", fallos)
 raise SystemExit(1 if fallos else 0)

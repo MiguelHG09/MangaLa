@@ -1,13 +1,13 @@
 /**
  * M4 · Ficha de obra — HU-06, HU-07, HU-19 (GET /api/works/{id}).
- * Capítulos con su estado (gratis / desbloqueado / costo en Tokens), desbloqueo real con Tokens,
+ * Capítulos con su estado (gratis / desbloqueado / costo en Plumas), desbloqueo real con Plumas,
  * calificación con histograma y barra de preventa física (Balam Escrow).
  */
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
-import { Alert, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { ApiError, unlockChapter, getWork } from "../api/client";
-import type { ChapterListItem } from "../api/types";
+import { Alert, Image, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ApiError, checkout, getWork, mediaUrl, unlockChapter } from "../api/client";
+import type { ChapterListItem, MerchItem, PaymentMethod, SalesChannel } from "../api/types";
 import { ErrorView, LoadingView } from "../components/StateViews";
 import { useAsync } from "../components/useAsync";
 import { useSession } from "../session/SessionProvider";
@@ -25,12 +25,22 @@ function fastPassLabel(chapter: ChapterListItem): string | null {
     : `${chapter.fast_pass_until}Z`;
   const ms = new Date(iso).getTime() - Date.now();
   if (Number.isNaN(ms)) return null;
-  if (ms <= 0) return "Gratis ya (Fast-Pass)";
+  if (ms <= 0) return "Ya es gratis";
   const horas = Math.ceil(ms / 3_600_000);
-  if (horas < 24) return `Gratis en ${horas} h (Fast-Pass)`;
+  if (horas < 24) return `Gratis para todos en ${horas} h`;
   const dias = Math.ceil(horas / 24);
-  return `Gratis en ${dias} ${dias === 1 ? "día" : "días"} (Fast-Pass)`;
+  return `Gratis para todos en ${dias} ${dias === 1 ? "día" : "días"}`;
 }
+
+// Estados del dinero (manual de marca v2.1): Fondos retenidos, Meta alcanzada, Reembolsado, Cancelado.
+const ESCROW_STATE: Record<string, { label: string; style: "badgeAccent" | "badgeSuccess" | "badgeNeutral" | "badgeDanger"; text: string }> = {
+  COLLECTING_IN_ESCROW: { label: "Fondos retenidos", style: "badgeAccent", text: "La preventa está en curso." },
+  IN_PRINTING: { label: "Meta alcanzada", style: "badgeSuccess", text: "Se imprime el tomo." },
+  REFUNDED: { label: "Reembolsado", style: "badgeNeutral", text: "El dinero volvió a cada lector." },
+  CANCELLED: { label: "Cancelado", style: "badgeDanger", text: "La preventa no llegó a la meta." },
+};
+const MERCH_TYPE: Record<string, string> = { APPAREL: "Ropa", POSTER: "Póster", COLLECTIBLE: "Coleccionable", DIGITAL_VOLUME: "Tomo digital" };
+const CHANNEL: SalesChannel = Platform.OS === "ios" ? "APP_STORE" : Platform.OS === "android" ? "PLAY_STORE" : "WEB";
 
 export default function M4WorkDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -38,6 +48,10 @@ export default function M4WorkDetailScreen() {
   const { tokenBalance, setTokenBalance } = useSession();
   const { data, error, loading, reload } = useAsync(() => getWork(workId), [workId]);
   const [unlockingId, setUnlockingId] = useState<number | null>(null);
+  const [buying, setBuying] = useState<MerchItem | null>(null);
+  const [city, setCity] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("CARD_HN");
+  const [paying, setPaying] = useState(false);
 
   if (loading && !data) return <LoadingView message="Cargando la obra…" />;
   if (error || !data) return <ErrorView message={error ?? "Obra no encontrada."} onRetry={reload} />;
@@ -45,6 +59,33 @@ export default function M4WorkDetailScreen() {
   const { work, author, category, tags, chapters, presale_campaign: presale, rating, progress } = data;
 
   const openChapter = (chapter: ChapterListItem) => router.push(`/reader/${work.id}/${chapter.id}`);
+  const merch = (data.merch_items ?? []).filter((item) => item.is_active && item.item_type !== "DIGITAL_VOLUME");
+
+  const buyMerch = async () => {
+    if (!buying) return;
+    if (city.trim().length < 3) {
+      Alert.alert("Falta la ciudad", "Escribe la ciudad donde quieres recibir tu pedido.");
+      return;
+    }
+    setPaying(true);
+    try {
+      const result = await checkout({
+        item_type: "MERCH",
+        merch_item_id: buying.id,
+        quantity: 1,
+        delivery_city: city.trim(),
+        payment_method: method,
+        sales_channel: CHANNEL,
+      });
+      Alert.alert("¡Pedido confirmado!", `${buying.name}\nRecibo ${result.receipt_folio} · Entrega en ${city.trim()}.\n\nPago de prueba: no se hizo ningún cargo real.`);
+      setBuying(null);
+      await reload();
+    } catch (e) {
+      Alert.alert("No se pudo completar la compra", e instanceof ApiError ? e.message : "Inténtalo de nuevo.");
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const doUnlock = async (chapter: ChapterListItem) => {
     setUnlockingId(chapter.id);
@@ -59,7 +100,7 @@ export default function M4WorkDetailScreen() {
       if (e instanceof ApiError && e.status === 402) {
         Alert.alert("Saldo insuficiente", message, [
           { text: "Cancelar", style: "cancel" },
-          { text: "Recargar Tokens", onPress: () => router.push("/wallet") },
+          { text: "Recargar Plumas", onPress: () => router.push("/wallet") },
         ]);
       } else {
         Alert.alert("No se pudo desbloquear", message);
@@ -73,7 +114,7 @@ export default function M4WorkDetailScreen() {
     if (chapter.is_unlocked) return openChapter(chapter);
     Alert.alert(
       `Cap. ${chapter.chapter_number} · Estreno`,
-      `Desbloquéalo con ${chapter.token_cost} Tokens (tienes ${tokenBalance}). El 70 % va directo al autor.`,
+      `Desbloquéalo con ${chapter.token_cost} Plumas (tienes ${tokenBalance}). El 70 % va directo al autor.`,
       [
         { text: "Cancelar", style: "cancel" },
         { text: `Desbloquear (${chapter.token_cost})`, onPress: () => void doUnlock(chapter) },
@@ -88,15 +129,18 @@ export default function M4WorkDetailScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <View style={ui.card}>
+        {work.cover_url ? (
+          <Image source={{ uri: mediaUrl(work.cover_url) }} style={ui.coverLarge} accessibilityLabel={`Portada de ${work.title}`} />
+        ) : null}
         <View style={ui.row}>
           {work.is_tournament_winner ? <Text style={ui.badgeAccent}>GANADOR DEL TORNEO</Text> : null}
-          <Text style={ui.badgePrimary}>{work.format === "NOVELA_LIGERA" ? "NOVELA LIGERA" : work.reading_dir === "RTL" ? "MANGA · DER→IZQ" : "LECTURA IZQ→DER"}</Text>
+          <Text style={ui.badgePrimary}>{work.format === "NOVELA_LIGERA" ? "NOVELA LIGERA" : work.reading_dir === "RTL" ? "MANGA · DE DERECHA A IZQUIERDA" : "DE IZQUIERDA A DERECHA"}</Text>
           <Text style={ui.badgePrimary}>{work.age_rating === "PLUS_16" ? "+16" : work.age_rating === "PLUS_13" ? "+13" : "ATP"}</Text>
         </View>
         <Text style={ui.h1}>{work.title}</Text>
         {author ? (
           <TouchableOpacity onPress={() => router.push(`/author/${author.id}`)}>
-            <Text style={ui.link}>Por {author.pen_name} · Ver perfil del Mangala →</Text>
+            <Text style={ui.link}>Por {author.pen_name} · Ver perfil del Mangala</Text>
           </TouchableOpacity>
         ) : null}
         <Text style={ui.muted}>{category?.name ?? ""}</Text>
@@ -109,14 +153,16 @@ export default function M4WorkDetailScreen() {
           ))}
         </View>
         {data.content_warning ? (
-          <Text style={[ui.muted, { color: colors.coral }]}>Advertencia de contenido: obra para mayores de 16 años.</Text>
+          <Text style={[ui.muted, { color: colors.danger }]}>Advertencia de contenido: obra para mayores de 16 años.</Text>
         ) : null}
         {work.hiatus_active ? <Text style={ui.muted}>En pausa programada: {work.hiatus_return_note ?? "pronto regresa"}.</Text> : null}
         {resumeChapter ? (
-          <TouchableOpacity style={ui.btnPrimary} onPress={() => openChapter(resumeChapter)}>
-            <Text style={ui.btnPrimaryText}>
-              Seguir leyendo · Cap. {resumeChapter.chapter_number}, pág. {progress?.last_page_read} →
-            </Text>
+          <TouchableOpacity style={ui.btnAccent} onPress={() => openChapter(resumeChapter)}>
+            <Text style={ui.btnAccentText}>Continuar cap. {resumeChapter.chapter_number}</Text>
+          </TouchableOpacity>
+        ) : chapters[0] ? (
+          <TouchableOpacity style={ui.btnAccent} onPress={() => onChapterPress(chapters[0])}>
+            <Text style={ui.btnAccentText}>Leer el capítulo 1</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -146,18 +192,81 @@ export default function M4WorkDetailScreen() {
 
       {presale ? (
         <View style={ui.cardAccent}>
-          <Text style={ui.kicker}>PREVENTA FÍSICA · BALAM ESCROW</Text>
+          <Text style={ui.kicker}>PREVENTA DEL TOMO FÍSICO</Text>
           <Text style={ui.h2}>{presale.edition_title}</Text>
-          <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.accentSoft }}>
-            <View style={{ width: `${presalePct}%`, height: 10, borderRadius: 5, backgroundColor: colors.accent }} />
+          {ESCROW_STATE[presale.escrow_status] ? (
+            <View style={ui.row}>
+              <Text style={ui[ESCROW_STATE[presale.escrow_status].style]}>{ESCROW_STATE[presale.escrow_status].label}</Text>
+              <Text style={ui.muted}>{ESCROW_STATE[presale.escrow_status].text}</Text>
+            </View>
+          ) : null}
+          <View style={[ui.track, { height: 10 }]}>
+            <View style={[ui.trackFill, { height: 10, width: `${presalePct}%` }]} />
           </View>
           <Text style={ui.muted}>
-            {presale.reserved_copies} / {presale.goal_copies} copias reservadas (${presale.unit_price_usd.toFixed(2)} USD). Si no
-            llega a la meta, se reembolsa el 100 %.
+            {presale.reserved_copies} / {presale.goal_copies} copias reservadas · ${presale.unit_price_usd.toFixed(2)} cada una. Si no
+            llega a la meta, se devuelve el 100 % del dinero.
           </Text>
-          <TouchableOpacity style={ui.btnAccent} onPress={() => router.push("/wallet")}>
-            <Text style={ui.btnAccentText}>Pre-ordenar mi copia física →</Text>
-          </TouchableOpacity>
+          {presale.escrow_status === "COLLECTING_IN_ESCROW" ? (
+            <TouchableOpacity style={ui.btnPrimary} onPress={() => router.push("/wallet")}>
+              <Text style={ui.btnPrimaryText}>Reservar mi copia</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
+
+      {merch.length ? (
+        <View style={ui.card}>
+          <Text style={ui.h2}>Tienda oficial</Text>
+          <Text style={ui.muted}>Cada compra le deja regalías al autor.</Text>
+          {merch.map((item) => (
+            <View key={item.id} style={{ gap: 8 }}>
+              <View style={ui.listRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={ui.body}>{item.name}</Text>
+                  <Text style={ui.muted}>
+                    {MERCH_TYPE[item.item_type] ?? item.item_type} · ${item.price_usd.toFixed(2)} ·{" "}
+                    {item.stock_available > 0 ? `quedan ${item.stock_available}` : "agotado"}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[ui.btnSecondary, { marginTop: 0, paddingHorizontal: 16 }, item.stock_available <= 0 && ui.btnDisabled]}
+                  disabled={item.stock_available <= 0}
+                  onPress={() => setBuying(buying?.id === item.id ? null : item)}
+                >
+                  <Text style={ui.btnSecondaryText}>{buying?.id === item.id ? "Cerrar" : "Comprar"}</Text>
+                </TouchableOpacity>
+              </View>
+              {buying?.id === item.id ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={ui.label}>Ciudad de entrega</Text>
+                  <TextInput
+                    style={ui.input}
+                    value={city}
+                    onChangeText={setCity}
+                    placeholder="Ej. Tegucigalpa"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                  <View style={ui.row}>
+                    {(
+                      [
+                        ["CARD_HN", "Tarjeta"],
+                        ["TIGO_KASH_HN", "Tigo Money"],
+                      ] as [PaymentMethod, string][]
+                    ).map(([value, label]) => (
+                      <TouchableOpacity key={value} style={[ui.chip, method === value && ui.chipActive]} onPress={() => setMethod(value)}>
+                        <Text style={[ui.chipText, method === value && ui.chipTextActive]}>{label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity style={[ui.btnPrimary, paying && ui.btnDisabled]} disabled={paying} onPress={() => void buyMerch()}>
+                    <Text style={ui.btnPrimaryText}>{paying ? "Procesando…" : `Pagar $${item.price_usd.toFixed(2)}`}</Text>
+                  </TouchableOpacity>
+                  <Text style={ui.muted}>Pago de prueba: no se hace ningún cargo real.</Text>
+                </View>
+              ) : null}
+            </View>
+          ))}
         </View>
       ) : null}
 
@@ -183,8 +292,8 @@ export default function M4WorkDetailScreen() {
                 : chapter.is_free
                   ? "GRATIS"
                   : chapter.is_unlocked
-                    ? "DESBLOQUEADO ✓"
-                    : `${chapter.token_cost} TOKENS`}
+                    ? "DESBLOQUEADO"
+                    : `${chapter.token_cost} PLUMAS`}
             </Text>
           </TouchableOpacity>
         ))}

@@ -18,6 +18,9 @@ os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
 os.environ["GITHUB_WEBHOOK_SECRET"] = "w" * 32
 carpeta = tempfile.mkdtemp(); os.environ["DEPLOY_TRIGGER_DIR"] = carpeta
 
+import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 from sqlmodel import SQLModel, Session, select
 from fastapi.testclient import TestClient
 from fastapi.encoders import jsonable_encoder

@@ -19,6 +19,8 @@ os.environ.setdefault("SEED_DEMO_PASSWORD", "DemoSecreta-456")
 os.environ.setdefault("OTP_DELIVERY", "demo")
 # Las tareas automáticas no corren solas en las pruebas: se llaman a mano con /api/admin/jobs/run.
 os.environ.setdefault("MANGALA_JOBS", "off")
+# Datos de prueba: las obras de ejemplo anteriores (no el catálogo nuevo de app/ejemplos.py).
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")
 
 from datetime import date, datetime, timedelta  # noqa: E402
 

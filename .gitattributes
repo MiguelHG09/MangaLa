@@ -158,3 +158,5 @@ public/favicon-32.png         -filter binary
 public/apple-touch-icon.png   -filter binary
 public/brand/**               -filter binary
 mobile/assets/**              -filter binary
+# Portadas reales de las obras de ejemplo (app/ejemplos.py): también como archivos normales.
+backend/app/ejemplos_media/** -filter binary

@@ -1,9 +1,9 @@
 /**
- * M10 · Billetera de Tokens y checkout regional — HU-05, HU-07, HU-11 (GET /api/payments/wallet).
- * - Recarga de paquetes: el precio y los Tokens los calcula el servidor; en la app no hay bono web (+10 %).
+ * M10 · Billetera de Plumas y checkout regional — HU-05, HU-07, HU-11 (GET /api/payments/wallet).
+ * - Recarga de paquetes: el precio y las Plumas los calcula el servidor; en la app no hay bono web (+10 %).
  * - Pase MangaLa (suscripción del lector): activar o cancelar la renovación.
  * - Preventa física de obras ganadoras (Balam Escrow) con 10 % de descuento si tienes el Pase.
- * - Recibos digitales (#ML-XXXXXX) y movimientos de Tokens.
+ * - Recibos digitales (#ML-XXXXXX) y movimientos de Plumas.
  * Los pagos están SIMULADOS (no hay pasarela real todavía): se aprueban al instante.
  */
 import React, { useState } from "react";
@@ -24,14 +24,17 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
 ];
 const SYMBOL: Record<string, string> = { HNL: "L", GTQ: "Q", USD: "$", CRC: "₡", NIO: "C$", PAB: "B/." };
 const CATEGORY: Record<string, string> = {
-  TOKENS: "Recarga de Tokens",
+  TOKENS: "Recarga de Plumas",
   SUBSCRIPTION: "Suscripción",
   PASS: "Suscripción",
   WINNER_PRESALE: "Preventa física",
   MERCH: "Merch oficial",
   DIGITAL_VOLUME: "Tomo digital",
 };
-const ESCROW: Record<string, string> = { HELD_ESCROW: "En Balam Escrow", COMPLETED: "Pagado", REFUNDED: "Reembolsado" };
+/** La moneda se llama Plumas: los movimientos guardados antes del cambio todavía dicen "Tokens". */
+const plumas = (text: string) => text.replace(/\bTokens\b/g, "Plumas").replace(/\bTOKENS\b/g, "PLUMAS");
+
+const ESCROW: Record<string, string> = { HELD_ESCROW: "Fondos retenidos", COMPLETED: "Pagado", REFUNDED: "Reembolsado" };
 
 /** El backend envía fechas UTC sin zona horaria: se marcan como UTC antes de convertirlas. */
 function day(iso?: string | null): string {
@@ -105,10 +108,10 @@ export default function M10WalletScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content} keyboardShouldPersistTaps="handled">
       <View style={ui.cardAccent}>
-        <Text style={ui.kicker}>M10 · BILLETERA DE TOKENS</Text>
-        <Text style={ui.h1}>{data.token_balance} Tokens</Text>
+        <Text style={ui.kicker}>BILLETERA DE PLUMAS</Text>
+        <Text style={ui.h1}>{data.token_balance} Plumas</Text>
         <Text style={ui.muted}>
-          1 USD = {symbol} {data.currency.rate.toFixed(2)} · Un capítulo de estreno cuesta {data.pricing.chapter_unlock_tokens} Tokens.
+          1 USD = {symbol} {data.currency.rate.toFixed(2)} · Un capítulo de estreno cuesta {data.pricing.chapter_unlock_tokens} Plumas.
         </Text>
         {data.has_mangala_pass ? <Text style={ui.badgePrimary}>PASE MANGALA ACTIVO</Text> : null}
         {data.simulated_payments ? (
@@ -122,15 +125,15 @@ export default function M10WalletScreen() {
           <Text style={ui.h2}>{receipt.receipt_folio}</Text>
           {receipt.items.map((item) => (
             <Text key={item.id} style={ui.body}>
-              {item.quantity} × {item.description}
+              {item.quantity} × {plumas(item.description)}
             </Text>
           ))}
           <Text style={ui.body}>
             Total: {usd(receipt.order.total_usd)} USD ({local(receipt.order.total_local)})
           </Text>
-          {receipt.tokens_added ? <Text style={ui.body}>+{receipt.tokens_added} Tokens acreditados</Text> : null}
+          {receipt.tokens_added ? <Text style={ui.body}>+{receipt.tokens_added} Plumas acreditadas</Text> : null}
           {receipt.escrow_status === "HELD_ESCROW" ? (
-            <Text style={ui.muted}>Tu pago queda en Balam Escrow: si la preventa no llega a la meta, se te reembolsa el 100 %.</Text>
+            <Text style={ui.muted}>Tus fondos quedan retenidos: si la preventa no llega a la meta, se te reembolsa el 100 %.</Text>
           ) : null}
           <TouchableOpacity style={ui.btnSecondary} onPress={() => setReceipt(null)}>
             <Text style={ui.btnSecondaryText}>Cerrar recibo</Text>
@@ -154,12 +157,12 @@ export default function M10WalletScreen() {
       </View>
 
       <View style={ui.card}>
-        <Text style={ui.h2}>Recargar Tokens</Text>
+        <Text style={ui.h2}>Recargar Plumas</Text>
         {data.packages.map((pkg) => (
           <View key={pkg.id} style={ui.listRow}>
             <View style={{ flex: 1 }}>
               <Text style={ui.body}>
-                {pkg.name}: {pkg.tokens_in_app} Tokens
+                {plumas(pkg.name).split(" — ")[0]}: {pkg.tokens_in_app} Plumas
               </Text>
               <Text style={ui.muted}>
                 {usd(pkg.price_usd)} · {local(pkg.price_local)}
@@ -170,7 +173,7 @@ export default function M10WalletScreen() {
               style={[ui.btnPrimary, busy !== null && ui.btnDisabled]}
               disabled={busy !== null}
               onPress={() =>
-                buy(`pkg-${pkg.id}`, `${pkg.name} — ${pkg.tokens_in_app} Tokens`, pkg.price_usd, {
+                buy(`pkg-${pkg.id}`, `${plumas(pkg.name)} — ${pkg.tokens_in_app} Plumas`, pkg.price_usd, {
                   item_type: "TOKEN_PACK",
                   token_package_id: pkg.id,
                 })
@@ -206,11 +209,11 @@ export default function M10WalletScreen() {
             )
           ) : (
             <TouchableOpacity
-              style={[ui.btnAccent, busy !== null && ui.btnDisabled]}
+              style={[ui.btnPrimary, busy !== null && ui.btnDisabled]}
               disabled={busy !== null}
               onPress={() => buy("pass", "Pase MangaLa — 1 mes", pass.price_usd, { item_type: "SUBSCRIPTION", plan: "PASE_LECTOR" })}
             >
-              <Text style={ui.btnAccentText}>{busy === "pass" ? "Procesando…" : `Suscribirme por ${usd(pass.price_usd)}`}</Text>
+              <Text style={ui.btnPrimaryText}>{busy === "pass" ? "Procesando…" : `Suscribirme por ${usd(pass.price_usd)}`}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -218,7 +221,7 @@ export default function M10WalletScreen() {
 
       {data.presales.length ? (
         <View style={ui.card}>
-          <Text style={ui.h2}>Preventa física (Balam Escrow)</Text>
+          <Text style={ui.h2}>Preventa del tomo físico</Text>
           <Text style={ui.muted}>Si la campaña no llega a la meta, se te devuelve el 100 % de tu pago.</Text>
           <Text style={ui.label}>Ciudad de entrega</Text>
           <TextInput
@@ -277,11 +280,11 @@ export default function M10WalletScreen() {
       </View>
 
       <View style={ui.card}>
-        <Text style={ui.h2}>Movimientos de Tokens</Text>
+        <Text style={ui.h2}>Movimientos de Plumas</Text>
         {data.ledger.length === 0 ? <Text style={ui.muted}>Sin movimientos todavía.</Text> : null}
         {data.ledger.slice(0, 12).map((entry) => (
           <View key={entry.id} style={ui.listRow}>
-            <Text style={[ui.body, { flex: 1 }]}>{entry.description || entry.tx_type}</Text>
+            <Text style={[ui.body, { flex: 1 }]}>{plumas(entry.description || entry.tx_type)}</Text>
             <Text style={entry.tokens_delta >= 0 ? ui.badgePrimary : ui.badgeAccent}>
               {entry.tokens_delta >= 0 ? "+" : ""}
               {entry.tokens_delta}

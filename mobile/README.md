@@ -34,7 +34,7 @@ mobile/
 ├── app/                              # Rutas (expo-router): cada archivo es una pantalla
 │   ├── _layout.tsx                   # Sesión + Stack; sin sesión solo existe /login
 │   ├── login.tsx                     # M1
-│   ├── (tabs)/_layout.tsx            # Pestañas: Inicio, Torneo, Comunidad, Tokens, Pasaporte
+│   ├── (tabs)/_layout.tsx            # Pestañas: Inicio, Torneo, Comunidad, Plumas, Pasaporte
 │   ├── (tabs)/index.tsx              # M2
 │   ├── (tabs)/tournament.tsx         # M3
 │   ├── (tabs)/community.tsx          # M7
@@ -63,20 +63,25 @@ mobile/
 | Pantalla | Estado |
 | :--- | :--- |
 | **M1** Login y registro | Real: JWT guardado en el teléfono; registro con fecha de nacimiento (+16), país y 3 #Tags (HU-01/02); "¿Olvidaste tu contraseña?" con código y cambio obligatorio si entra con una contraseña temporal (HU-03). |
-| **M2** Inicio | Real: "Seguir leyendo" (`/api/reader/continue`) y obras publicadas. |
-| **M3** Torneo | Real: ranking por liga (`/api/reader/tournament`). |
-| **M4** Ficha de obra | Real: capítulos, desbloqueo con Tokens, calificaciones y preventa (`/api/works/{id}`). |
-| **M7** Comunidad | Joyas ocultas reales; #Tags, reseñas y listas: pendiente. |
+| **M2** Inicio | Real: buscador y etiquetas, "Seguir leyendo" (`/api/reader/continue`), "Nuevos talentos · 48 h", top del torneo y obras publicadas (HU-17/18). |
+| **M3** Torneo | Real: ranking por liga y votos que te quedan este mes (`/api/reader/tournament`, HU-21). |
+| **M4** Ficha de obra | Real: capítulos, desbloqueo con Plumas, calificaciones, preventa y tienda oficial con compra simulada (`/api/works/{id}`, HU-19). |
+| **M5** Lector | Real: capítulo real (manga o novela), lectura verificada (75 % y 45 s), comentarios por página con spoiler tapado y ajustes de lectura guardados en la cuenta (HU-20/22). |
+| **M6** Voto | Real: estrellas con medias, reseña con spoiler, propina y avisos del servidor, incluido el voto en revisión (`castVerifiedVote`, HU-23). |
+| **M7** Comunidad | Joyas ocultas y reseñas reales con spoiler tapado; buscador por #Tags y listas: pendiente. |
 | **M8** Pasaporte | Real: cuenta, cerrar sesión, cambiar contraseña, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |
-| **M10** Billetera | Real: paquetes de Tokens, Pase MangaLa, preventas y recibos (pago simulado). |
-| **M5, M6, M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
+| **M10** Billetera | Real: paquetes de Plumas, Pase MangaLa, preventas y recibos (pago simulado). |
+| **M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
 
 ## Cambiar la paleta de colores
 
-Toda la app toma sus colores de `src/theme/palettes.ts`. Para probar la propuesta **crema** (fondo crema, café espresso y ámbar, con el logo de Balam):
+Toda la app toma sus colores de `src/theme/palettes.ts`. La activa es **crema**, con los valores del manual de marca
+v2.1 (Papel `#FBF4E8`, Crema `#F5E5CB`, Cacao `#2C1D16` y Ámbar `#E59E36` para una sola acción principal por pantalla).
+Las fuentes del manual (RocknRoll One para títulos y Zen Maru Gothic para el resto) están en `assets/fonts` y se
+cargan en `app/_layout.tsx`. Para volver a la paleta verde:
 
 ```ts
-export const ACTIVE_PALETTE: PaletteName = "crema";
+export const ACTIVE_PALETTE: PaletteName = "jade";
 ```
 
-Y en `app.json` cambia `"userInterfaceStyle": "light"` y `"backgroundColor": "#F7EBDB"`.
+Y en `app.json` cambia `"userInterfaceStyle": "dark"` y el `"backgroundColor"` al fondo de jade.

@@ -42,7 +42,7 @@ export default function M1LoginScreen() {
           <BrandLogo size={30} />
         </View>
         <View style={ui.cardAccent}>
-          <Text style={ui.kicker}>M1 · PASAPORTE LECTOR (SIN OAUTH2)</Text>
+          <Text style={ui.kicker}>PASAPORTE LECTOR</Text>
           <Text style={ui.h1}>El manga que nace aquí. De la pantalla al papel.</Text>
           <Text style={ui.muted}>Inicia sesión con tu cuenta de MangaLa.</Text>
 
@@ -81,7 +81,7 @@ export default function M1LoginScreen() {
             disabled={!canSubmit}
             accessibilityRole="button"
           >
-            {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={ui.btnPrimaryText}>Entrar al catálogo y al torneo →</Text>}
+            {loading ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={ui.btnPrimaryText}>Entrar al catálogo y al torneo</Text>}
           </TouchableOpacity>
 
           <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/register")} accessibilityRole="button">

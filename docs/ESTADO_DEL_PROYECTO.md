@@ -22,9 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/dev1-hu03-hu08-hu36` | Cambiar y recuperar la contraseña (web y App), contraseña temporal en SA5, puntaje del torneo en W6, revisión de votos en cuarentena en SA3 |
-| `feat/dev2-must-backend` | Backend de los Must de Abraham: puntaje oficial automático y ranking de M3 por puntaje (HU-21), antifraude del voto (HU-23), portada (HU-12/13), subida de capítulos con `media.py` e ilustraciones de novela (HU-14/15/16) y comentarios por página (HU-20) |
-| `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo; la revisa Sofía) |
+| `feat/ejemplos-y-paleta-crema` | La App en crema con el manual de marca v2.1 (colores, fuentes, una sola acción ámbar por pantalla, sin códigos ni flechas) y las pantallas **Must** de la App terminadas: inicio con buscador, nuevos talentos y top del torneo (HU-18), votos que te quedan (HU-21), tienda en la ficha (HU-19), lector con lectura verificada, comentarios por página y ajustes (HU-20, HU-22) y voto real (HU-23). Trae también el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas). La moneda ahora se llama **Plumas** (con ícono de pluma) en la App, la web y los mensajes del servidor; la migración `0007_plumas` renombra los paquetes y textos guardados. Las capturas del guion del pitch están actualizadas |
 
 ---
 
@@ -50,9 +48,9 @@ contraseña y llave, cómo verlas y cómo cambiarlas: [`ACCESOS_Y_CREDENCIALES.m
 | Usuario | Para qué sirve |
 | :--- | :--- |
 | `admin` | SuperAdmin: consola `SA1` a `SA5` |
-| `prueba` | Autor Mangala **y** lector: obra *El Último Nahual*, 250 Tokens, Pase MangaLa activo, KYC verificado |
-| `carlos_hn` | Autor con una obra publicada y otra **en revisión** (para moderar en `SA2`) |
-| `elena_gt` | Autora de una novela ligera y co-autora con *Smart Split* 50/50 |
+| `prueba` | Autor Mangala **y** lector: obra *El Último León de Montaña*, 250 Plumas, Pase MangaLa activo, KYC verificado |
+| `lili` | Autora de la novela ligera *No llegues tarde* (KYC verificado) |
+| `carlos_hn` · `elena_gt` | Autores sin obras visibles: sus obras de ejemplo anteriores están ocultas (ver 3.6) |
 | `sofia_sv` | Autora con KYC **pendiente** sin teléfono confirmado (en `SA5` solo se puede rechazar) |
 | `marco_lector` | Lector con "Seguir leyendo", votos y estantería |
 | `joven_lector` | Lector de **15 años**: no ve las obras `+16` |
@@ -73,7 +71,7 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 
 **B. Como autor nuevo (flujo completo, el mejor para probar)**
 1. En la landing toca **Soy autor · Ir al Mangala Web Studio** (o abre `/studio`) → **Crear cuenta nueva**. Llena el formulario
-   (13 años o más y 3 #Tags). Recibes 120 Tokens de bienvenida.
+   (13 años o más y 3 #Tags). Recibes 120 Plumas de bienvenida.
 2. **Activa tu Estudio Mangala:** escribe un teléfono de Centroamérica → **Enviar código**. Como aún no hay SMS,
    el código aparece en pantalla (modo demo). Verifícalo, completa pseudónimo, banco (solo últimos 4 dígitos) y
    la declaración jurada.
@@ -89,20 +87,20 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 1. **W3:** embudo de retención página por página del último capítulo, con la alerta de caída.
 2. **W6:** saldo disponible, ganancias recientes, activar Fast-Pass y pedir un retiro (mínimo $25).
 3. **W7:** contrato *Smart Split* (50/50 o 60/40) y pausa ética (*Hiatus*).
-4. **W6 — Tu puntaje en el Torneo:** el desglose 40/35/15/10 de *El Último Nahual* y su posición en la liga.
+4. **W6 — Tu puntaje en el Torneo:** el desglose 40/35/15/10 de *El Último León de Montaña* y su posición en la liga.
 5. **Mi perfil Mangala (W2P) → Cambiar contraseña:** pide la actual; al cambiarla se cierran tus otras sesiones.
 
 **D. Como SuperAdmin (`admin`)**
 1. **SA1:** ingresos reales, comisiones, *Balam Escrow* y retiros pendientes (aprobar o rechazar). Un retiro de un
    autor sin KYC verificado no se puede pagar.
 2. **SA2:** arriba, la **cola de reportes**: ocultar o mantener, siempre con motivo. Abajo, el catálogo: publica la
-   obra que creaste en B (o *La Leyenda del Cadejo Negro* de `carlos_hn`), y crea categorías y #Tags.
+   obra que creaste en B, y crea categorías y #Tags.
 3. **SA3:** crea un torneo (las fechas deben ir en orden y durar 7–62 días). En cada torneo ves las obras inscritas:
    pon la **evaluación editorial** (0–100) o **descalifica** una obra (con motivo; sale del top público).
    **Certificar ganador** abre su preventa en 0 copias; si el torneo aún no cierra, pide confirmar el cierre anticipado.
    Al certificar se marca el Top 3 y se entregan las insignias "Cazatalentos Oficial de [Obra]".
    **Votos en cuarentena → Revisar:** acepta (cuenta) o rechaza (no cuenta y su reseña se oculta), con motivo.
-4. **SA4:** precios en Tokens, comisiones, paquetes y tasa de cambio.
+4. **SA4:** precios en Plumas, comisiones, paquetes y tasa de cambio.
 5. **SA5:**
    - **Cola KYC:** aprueba al autor que creaste en B (tiene teléfono, banco y declaración). A `sofia_sv` solo se le
      puede rechazar; el motivo le aparece en su perfil y en W6.
@@ -140,14 +138,23 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
 3. Escanea el QR de la terminal (iPhone: con la cámara; Android: desde Expo Go).
 4. Qué probar:
    - **M1:** inicia sesión con `marco_lector`, o crea una cuenta nueva (la edad se valida en el servidor).
-   - **M2:** "Seguir leyendo" y obras publicadas.
-   - **M3:** ranking del torneo por liga.
-   - **M4:** abre una obra: los capítulos 1–3 son gratis y los de estreno (4 en adelante) se desbloquean con Tokens.
-     En *El Último Nahual* mira la preventa; en una obra `+16`, la advertencia de contenido.
-   - **M10 (pestaña Tokens):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
+   - **M2:** buscador, etiquetas, "Seguir leyendo" con el botón ámbar "Continuar cap. N", el carrusel "Nuevos
+     talentos · 48 h" y el top del torneo.
+   - **M3:** ranking del torneo por liga y cuántos votos te quedan este mes.
+   - **M4:** abre una obra: portada, capítulos 1–3 gratis y los de estreno (4 en adelante) se desbloquean con Plumas.
+     Abajo está la **tienda oficial** (camiseta, póster, peluche…) con compra simulada. *Cenizas de Copán* muestra
+     la preventa cuando la historia del pitch está en la fase `preventa` (3.5).
+   - **Lector (M5):** las páginas del manga (*El Último León de Montaña*, *Cenizas de Copán*) o el texto de la novela
+     (*No llegues tarde*). Lee hasta el final durante 45 segundos y aparece "Lectura verificada". En "Ajustes de
+     lectura" cambia el tema (Noche, Sepia, Papel) y, en la novela, la letra y el interlineado: se guardan en tu
+     cuenta. Cada página tiene sus comentarios (con spoiler tapado, borrar el tuyo y reportar) y un interruptor para
+     ocultarlos.
+   - **Voto (M6):** "Terminar capítulo · Votar": estrellas con medias, reseña con marca de spoiler y propina. Con
+     `marco_lector` vota *Cenizas de Copán* (en las otras dos ya votó y verás el aviso).
+   - **M10 (pestaña Plumas):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
    - Con `joven_lector` comprueba que las obras `+16` no aparecen.
-   - **Paleta crema (opcional, cuando se fusione `feat/movil-paleta-crema`):** en PowerShell,
-     `$env:EXPO_PUBLIC_PALETA = "crema"` y luego `npx expo start -c` (detalles en [`mobile/README.md`](../mobile/README.md)).
+   - La App ya abre en **crema** (la paleta de Sofía) con las fuentes del manual de marca. La paleta verde
+     ("jade") sigue en `mobile/src/theme/palettes.ts` por si se quiere volver (una línea: `ACTIVE_PALETTE`).
 
 ### 3.4 El backend en tu computadora (para Abraham y quien toque `backend/`)
 
@@ -163,7 +170,8 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **16 suites con 632 comprobaciones**.
+  Al corte pasan **18 suites con 713 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
+  datos de prueba (`MANGALA_SEED_FIXTURES=1`, ya lo pone `run_all.sh`).
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ### 3.5 La demo del pitch
@@ -178,6 +186,21 @@ docker compose exec backend python -m app.demo_pitch preventa   # Cenizas ganó:
 
 Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
+### 3.6 Las obras de ejemplo
+
+Una base nueva arranca con el catálogo de ejemplo: *Cenizas de Copán*, *No llegues tarde* (`lili`) y
+*El Último León de Montaña* (`prueba`), con sus portadas reales, capítulos, torneo y reseñas. En una base que ya
+existía (el Raspberry Pi) se aplica una vez a mano:
+
+```bash
+docker compose exec backend python -m app.ejemplos aplicar     # crea o pone al día las 3 y oculta las anteriores
+docker compose exec backend python -m app.ejemplos restaurar   # vuelve a publicar las anteriores
+```
+
+Las obras de ejemplo anteriores **no se borran** (tienen ventas, votos y ganancias en libros de solo inserción):
+quedan `SUSPENDED` con su registro en la bitácora editorial, fuera del catálogo, del torneo y de la landing.
+Se puede repetir sin duplicar nada.
+
 ---
 
 ## 4. Qué funciona y qué falta, HU por HU
@@ -189,12 +212,12 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-01 | M1, W2 | **Listo** | Registro nativo en web y app: usuario, correo, contraseña segura, 13+ años, país de Centroamérica, 3 #Tags; bono de 120 Tokens en el libro | — |
+| HU-01 | M1, W2 | **Listo** | Registro nativo en web y app: usuario, correo, contraseña segura, 13+ años, país de Centroamérica, 3 #Tags; bono de 120 Plumas en el libro | — |
 | HU-02 | M1 | **Listo** | Candado `+16` calculado desde la fecha de nacimiento (inmutable en la base); las obras `PLUS_16` se ocultan | — |
 | HU-03 | W2, W2P, M1, M8 | **Listo** | Login único (`admin` → SA1, autores → Studio), JWT de 7 días, bloqueo de 15 min tras 5 intentos fallidos, cuentas suspendidas quedan fuera al instante. Cambiar la contraseña con sesión (cierra las demás sesiones), recuperarla con código de 6 dígitos y contraseña temporal desde SA5 que obliga a cambiarla | Enviar el código por correo o SMS (hoy queda en el log del servidor; ver 3.2 E) |
 | HU-04 | W2, W2P | **Listo** | Activación Mangala con código por teléfono (1 teléfono = 1 cuenta), banco (últimos 4), declaración jurada; editar perfil; subir avatar y banner | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
-| HU-05 | M10 | **Listo** | Billetera, paquetes de Tokens, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Tokens si se compra en la web, recibos con folio | Pasarela de pago real |
-| HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Tokens (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
+| HU-05 | M10 | **Listo** | Billetera, paquetes de Plumas, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Plumas si se compra en la web, recibos con folio | Pasarela de pago real |
+| HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Plumas (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
 | HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no. El SuperAdmin también puede cerrarla en SA1 al llegar a la meta | — |
 | HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass y desglose del puntaje del torneo (40/35/15/10, posición en la liga, mínimo de lectores); la retención que se muestra es la ajustada que entra al puntaje | — |
 | HU-09 | W6 | **Listo** | Retiro a banco local: KYC verificado, mínimo $25, no más que el saldo | — |
@@ -220,14 +243,14 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
 | HU-17 | M2 | **Listo** | "Seguir leyendo" desde la telemetría y obras publicadas | — |
-| HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
-| HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
-| HU-20 | M5A | **Parcial** | Backend: contenido del capítulo y telemetría (con upsert, validaciones estrictas y candado +16). Comentarios por página: leer con contador por página, escribir (500 caracteres, 20 cada 10 min, mismos candados que leer), borrar el propio, reportar y vista del autor | Pantalla del lector con datos reales (hoy es demo) y los comentarios (`getPageComments`, `postPageComment`, `deletePageComment`). En W5 el autor ya ve y reporta los comentarios |
-| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra | Cupo restante en la pantalla M3 (Sofía). En W4, "Mis obras" ya inscribe las obras publicadas con los torneos abiertos que admiten su formato y explica por qué no se puede cuando aplica (`GET /api/works/{id}/tournaments`) |
-| HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
-| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono | Pantalla de voto real en la App (hoy demo), con el mensaje de `vote_quarantined` |
+| HU-18 | M2 | **Listo** | Carrusel "Nuevos talentos · 48 h" (*Boost 48h*), top 3 del torneo por liga, buscador y etiquetas en el inicio | — |
+| HU-19 | M4 | **Listo** | Ficha con capítulos, desbloqueo, rating con histograma, preventa con los estados de dinero del manual, advertencia `+16` y tienda oficial con compra `MERCH` (ciudad y medio de pago) | — |
+| HU-20 | M5A | **Listo** | Lector con el capítulo real, lectura verificada (mide el recorrido y los segundos de lectura activa, los manda cada 8 s y al salir; 75 % y 45 s) y comentarios por página: contador, hoja con spoiler tapado, publicar con marca de spoiler, borrar el propio, reportar e interruptor para ocultarlos. En W5 el autor ve y reporta los comentarios | — |
+| HU-21 | M3 | **Listo** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra ; M3 muestra los votos que te quedan este mes. En W4, "Mis obras" ya inscribe las obras publicadas con los torneos abiertos que admiten su formato y explica por qué no se puede cuando aplica (`GET /api/works/{id}/tournaments`) | — |
+| HU-22 | M5A/M5B | **Listo** | Ajustes en el lector: tema Noche / Sepia / Papel, tamaño de letra, interlineado y tipo de letra de la novela; se guardan con `updateMe` y se aplican al abrir cualquier capítulo. Glosario sin spoilers | — |
+| HU-23 | M6 | **Listo** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono. Pantalla de voto real: estrellas con medias, reseña con spoiler, propina, votos que quedan y los avisos del servidor (incluido el voto en revisión) | — |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
-| HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
+| HU-28 | M7 | **Parcial** | Reseñas reales en M7 con spoiler tapado; reportar (`reportContent`, backend) | "Me gusta" a reseñas (backend) y reportar desde M7 |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
 | HU-30 | M5A | **Falta** | — | *Panel Clip* 9:16 con QR (backend con `media.py` tipo `panel_clip` y pantalla) |
 | HU-31 | M8 | **Parcial** | Cuenta real, cerrar sesión, **insignias** (p. ej. Cazatalentos) y **Top 4** leídos de `GET /api/auth/me`; backend para avatar (`uploadMyImage`) | Elegir el Top 4 desde la ficha de la obra (backend de escritura), estanterías, histograma y avatar en pantalla |
@@ -245,7 +268,7 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 - Sus HU de MVP están completas. Antes de un lanzamiento real: proveedor de SMS (HU-04) y de correo/SMS para el
   código de recuperación (HU-03), pasarela de pago y cobro recurrente (HU-05, HU-11) y enlaces a las tiendas (HU-10).
 - **Respaldos** diarios de PostgreSQL y del volumen de imágenes en el Raspberry Pi. Es el riesgo más grande hoy.
-- Decisiones del pitch (Plumas vs. Tokens, comisión de preventa, paquete de $1, transferencia, votos del Pase):
+- Decisiones del pitch (comisión de preventa, paquete de $1, transferencia, votos del Pase):
   [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.
 - Infraestructura: borrar el token viejo de GitHub, retirar el túnel viejo, activar la protección de `main`
   (GitHub Pro) y borrar en GitHub las ramas ya fusionadas.
@@ -271,22 +294,19 @@ lista de torneos por obra, reseñas destacadas, retención con telemetría real,
 crear o terminar el *Smart Split*. Pendiente opcional: dividir el paquete de la web en partes (hoy pesa 525 kB).
 
 ### Sofía (frontend móvil)
+Sus **Must** (HU-18 a HU-23) los terminó Miguel en la rama `feat/ejemplos-y-paleta-crema`, con sus cambios de crema y
+los ajustes del manual de marca. Falta:
+
 | HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-20 | M5A | Must | Lector con el capítulo real (`getChapter`), telemetría al leer (`sendReadingTelemetry`) y comentarios por página con interruptor para ocultarlos y *spoiler-blur* (`getPageComments`, `postPageComment`, `deletePageComment`, reportar con `reportContent`) | Ya |
-| HU-22 | M5A/M5B | Must | Ajustes del lector (tema, letra, interlineado con `updateMe`) aplicados al leer | Ya |
-| HU-23 | M6 | Must | Pantalla de voto real (`castVerifiedVote`, ya manda la huella del teléfono), mostrando los mensajes del servidor (cupo, ya votaste, mismo dispositivo) y el `detail` cuando el voto queda en revisión (`status: vote_quarantined`) | Ya |
-| HU-21 | M3 | Must | Mostrar los votos que le quedan al lector en el mes (`user_vote_status` de `getTournament`) | Ya |
-| HU-18 | M2 | Must | Carrusel de nuevos talentos (*Boost 48h*) y top del torneo | Ya |
-| HU-19 | M4 | Must | Tienda de merch en la ficha (`getWork` trae `merch_items`; `checkout` con `MERCH`) | Ya |
 | HU-27 | M7 | Should | Buscador por #Tag y formato (`listWorks`) | Ya |
-| HU-28 | M7 | Should | Reseñas reales con *spoiler-blur* y reportar (`getWorkReviews`, `reportContent`) | Ya (los "me gusta" esperan a Abraham) |
+| HU-28 | M7 | Should | Reportar reseñas desde M7 (`reportContent`); las reseñas reales con *spoiler-blur* ya están | Ya (los "me gusta" esperan a Abraham) |
 | HU-31 | M8 | Should | Subir avatar (`uploadMyImage`). Insignias, Top 4 y "Cambiar contraseña" ya están | Ya (elegir el Top 4 espera a Abraham) |
 | HU-29 | M7 | Should | Listas curadas | Espera a Abraham |
 | HU-32 | M9 | Could | Perfil del autor | Espera a Abraham |
 | HU-30, HU-33 | M5A, M11 | Could | *Panel Clip* y bóveda offline | Espera a Abraham |
 
-También: revisar el PR de la paleta crema.
+También: revisar el PR `feat/ejemplos-y-paleta-crema`.
 
 ---
 
@@ -306,5 +326,5 @@ También: revisar el PR de la paleta crema.
 - **La App Móvil no está publicada en las tiendas:** se prueba con Expo Go (3.3).
 - **La calificación de M4 cuenta solo reseñas escritas:** una obra puede tener muchos votos en el torneo y pocas
   reseñas (en la historia del pitch, *Cenizas* muestra "5.0 ★ (1 lector)").
-- **Diferencias entre el guion del pitch y la app** (Plumas vs. Tokens, comisión de preventa, Pase y votos…): ver
+- **Diferencias entre el guion del pitch y la app** (comisión de preventa, Pase y votos…): ver
   [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.

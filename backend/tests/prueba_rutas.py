@@ -8,6 +8,9 @@ from datetime import date
 os.environ.setdefault("DATABASE_URL", "sqlite:///" + os.path.join(tempfile.mkdtemp(), "r.db"))
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
+import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 from sqlmodel import SQLModel, Session, select
 from fastapi.testclient import TestClient
 from app.database import engine, init_db_and_seed
@@ -63,7 +66,7 @@ check(d.status_code == 200 and dj["chapters"], "ficha de obra 200 con capítulos
 ch4 = next(x for x in dj["chapters"] if x["id"] == cap4.id)
 ch1 = next(x for x in dj["chapters"] if x["id"] == cap1.id)
 check(ch1["is_free"] and ch1["is_unlocked"], "cap. 1 gratis y accesible")
-check(not ch4["is_free"] and ch4["token_cost"] > 0, f"cap. {cap4.chapter_number} de estreno con costo ({ch4['token_cost']} Tokens)")
+check(not ch4["is_free"] and ch4["token_cost"] > 0, f"cap. {cap4.chapter_number} de estreno con costo ({ch4['token_cost']} Plumas)")
 check(sum(dj["rating"]["histogram"].values()) == dj["rating"]["count"], "histograma suma = total de calificaciones")
 check("phone_sms_verified" not in json.dumps(dj, default=str), "ficha: autor sin teléfono")
 check(c.get("/api/works/99999").status_code == 404, "obra inexistente -> 404")
@@ -74,10 +77,10 @@ if no_pub:
 check(c.get(f"/api/works/{cap1.work_id}/chapters/{cap1.id}").status_code == 200, "cap. gratis legible sin sesión")
 check(c.get(f"/api/works/{cap4.work_id}/chapters/{cap4.id}").status_code == 401, "cap. de estreno sin sesión -> 401")
 r402 = c.get(f"/api/works/{cap4.work_id}/chapters/{cap4.id}", headers=H(t_marco))
-check(r402.status_code == 402 and "Tokens" in r402.json()["detail"], "cap. de estreno sin desbloquear -> 402 con mensaje")
+check(r402.status_code == 402 and "Plumas" in r402.json()["detail"], "cap. de estreno sin desbloquear -> 402 con mensaje")
 autor_ok = c.get(f"/api/works/{cap4.work_id}/chapters/{cap4.id}", headers=H(token(autor_user)))
 check(autor_ok.status_code == 200, "el autor lee su propio capítulo de estreno")
-check(c.post(f"/api/payments/chapters/{cap4.id}/unlock", headers=H(t_marco)).status_code == 200, "desbloqueo con Tokens (ruta existente)")
+check(c.post(f"/api/payments/chapters/{cap4.id}/unlock", headers=H(t_marco)).status_code == 200, "desbloqueo con Plumas (ruta existente)")
 cont = c.get(f"/api/works/{cap4.work_id}/chapters/{cap4.id}", headers=H(t_marco))
 cj = cont.json()
 check(cont.status_code == 200 and len(cj["pages"]) > 0 and cj["pages"][0]["image_url"].startswith("/media/"), f"cap. desbloqueado -> 200 con {len(cj['pages'])} páginas WebP")

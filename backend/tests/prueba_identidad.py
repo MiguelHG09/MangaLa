@@ -1,5 +1,7 @@
 """Prueba del bloque 2 (identidad, HU-01 a HU-04) contra PostgreSQL 16 real."""
 import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
 from datetime import date, datetime, timedelta
@@ -45,7 +47,7 @@ with TestClient(app) as c:
     check(reg(birth_date=str(date.today() + timedelta(days=1))).status_code == 400, "registro: fecha futura → 400")
     check(reg(birth_date=str(years_ago(10))).status_code == 400, "registro: menor de 13 años → 400")
     r = reg(); d = r.json()
-    check(r.status_code == 200 and d["is_over_16"] is True and d["user"]["token_balance"] == 120, "registro: adulto creado con bono de 120 Tokens")
+    check(r.status_code == 200 and d["is_over_16"] is True and d["user"]["token_balance"] == 120, "registro: adulto creado con bono de 120 Plumas")
     check("password_hash" not in d["user"], "registro: no expone el hash de la contraseña")
     uid = d["user"]["id"]
     check(q1("select count(*) from token_ledger where user_id=:u and tx_type='WELCOME_BONUS' and tokens_delta=120", u=uid) == 1, "registro: bono asentado en token_ledger")

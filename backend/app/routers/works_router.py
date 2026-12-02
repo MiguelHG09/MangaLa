@@ -365,7 +365,7 @@ async def upload_chapter_normalized(
     chapter_number = int_range(chapter_number, "El número de capítulo", 1, 10_000)
     title = clean_text(title, "El título del capítulo", MAX_CHAPTER_TITLE)
     novel_content_md = optional_text(novel_content_md, "El texto del capítulo", MAX_NOVEL_CHARS)
-    token_cost = int_range(token_cost, "El costo en Tokens", 1, MAX_CHAPTER_TOKEN_COST) if requires_tokens else 0
+    token_cost = int_range(token_cost, "El costo en Plumas", 1, MAX_CHAPTER_TOKEN_COST) if requires_tokens else 0
     is_novel = work.format == "NOVELA_LIGERA"
     files = [f for f in files if f is not None]
     if is_novel and not novel_content_md.strip():
@@ -727,7 +727,7 @@ def get_work_detail(
 def _readable_chapter(work_id: int, chapter_id: int, user: Optional[User], session: Session):
     """
     (obra, capítulo) si el usuario puede leerlo: obra visible (candado +16), capítulo publicado (el autor ve
-    también sus borradores) y, si es de estreno, desbloqueado con Tokens. Si no: 404 / 401 / 402.
+    también sus borradores) y, si es de estreno, desbloqueado con Plumas. Si no: 404 / 401 / 402.
     """
     work = _get_visible_work(work_id, user, session)
     can_manage = is_author_or_admin(work, user, session)
@@ -754,7 +754,7 @@ def _readable_chapter(work_id: int, chapter_id: int, user: Optional[User], sessi
         if not unlocked:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=f"Capítulo de estreno: desbloquéalo con {chapter.token_cost} Tokens para leerlo.",
+                detail=f"Capítulo de estreno: desbloquéalo con {chapter.token_cost} Plumas para leerlo.",
             )
     return work, chapter
 
@@ -770,7 +770,7 @@ def get_chapter_content(
     M5A / M5B (HU-20, HU-22): Contenido de un capítulo para el lector.
     - Manga / Webtoon: páginas WebP en orden (las URL /media/... se sirven desde el mismo dominio).
     - Novela Ligera: texto Markdown.
-    - Capítulos de estreno (4+): requieren sesión y desbloqueo con Tokens (HTTP 402 si falta).
+    - Capítulos de estreno (4+): requieren sesión y desbloqueo con Plumas (HTTP 402 si falta).
     - Glosario sin spoilers: solo términos habilitados hasta este capítulo.
     """
     work, chapter = _readable_chapter(work_id, chapter_id, current_user, session)

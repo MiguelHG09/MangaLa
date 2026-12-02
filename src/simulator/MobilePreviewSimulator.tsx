@@ -46,8 +46,8 @@ function MobileNav({
         <span>Obra / Merch</span>
       </button>
       <button className={active === "coins" ? "active" : ""} onClick={() => go("M10")}>
-        <Icon name="coins" />
-        <span>Pagos / Tokens</span>
+        <Icon name="feather" />
+        <span>Pagos / Plumas</span>
       </button>
       <button className={active === "user" ? "active" : ""} onClick={() => go("M8")}>
         <Icon name="user" />
@@ -64,8 +64,8 @@ function MobileHeader({ go, tokens }: { go: (v: MobileView) => void; tokens: num
       <div className="mobile-top-actions">
         <Badge tone="dark">[HN]</Badge>
         <button className="token-pill" onClick={() => go("M10")}>
-          <Icon name="coins" size={15} />
-          {tokens} Tokens +
+          <Icon name="feather" size={15} />
+          {tokens} Plumas +
         </button>
       </div>
     </header>
@@ -486,12 +486,12 @@ function M4({
         </section>
         <div className="chapter-head">
           <h2>Capítulos publicados</h2>
-          <span>{tokens} Tokens disponibles</span>
+          <span>{tokens} Plumas disponibles</span>
         </div>
         <div className="token-rule">
-          <Icon name="coins" />
+          <Icon name="feather" />
           <span>
-            <b>Leer para votar</b>El próximo capítulo en competencia cuesta 15 Tokens. Al
+            <b>Leer para votar</b>El próximo capítulo en competencia cuesta 15 Plumas. Al
             completarlo habilitas tu voto Proof-of-Read.
           </span>
         </div>
@@ -506,8 +506,8 @@ function M4({
                   <small>
                     {c.paid
                       ? isUnlocked
-                        ? "Desbloqueado con 15 Tokens · Listo para leer"
-                        : "Próximo capítulo en competencia · 15 Tokens"
+                        ? "Desbloqueado con 15 Plumas · Listo para leer"
+                        : "Próximo capítulo en competencia · 15 Plumas"
                       : "Gratuito · 100% leído"}
                   </small>
                 </div>
@@ -709,7 +709,7 @@ function M5({ go }: { go: (v: MobileView) => void }) {
             <div className="clip-security">
               <Icon name="shield" />
               <span>
-                <b>Protección activa</b>Bloqueado en capítulos pagados con Tokens; habilitado en
+                <b>Protección activa</b>Bloqueado en capítulos pagados con Plumas; habilitado en
                 capítulos abiertos para difusión viral.
               </span>
             </div>
@@ -751,12 +751,12 @@ function M6({
           </div>
           <h1>¡Tu voto cuenta para llevar esta obra a imprenta!</h1>
           <p>
-            Como desbloqueaste este capítulo con Tokens y lo leíste completo, puedes votar por él si
+            Como desbloqueaste este capítulo con Plumas y lo leíste completo, puedes votar por él si
             es tu mejor opción del torneo.
           </p>
           <div className="telemetry">
             <span>
-              <Icon name="coins" /> Capítulo desbloqueado <b>15 Tokens</b>
+              <Icon name="feather" /> Capítulo desbloqueado <b>15 Plumas</b>
             </span>
             <span>
               <Icon name="clock" /> Tiempo activo <b>1m 08s · ≥45s OK</b>
@@ -809,9 +809,9 @@ function M6({
               } else go("M10");
             }}
           >
-            <Icon name="coins" /> Enviar Propina de 20 Tokens · 90% neto
+            <Icon name="feather" /> Enviar Propina de 20 Plumas · 90% neto
           </Button>
-          {tip && <Toast>20 Tokens enviados a @carlos_hn · Saldo: {tokens} Tokens</Toast>}
+          {tip && <Toast>20 Plumas enviadas a @carlos_hn · Saldo: {tokens} Plumas</Toast>}
         </section>
         <div className="vote-links">
           <Button onClick={() => go("M4")}>Volver a la Ficha y Preventa Física</Button>
@@ -899,23 +899,23 @@ function M10({
     <div className="mobile-page payment-page with-nav">
       <header className="detail-header payment-header">
         <button onClick={() => go("M4")}>← Volver</button>
-        <strong>Pasarela de Pago y Tokens</strong>
+        <strong>Pasarela de Pago y Plumas</strong>
         <Badge tone="dark">[HN] Lempiras</Badge>
       </header>
       <main className="mobile-content">
         <section className="card balance-card">
           <div className="balance-icon">
-            <Icon name="coins" size={25} />
+            <Icon name="feather" size={25} />
           </div>
           <div>
             <small>SALDO MANGALA</small>
-            <h1>{tokens} Tokens disponibles</h1>
+            <h1>{tokens} Plumas disponibles</h1>
             <span>
               Equiv. {lempiras(tokens * 0.025)}
             </span>
           </div>
           <p>
-            Usa Tokens para desbloquear el próximo capítulo de las obras en competencia y habilitar
+            Usa Plumas para desbloquear el próximo capítulo de las obras en competencia y habilitar
             tu voto verificado según lo que leíste.
           </p>
         </section>
@@ -924,7 +924,7 @@ function M10({
             className={category === "tokens" ? "active" : ""}
             onClick={() => setCategory("tokens")}
           >
-            Recargar Tokens
+            Recargar Plumas
           </button>
           <button
             className={category === "presale" ? "active" : ""}
@@ -947,10 +947,10 @@ function M10({
                 onClick={() => setTokenPack(i)}
                 key={pack.name}
               >
-                <Icon name="coins" />
+                <Icon name="feather" />
                 <span>
                   <b>
-                    {pack.name}: {pack.tokens} Tokens
+                    {pack.name}: {pack.tokens} Plumas
                   </b>
                   <small>
                     {pack.bonus} · {pack.note}
@@ -1004,7 +1004,7 @@ function M10({
               <Badge tone="gold">PASE MENSUAL</Badge>
               <h2>MangaLa Pass · {lempiras(2.99)}</h2>
               <p>
-                Sin anuncios · +80 Tokens mensuales · Lectura offline cifrada · 10% de descuento en
+                Sin anuncios · +80 Plumas mensuales · Lectura offline cifrada · 10% de descuento en
                 Pre-órdenes y Merch Oficial.
               </p>
             </div>
@@ -1071,7 +1071,7 @@ function M10({
             <p>Recibo #ML-84920 · {lempiras(totalUsd)}</p>
             <div className="receipt-line">
               <span>Nuevo saldo</span>
-              <b>{tokens} Tokens</b>
+              <b>{tokens} Plumas</b>
             </div>
             {category === "presale" && <Toast>Pre-orden actualizada: 87 / 100 en Escrow</Toast>}
             <Button
@@ -1163,7 +1163,7 @@ function M7({ go }: { go: (v: MobileView) => void }) {
           </p>
           <div className="review-proof">
             <Icon name="check" />
-            Capítulo pagado con Tokens y leído al 100%
+            Capítulo pagado con Plumas y leído al 100%
           </div>
           <Badge tone="gold">
             <Icon name="heart" size={13} /> Destacado por el Mangala (@carlos_hn)
@@ -1219,7 +1219,7 @@ function M8({ go }: { go: (v: MobileView) => void }) {
         <button onClick={() => go("M2")}>← Inicio</button>
         <strong>Pasaporte Lector</strong>
         <button className="gold-link" onClick={() => go("M10")}>
-          Tokens →
+          Plumas →
         </button>
       </header>
       <main className="mobile-content">
@@ -1384,7 +1384,7 @@ function M9({ go }: { go: (v: MobileView) => void }) {
           </button>
         </section>
         <Button primary className="full" onClick={() => go("M10")}>
-          Apoyar con Propina en Tokens o Pre-ordenar →
+          Apoyar con Propina en Plumas o Pre-ordenar →
         </Button>
       </main>
       <MobileNav active="book" go={go} />
@@ -1477,9 +1477,9 @@ function M11({
             <Icon name={purchased ? "check" : "download"} />{" "}
             {purchased
               ? "Tomo Digital adquirido"
-              : `Adquirir Tomo Digital (${lempiras(2.99)} o 120 Tokens) →`}
+              : `Adquirir Tomo Digital (${lempiras(2.99)} o 120 Plumas) →`}
           </Button>
-          <small className="balance-caption">Saldo disponible: {tokens} Tokens</small>
+          <small className="balance-caption">Saldo disponible: {tokens} Plumas</small>
         </section>
       </main>
       <MobileNav active="book" go={go} />

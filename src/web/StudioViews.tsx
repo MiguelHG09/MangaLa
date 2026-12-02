@@ -6,7 +6,7 @@
  * - W3: Dashboard de Analítica y Embudo de Retención Página por Página (01-18)
  * - W4: Creación de Ficha de Obra Original, Categorías y #Tags
  * - W5A: Subida de Capítulo WebP (Cero PDF), Sello SHA-256 y Simulador Móvil
- * - W6: Centro Financiero del Mangala (Tokens 70%, Propinas 90%, Balam Escrow y Retiros)
+ * - W6: Centro Financiero del Mangala (Plumas 70%, Propinas 90%, Balam Escrow y Retiros)
  * - W7: Contratos Smart Split de Dupla Creativa, Glosario sin Spoilers y Pausa Ética
  */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -108,7 +108,7 @@ export function StudioSidebar({
         </button>
         <button className={active === "finance" ? "active" : ""} onClick={() => go("W6")}>
           <Icon name="wallet" />
-          <span>Tokens, Merch y Billetera</span>
+          <span>Plumas, Merch y Billetera</span>
         </button>
         <button className={active === "collab" ? "active" : ""} onClick={() => go("W7")}>
           <Icon name="users" />
@@ -1109,7 +1109,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
           </div>
           <div className="upload-head-controls">
             <Badge tone={requiresTokens ? "gold" : "jade"}>
-              {requiresTokens ? "Estreno · 15 Tokens" : `Gratis (caps. 1–${FREE_CHAPTERS})`}
+              {requiresTokens ? "Estreno · 15 Plumas" : `Gratis (caps. 1–${FREE_CHAPTERS})`}
             </Badge>
             <Badge>{isNovel ? "Novela Ligera · Texto" : "Manga / Webtoon · Lote WebP"}</Badge>
           </div>
@@ -1177,7 +1177,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                   {usedNumbers.has(chapterNumber)
                     ? "Ese número ya está publicado."
                     : requiresTokens
-                      ? "Capítulo de estreno: se desbloquea con 15 Tokens."
+                      ? "Capítulo de estreno: se desbloquea con 15 Plumas."
                       : "Los capítulos 1 a 3 siempre son gratuitos."}
                 </small>
               </label>
@@ -1511,7 +1511,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
       w ? `${fmtInt.format(w.verified_votes_count ?? 0)} votos` : "—",
       (() => {
         const n = selected?.chapters.filter((c) => c.requires_tokens).length ?? 0;
-        return `${n} ${n === 1 ? "capítulo" : "capítulos"} de estreno con Tokens`;
+        return `${n} ${n === 1 ? "capítulo" : "capítulos"} de estreno con Plumas`;
       })(),
       "coins",
     ],
@@ -1645,7 +1645,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
           </span>
           <Button onClick={() => go("W5A")}>Subir capítulo</Button>
           <Button primary onClick={() => go("W6")}>
-            Ir a Finanzas, Tokens y Merch →
+            Ir a Finanzas, Plumas y Merch →
           </Button>
         </div>
       </main>
@@ -1785,9 +1785,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
       "wallet",
     ],
     [
-      "Ingresos por Tokens (70% neto)",
+      "Ingresos por Plumas (70% neto)",
       split ? fmtL(split.chapter_tokens_70pct_usd) : "—",
-      "15 Tokens por capítulo de estreno · Habilita voto del lector",
+      "15 Plumas por capítulo de estreno · Habilita voto del lector",
       "coins",
     ],
     [
@@ -1807,7 +1807,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
         <header className="workspace-head">
           <div>
             <button>Centro financiero</button>
-            <h1>Tokens, Merch y Billetera</h1>
+            <h1>Plumas, Merch y Billetera</h1>
             <Badge tone="gold">Liquidación local en Lempiras (HNL)</Badge>
           </div>
           <Button onClick={() => void load()} disabled={loadState === "loading"}>
@@ -1845,7 +1845,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                 <small>DESGLOSE DE REGALÍAS</small>
                 <h2>De dónde viene tu saldo</h2>
               </div>
-              <Icon name="coins" />
+              <Icon name="feather" />
             </div>
             {breakdown.length > 0 ? (
               breakdown.map((row) => (
@@ -1862,7 +1862,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               ))
             ) : split ? (
               [
-                ["Desbloqueo de capítulos con Tokens", "70% neto al Mangala", split.chapter_tokens_70pct_usd],
+                ["Desbloqueo de capítulos con Plumas", "70% neto al Mangala", split.chapter_tokens_70pct_usd],
                 ["Propinas de lectores en votos", "90% neto al Mangala", split.reader_tips_90pct_usd],
                 ["Regalías de Merch Oficial", "Ventas de artículos de tu obra", split.official_merch_royalties_usd],
               ].map(([title, note, value]) => (
@@ -1975,7 +1975,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <Icon name="clock" />
             </div>
             <p className="block-muted">
-              Un capítulo con Fast-Pass cuesta {fastPass[0]?.token_cost || 15} Tokens durante sus primeros 7 días y luego se
+              Un capítulo con Fast-Pass cuesta {fastPass[0]?.token_cost || 15} Plumas durante sus primeros 7 días y luego se
               libera gratis para todos. Recibes el 70 % del neto de cada desbloqueo. Los capítulos 1 a 3 siempre son gratis.
             </p>
             {fastPassMsg && <p className="block-muted">{fastPassMsg}</p>}
@@ -1990,7 +1990,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                       ? "Gratis para todos"
                       : ch.fast_pass_until
                         ? `Fast-Pass hasta el ${fmtDay(ch.fast_pass_until)}`
-                        : `De pago (${ch.token_cost} Tokens)`}
+                        : `De pago (${ch.token_cost} Plumas)`}
                   </small>
                 </span>
                 {ch.can_release ? (
@@ -2246,7 +2246,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               <Icon name="users" />
             </div>
             <p>
-              Asocia un co-autor registrado para dividir automáticamente cada ingreso por Tokens,
+              Asocia un co-autor registrado para dividir automáticamente cada ingreso por Plumas,
               Propinas, Merch Oficial y Pre-orden Física. La suma siempre es 100%.
             </p>
             <label className="segment-label">DISTRIBUCIÓN DE REGALÍAS NETAS</label>

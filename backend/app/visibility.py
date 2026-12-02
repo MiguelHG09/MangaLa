@@ -5,7 +5,7 @@ Reglas compartidas de visibilidad y vistas públicas para el catálogo y el lect
 - Quién puede ver una obra (publicada, o su autor, o un SUPERADMIN).
 - Candado de edad: las obras PLUS_16 se ocultan a cuentas menores de 16 años
   (calculado SIEMPRE desde la fecha de nacimiento, para que nadie quede bloqueado al cumplir 16).
-- Capítulos 1 al 3 siempre gratis; los de estreno requieren Tokens hasta que vence su Fast-Pass.
+- Capítulos 1 al 3 siempre gratis; los de estreno requieren Plumas hasta que vence su Fast-Pass.
 """
 from datetime import datetime
 from typing import Optional
@@ -61,7 +61,7 @@ def is_age_blocked(work: Work, user: Optional[User]) -> bool:
 
 def is_chapter_free(chapter) -> bool:
     """
-    Un capítulo es gratis si no requiere Tokens, si es del 1 al 3, o si ya venció su
+    Un capítulo es gratis si no requiere Plumas, si es del 1 al 3, o si ya venció su
     Fast-Pass (fast_pass_until): a partir de esa fecha se libera para todos (HU-06 / HU-08).
     """
     if (not chapter.requires_tokens) or chapter.chapter_number <= FREE_CHAPTERS:

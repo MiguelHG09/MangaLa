@@ -1,6 +1,6 @@
 # MangaLa — *«El manga que nace aquí. De la pantalla al papel.»*
 
-> **Plataforma centroamericana (`[HN] Honduras`) de lectura digital inmersiva, publicación editorial WebP, torneos mensuales auditados con *Proof-of-Read*, monetización por `Tokens` y preventa física en fideicomiso (*Balam Escrow*) para Manga / Cómic, Webtoon Vertical y Novela Ligera.**
+> **Plataforma centroamericana (`[HN] Honduras`) de lectura digital inmersiva, publicación editorial WebP, torneos mensuales auditados con *Proof-of-Read*, monetización por Plumas y preventa física en fideicomiso (*Balam Escrow*) para Manga / Cómic, Webtoon Vertical y Novela Ligera.**
 
 ---
 
@@ -35,13 +35,20 @@ Al levantar el contenedor por primera vez, la base de datos se inicializa y siem
 
 | Rol | Usuario (`username`) | Correo (`email`) | Contraseña | Vista de Destino al Iniciar Sesión en Web (`W2`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `SEED_ADMIN_PASSWORD` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Tokens y `SA5` Seguridad/Usuarios) |
-| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con obra *El Último Nahual*, 4 capítulos —el 4 con Fast-Pass—, 42 páginas WebP de ejemplo, preventa al `86/100`, `250 Tokens`, *MangaLa Pass* activo y retiros bancarios) |
+| **SuperAdmin Global** | `admin` | `admin@mangala.lat` | `SEED_ADMIN_PASSWORD` | **`SA1` — Dashboard Financiero de Ingresos, Comisiones y Balam Escrow** (con acceso a `SA2` Moderación/Tags, `SA3` Torneos, `SA4` Precios de Plumas y `SA5` Seguridad/Usuarios) |
+| **Mangala + Lector de Prueba** | `prueba` | `prueba@mangala.lat` | `SEED_DEMO_PASSWORD` | **`W3` / `W4` — Mangala Web Studio** (con la obra de ejemplo *El Último León de Montaña*, 4 capítulos —el 4 con Fast-Pass—, 36 páginas de ejemplo, `250 Plumas`, *MangaLa Pass* activo y retiros bancarios) |
+
+**Obras de ejemplo** (las que se ven en la App, la web y la landing; ver [`backend/app/ejemplos.py`](./backend/app/ejemplos.py)):
+*Cenizas de Copán* (`@laura_dibuja` y `@diego_guion`, Liga Novatos), *No llegues tarde* (`@lili`, novela ligera, Liga
+Serializados) y *El Último León de Montaña* (`@prueba_hn`, manga, Liga Serializados), con sus portadas reales.
+Las obras de ejemplo anteriores (*El Último Nahual*, *Crónicas de Copán*, *Sombra de Jade*, *Ecos del Morazán*,
+*La Leyenda del Cadejo Negro* y *Luz de Lempira*) quedan ocultas; las pruebas del backend las siguen usando como datos de prueba.
 
 Además existen cuentas de autores y lectores del ecosistema centroamericano (todas con `SEED_DEMO_PASSWORD`):
-- `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor con obra publicada (*Ecos del Morazán*) y obra en cola **`IN_REVIEW`** (*La Leyenda del Cadejo Negro*) lista para moderar en `SA2`.
-- `@elena_gt` (`elena.gt@mangala.lat`) — Autora de *Crónicas de Copán* (novela con texto real), del one-shot *Luz de Lempira* (Liga Novatos) y co-autora en *Smart Split* (`50% / 50%`).
-- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
+- `@lili` (`lili@mangala.lat`) — Autora de *No llegues tarde* (KYC verificado).
+- `@carlos_hn` (`carlos.hn@mangala.lat`) — Autor (sus obras de ejemplo anteriores están ocultas).
+- `@elena_gt` (`elena.gt@mangala.lat`) — Autora (sus obras de ejemplo anteriores están ocultas).
+- `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
 - `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras (tiene "Continuar leyendo", votos y estantería).
 - `@joven_lector` (`joven.hn@mangala.lat`) — Lector de **15 años**: sirve para probar el candado `+16` (no ve las obras `PLUS_16`).
 
@@ -157,7 +164,7 @@ MangaLa/
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── reports_router.py       # Reportes de la comunidad (M7 / W5) → cola de moderación de SA2
-│           ├── payments_router.py      # Billetera Tokens, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
+│           ├── payments_router.py      # Billetera Plumas, Desbloqueo Capítulos, Balam Escrow, Merch y Retiros
 │           ├── works_router.py         # Catálogo 3FN, Creación de Obra, Bloqueo de PDF, Conversión WebP + SHA-256
 │           ├── reader_router.py        # Telemetría Proof-of-Read (>=75% y >=45s), Voto Verificado y Embudo Pág 01-18
 │           └── admin_router.py         # Consola SuperAdmin (SA1 Ingresos, SA2 Moderación/Tags, SA3 Torneos, SA4 Precios, SA5 Seguridad)
@@ -243,7 +250,7 @@ erDiagram
     WORKS ||--o{ EDITORIAL_MODERATION_LOGS : "auditoría SA2"
 
     USERS ||--o{ TOKEN_LEDGER : "libro mayor inmutable"
-    USERS ||--o{ CHAPTER_UNLOCKS : "desbloquea con Tokens"
+    USERS ||--o{ CHAPTER_UNLOCKS : "desbloquea con Plumas"
     CHAPTERS ||--o{ CHAPTER_UNLOCKS : "habilita lectura"
     USERS ||--o{ COMMERCE_ORDERS : "compra"
     COMMERCE_ORDERS ||--o{ COMMERCE_ORDER_ITEMS : "líneas 1FN"
@@ -284,7 +291,7 @@ erDiagram
 1. **Módulo 1 — Catálogos Base (`3 tablas`):** `countries`, `categories`, `tags`.
 2. **Módulo 2 — Identidad, Roles y Perfiles (`4 tablas`):** `users` (`READER | MANGALA | SUPERADMIN`), `mangala_profiles`, `user_favorite_tags`, `phone_verifications`.
 3. **Módulo 3 — Catálogo Editorial y Moderación (`8 tablas`):** `works` (`DRAFT | IN_REVIEW | PUBLISHED | REJECTED | SUSPENDED`; formato `MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA | ONE_SHOT`), `work_tags`, `chapters` (con `fast_pass_until`), `chapter_pages`, `glossary_terms`, `smart_split_contracts`, `editorial_moderation_logs`, `content_reports`.
-4. **Módulo 4 — Motor Financiero, Tokens, Balam Escrow y Merch (`13 tablas`):** `platform_pricing_configs`, `token_packages`, `token_ledger`, `chapter_unlocks`, `presale_campaigns`, `merch_items`, `commerce_orders`, `commerce_order_items`, `creator_payout_withdrawals`, `creator_earnings`, `subscriptions`, `digital_volumes`, `volume_purchases`.
+4. **Módulo 4 — Motor Financiero, Plumas, Balam Escrow y Merch (`13 tablas`):** `platform_pricing_configs`, `token_packages`, `token_ledger`, `chapter_unlocks`, `presale_campaigns`, `merch_items`, `commerce_orders`, `commerce_order_items`, `creator_payout_withdrawals`, `creator_earnings`, `subscriptions`, `digital_volumes`, `volume_purchases`.
 5. **Módulo 5 — Torneo Mensual y *Proof-of-Read* (`4 tablas`):** `tournament_editions`, `tournament_enrollments` (puntaje 40/35/15/10), `reading_telemetry`, `tournament_votes_and_reviews` (un voto por obra y torneo, campos antifraude).
 6. **Módulo 6 — Comunidad, Pasaporte Lector y Bóveda Offline (`11 tablas`):** `user_top_favorites`, `user_badges`, `curated_lists`, `curated_list_items`, `curated_list_reactions`, `review_likes`, `page_comments`, `reading_shelves`, `author_follows`, `panel_clips`, `offline_encrypted_downloads`.
 7. **Módulo 7 — Seguridad y Auditoría SuperAdmin (`1 tabla`):** `security_audit_logs`.

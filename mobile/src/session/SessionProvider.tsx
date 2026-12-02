@@ -17,7 +17,7 @@ type SessionStatus = "loading" | "signedOut" | "signedIn";
 interface SessionValue {
   status: SessionStatus;
   user: User | null;
-  /** Saldo de Tokens mostrado en la app; se sincroniza con el servidor en refreshUser(). */
+  /** Saldo de Plumas mostrado en la app; se sincroniza con el servidor en refreshUser(). */
   tokenBalance: number;
   setTokenBalance: (value: number) => void;
   signIn: (identifier: string, password: string) => Promise<void>;

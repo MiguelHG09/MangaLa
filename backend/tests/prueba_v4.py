@@ -7,6 +7,9 @@ import os, sys, subprocess
 from pathlib import Path
 os.environ["JWT_SECRET"] = "x" * 48
 os.environ["SEED_ADMIN_PASSWORD"] = "AdminSecreta-123"; os.environ["SEED_DEMO_PASSWORD"] = "DemoSecreta-456"
+import os
+
+os.environ.setdefault("MANGALA_SEED_FIXTURES", "1")  # obras de ejemplo anteriores como datos de prueba
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
@@ -23,7 +26,7 @@ with TestClient(app) as c:   # arranque real: migraciones + siembra + siembra v4
     check(len(tablas - {"alembic_version"}) == 44 and "alembic_version" in tablas, f"44 tablas + alembic_version ({len(tablas)})")
     with engine.connect() as cx:
         version = cx.execute(text("select version_num from alembic_version")).scalar()
-        check(version == "0006_resena_destacada", f"migración aplicada: {version}")
+        check(version == "0007_plumas", f"migración aplicada: {version}")
         nuevas = ["phone_verifications", "subscriptions", "creator_earnings", "content_reports", "page_comments", "review_likes",
                   "curated_list_reactions", "reading_shelves", "author_follows", "digital_volumes", "volume_purchases"]
         vacias = [t for t in nuevas if cx.execute(text(f'select count(*) from "{t}"')).scalar() == 0]

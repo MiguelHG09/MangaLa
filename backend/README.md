@@ -9,7 +9,7 @@ para que cualquier endpoint nuevo se comporte igual que los que ya existen.
 | Archivo | Dueño | Qué contiene |
 | :--- | :--- | :--- |
 | `routers/auth_router.py` | Dev 1 | Registro, login, cuenta (`/me`), imágenes de perfil, OTP, perfil Mangala (HU-01 a HU-04) |
-| `routers/payments_router.py` | Dev 1 | Tokens, checkout, suscripciones, desbloqueo, W6 y retiros (HU-05 a HU-09, HU-11) |
+| `routers/payments_router.py` | Dev 1 | Plumas, checkout, suscripciones, desbloqueo, W6 y retiros (HU-05 a HU-09, HU-11) |
 | `routers/admin_router.py` | Dev 1 | Consola SA1–SA5 (HU-34 a HU-38) y tareas automáticas |
 | `routers/public_router.py` | Dev 1 | Landing W1 sin sesión (HU-10) |
 | `routers/reports_router.py` | Dev 1 | Reportes de la comunidad → cola SA2 |

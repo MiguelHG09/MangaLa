@@ -74,7 +74,7 @@ with cliente() as c:
     check(capitulo(P, nahual, numero).status_code == 400, "capítulo de manga sin páginas → 400")
     check(capitulo(P, nahual, numero, [("p.png", imagen())], titulo="x" * 121).status_code == 400, "capítulo: título de más de 120 caracteres → 400")
     check(capitulo(P, nahual, numero, [("p.png", imagen())], requires_tokens="true", token_cost="0").status_code == 400,
-          "capítulo de estreno: el costo en Tokens debe ser 1 o más → 400")
+          "capítulo de estreno: el costo en Plumas debe ser 1 o más → 400")
     check(capitulo(P, nahual, numero, [(f"p{i}.png", imagen(10, 10)) for i in range(61)]).status_code == 400,
           "capítulo: más de 60 páginas → 400")
     antes = archivos("page")
