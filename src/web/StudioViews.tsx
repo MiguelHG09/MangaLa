@@ -11,6 +11,7 @@
  */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { hnlRate, lempiras, rememberHnlRate, usdFromLempiras } from "../components/money";
 import type { SessionUser, SuperAdminTab } from "../admin/SuperAdmin";
 import {
   ApiError,
@@ -238,7 +239,7 @@ function W2({ go }: { go: (v: WebView) => void }) {
             </label>
             <Field
               label="Cuenta local para regalías"
-              value="Banco Atlántida / BAC Honduras — HNL / USD"
+              value="Banco Atlántida / BAC Honduras — Lempiras (HNL)"
             />
             <label className="oath">
               <input type="checkbox" defaultChecked />
@@ -1518,7 +1519,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
       "Pre-orden Ganador",
       presale ? `${presale.reserved_copies} / ${presale.goal_copies}` : "Sin preventa",
       presale
-        ? `$${moneyUsd.format(presale.reserved_copies * presale.unit_price_usd)} USD en Balam Escrow`
+        ? `${lempiras(presale.reserved_copies * presale.unit_price_usd)} en Balam Escrow`
         : "Se abre al ganar el Torneo Mensual",
       "package",
     ],
@@ -1652,10 +1653,6 @@ function W3({ go }: { go: (v: WebView) => void }) {
   );
 }
 
-const HNL_RATE = 24.75;
-const moneyUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const moneyHnl = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtUsd = (n: number) => `$${moneyUsd.format(n)} USD`;
 const fmtDay = (iso?: string | null) => {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -1683,7 +1680,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const load = async () => {
     setLoadState("loading");
     try {
-      setFinance(await fetchStudioFinance());
+      const data = await fetchStudioFinance();
+      rememberHnlRate(data.hnl_rate ?? (data.currency?.code === "HNL" ? data.currency.rate : undefined));
+      setFinance(data);
       setLoadState("ready");
     } catch (error) {
       setLoadError(describeFinanceError(error));
@@ -1696,9 +1695,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
   }, []);
 
   const profile = finance?.profile ?? null;
-  // La tasa viene del backend (países / SA4); 24.75 solo si el servidor no la envía.
-  const rate = finance?.currency?.rate ?? HNL_RATE;
-  const fmtLocal = (usd: number) => `L ${moneyHnl.format(usd * rate)} HNL`;
+  // Todo se muestra en Lempiras con la tasa oficial de SA4 (el backend guarda dólares).
+  const rate = finance?.hnl_rate ?? hnlRate();
+  const fmtL = (usd: number) => lempiras(usd, rate);
   const minPayout = finance?.min_payout_usd ?? 25;
   const blockedReason = finance?.withdraw_blocked_reason ?? "";
   const breakdown = finance?.breakdown ?? [];
@@ -1715,16 +1714,19 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const history = finance?.withdrawal_history ?? [];
   const pendingCount = history.filter((w) => w.status === "PENDING_REVIEW").length;
 
+  // La persona escribe Lempiras; al backend se manda el equivalente en dólares.
   const parsedAmount = Number(amount);
+  const availableL = Math.round(available * rate * 100) / 100;
+  const minPayoutL = Math.round(minPayout * rate * 100) / 100;
   const amountError =
     amount.trim() === ""
       ? "Escribe el monto a retirar."
       : !Number.isFinite(parsedAmount) || parsedAmount <= 0
         ? "El monto debe ser mayor que cero."
-        : parsedAmount < minPayout
-          ? `El retiro mínimo es ${fmtUsd(minPayout)}.`
-          : parsedAmount > available
-            ? `No puedes retirar más de tu saldo disponible (${fmtUsd(available)}).`
+        : parsedAmount < minPayoutL
+          ? `El retiro mínimo es ${fmtL(minPayout)}.`
+          : parsedAmount > availableL
+            ? `No puedes retirar más de tu saldo disponible (${fmtL(available)}).`
             : "";
 
   const toggleFastPass = async (chapterId: number, enabled: boolean) => {
@@ -1742,7 +1744,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
   };
 
   const openWithdraw = () => {
-    setAmount(available > 0 ? available.toFixed(2) : "");
+    setAmount(available > 0 ? availableL.toFixed(2) : "");
     setWithdrawError("");
     setWithdrawOpen(true);
   };
@@ -1752,7 +1754,8 @@ function W6({ go }: { go: (v: WebView) => void }) {
     setSubmitting(true);
     setWithdrawError("");
     try {
-      const res = await requestWithdrawal(Math.round(parsedAmount * 100) / 100, bankName);
+      const amountUsd = Math.min(usdFromLempiras(parsedAmount, rate), available);
+      const res = await requestWithdrawal(amountUsd, bankName);
       if (!res.record) {
         // El backend devuelve folio aunque no haya perfil Mangala; sin registro no hay retiro real.
         setWithdrawError("El servidor no registró la solicitud: tu cuenta no tiene un perfil Mangala activo.");
@@ -1771,21 +1774,25 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const kpis: [string, string, string, string][] = [
     [
       "Saldo Disponible para Retiro",
-      loadState === "ready" ? fmtUsd(available) : "—",
+      loadState === "ready" ? fmtL(available) : "—",
       loadState === "ready"
-        ? `${fmtLocal(available)}${finance?.pending_usd ? ` · ${fmtUsd(finance.pending_usd)} por liberar` : ""}`
+        ? finance?.pending_usd
+          ? `${fmtL(finance.pending_usd)} por liberar`
+          : available > 0
+            ? "Listo para retirar a tu banco local"
+            : "Aún no tienes saldo para retirar"
         : "Cargando saldo…",
       "wallet",
     ],
     [
       "Ingresos por Tokens (70% neto)",
-      split ? fmtUsd(split.chapter_tokens_70pct_usd) : "—",
+      split ? fmtL(split.chapter_tokens_70pct_usd) : "—",
       "15 Tokens por capítulo de estreno · Habilita voto del lector",
       "coins",
     ],
     [
       "Pre-orden Ganador en Balam Escrow",
-      loadState === "ready" ? fmtUsd(escrowUsd) : "—",
+      loadState === "ready" ? fmtL(escrowUsd) : "—",
       mainCampaign
         ? `${mainCampaign.reserved_copies}/${mainCampaign.goal_copies} copias · 90% neto al alcanzar la meta`
         : "Sin campañas de preventa activas",
@@ -1801,7 +1808,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
           <div>
             <button>Centro financiero</button>
             <h1>Tokens, Merch y Billetera</h1>
-            <Badge tone="gold">Liquidación local · 1 USD = L {rate} HNL</Badge>
+            <Badge tone="gold">Liquidación local en Lempiras (HNL)</Badge>
           </div>
           <Button onClick={() => void load()} disabled={loadState === "loading"}>
             <Icon name="refresh" /> {loadState === "loading" ? "Actualizando…" : "Actualizar saldo"}
@@ -1846,11 +1853,11 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   <span>
                     <b>{row.label}</b>
                     <small>
-                      Bruto {fmtUsd(row.gross_usd)} · tienda {fmtUsd(row.store_fee_usd)} · plataforma{" "}
-                      {fmtUsd(row.platform_fee_usd)}
+                      Bruto {fmtL(row.gross_usd)} · tienda {fmtL(row.store_fee_usd)} · plataforma{" "}
+                      {fmtL(row.platform_fee_usd)}
                     </small>
                   </span>
-                  <b>{fmtUsd(row.net_usd)}</b>
+                  <b>{fmtL(row.net_usd)}</b>
                 </div>
               ))
             ) : split ? (
@@ -1864,7 +1871,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                     <b>{title}</b>
                     <small>{note}</small>
                   </span>
-                  <b>{fmtUsd(Number(value))}</b>
+                  <b>{fmtL(Number(value))}</b>
                 </div>
               ))
             ) : (
@@ -1881,8 +1888,8 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   <div key={c.id}>
                     <span>{c.edition_title}</span>
                     <b>
-                      {c.reserved_copies}/{c.goal_copies} copias · {fmtUsd(c.reserved_copies * c.unit_price_usd)}
-                      {c.your_expected_net_usd != null ? ` · tu parte: ${fmtUsd(c.your_expected_net_usd)}` : ""}
+                      {c.reserved_copies}/{c.goal_copies} copias · {fmtL(c.reserved_copies * c.unit_price_usd)}
+                      {c.your_expected_net_usd != null ? ` · tu parte: ${fmtL(c.your_expected_net_usd)}` : ""}
                     </b>
                   </div>
                 ))}
@@ -1925,9 +1932,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
             </div>
             <div className="withdraw-summary">
               <span>Disponible ahora</span>
-              <strong>{loadState === "ready" ? fmtUsd(available) : "—"}</strong>
+              <strong>{loadState === "ready" ? fmtL(available) : "—"}</strong>
               <small>
-                {loadState === "ready" ? `${fmtLocal(available)} · Retiro mínimo ${fmtUsd(minPayout)}` : "Cargando…"}
+                {loadState === "ready" ? `Retiro mínimo ${fmtL(minPayout)}` : "Cargando…"}
               </small>
             </div>
             <div className="merch-sales withdraw-history">
@@ -1948,7 +1955,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                         <b className="mono">{w.withdrawal_folio}</b> · {fmtDay(w.requested_at)}
                       </span>
                       <b>
-                        {fmtUsd(w.amount_usd)} <Badge tone={st.tone}>{st.label}</Badge>
+                        {fmtL(w.amount_usd)} <Badge tone={st.tone}>{st.label}</Badge>
                       </b>
                     </div>
                   );
@@ -2027,16 +2034,16 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <h2 id="withdraw-title">¿Cuánto quieres retirar?</h2>
               <p>
                 Destino: {bankName}
-                {bankAccount}. Saldo disponible: <b>{fmtUsd(available)}</b>.
+                {bankAccount}. Saldo disponible: <b>{fmtL(available)}</b>.
               </p>
               <label className="web-field">
-                <span>Monto en USD</span>
+                <span>Monto en Lempiras (L)</span>
                 <input
                   type="number"
                   inputMode="decimal"
                   min="0.01"
                   step="0.01"
-                  max={available}
+                  max={availableL}
                   value={amount}
                   autoFocus
                   aria-invalid={Boolean(amountError)}
@@ -2048,7 +2055,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   }}
                 />
                 <small id="withdraw-help">
-                  {amountError || `Equivale a ${fmtLocal(parsedAmount)}. Llega en 1–2 días hábiles tras la aprobación.`}
+                  {amountError || "Llega en 1–2 días hábiles tras la aprobación."}
                 </small>
               </label>
               {withdrawError && (
@@ -2081,7 +2088,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <Badge>SOLICITUD REGISTRADA</Badge>
               <h2 id="receipt-title">Retiro enviado a revisión</h2>
               <p>
-                Folio <b className="mono">{receipt.folio}</b> · {fmtUsd(receipt.amountUsd)} a {receipt.bank}.
+                Folio <b className="mono">{receipt.folio}</b> · {fmtL(receipt.amountUsd)} a {receipt.bank}.
                 El equipo de MangaLa lo revisará para aprobarlo.
               </p>
               <Button className="full" onClick={() => setReceipt(null)}>

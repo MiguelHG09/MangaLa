@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { LempiraInput, lempiras, rememberHnlRate } from "../components/money";
 import { MangalaActivation } from "../web/MangalaActivation";
 import { ChangePasswordForm, PasswordRecovery } from "../web/PasswordForms";
 import { WebRegister } from "../web/WebRegister";
@@ -469,10 +470,6 @@ export function WebLogin({
   );
 }
 
-const usdFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const hnlFmt = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usd = (amount: number) => `$${usdFmt.format(amount)} USD`;
-const hnl = (amountUsd: number, rate: number) => `L ${hnlFmt.format(amountUsd * rate)} HNL`;
 const PAYOUT_LABEL: Record<string, string> = {
   PENDING_REVIEW: "En revisión",
   APPROVED: "Aprobado",
@@ -933,7 +930,7 @@ export function SuperAdminConsole({
       actor: "@carlos_hn",
       target: "#ML-HN-51904",
       severity: "INFO",
-      details: "Solicitud de retiro ACH por $320.00 USD (L 7,920.00 HNL) pendiente de aprobación.",
+      details: "Solicitud de retiro ACH por L 7,920.00 pendiente de aprobación.",
       timestamp: "Hace 42 min",
     },
     {
@@ -1007,7 +1004,10 @@ export function SuperAdminConsole({
       if (v.PLATFORM_TIP_FEE_PCT != null) setPlatformTipFeePct(v.PLATFORM_TIP_FEE_PCT);
       if (v.MANGALA_PASS_USD != null) setMangalaPassUsd(v.MANGALA_PASS_USD);
       if (v.PRESALE_UNIT_USD != null) setPresaleUnitUsd(v.PRESALE_UNIT_USD);
-      if (v.EXCHANGE_RATE_HNL != null) setExchangeRateHnl(v.EXCHANGE_RATE_HNL);
+      if (v.EXCHANGE_RATE_HNL != null) {
+        setExchangeRateHnl(v.EXCHANGE_RATE_HNL);
+        rememberHnlRate(v.EXCHANGE_RATE_HNL);
+      }
       if (packages.length) setTokenPacks(packages);
     },
     users: async () => {
@@ -1542,7 +1542,7 @@ export function SuperAdminConsole({
                 <button>CONSOLA CENTRAL SUPERADMIN</button>
                 <h1>Dashboard Financiero de Ingresos, Comisiones y Balam Escrow</h1>
                 <Badge>
-                  Tasa oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
+                  Montos en Lempiras (HNL) · PostgreSQL 16 (3FN)
                 </Badge>
               </div>
               <div style={{ display: "flex", gap: "10px" }}>
@@ -1559,20 +1559,20 @@ export function SuperAdminConsole({
               <article className="card kpi-card kpi-0">
                 <Icon name="coins" />
                 <small>Volumen Bruto Transaccionado (GMV)</small>
-                <strong>{usd(kpis.gmvUsd)}</strong>
-                <span>{hnl(kpis.gmvUsd, exchangeRateHnl)} · Tokens + Preventas + Pass</span>
+                <strong>{lempiras(kpis.gmvUsd, exchangeRateHnl)}</strong>
+                <span>Tokens + Preventas + Pass</span>
               </article>
               <article className="card kpi-card kpi-1">
                 <Icon name="wallet" />
                 <small>Ingreso Neto Plataforma (Comisiones {platformChapterFeePct}% / {platformTipFeePct}%)</small>
-                <strong>{usd(kpis.netRevenueUsd)}</strong>
-                <span>{hnl(kpis.netRevenueUsd, exchangeRateHnl)} · Margen operativo MangaLa</span>
+                <strong>{lempiras(kpis.netRevenueUsd, exchangeRateHnl)}</strong>
+                <span>Margen operativo MangaLa</span>
               </article>
               <article className="card kpi-card kpi-2">
                 <Icon name="lock" />
                 <small>Balam Escrow Retenido (Meta {escrowGoal} Copias)</small>
-                <strong>{usd(kpis.escrowHeldUsd)}</strong>
-                <span>{escrowCopies} / {escrowGoal} copias reservadas · {hnl(kpis.escrowHeldUsd, exchangeRateHnl)}</span>
+                <strong>{lempiras(kpis.escrowHeldUsd, exchangeRateHnl)}</strong>
+                <span>{escrowCopies} / {escrowGoal} copias reservadas</span>
               </article>
               <article className="card kpi-card kpi-3">
                 <Icon name="layers" />
@@ -1599,7 +1599,7 @@ export function SuperAdminConsole({
                     <thead>
                       <tr>
                         <th>Línea de Ingreso</th>
-                        <th>Bruto (USD / HNL)</th>
+                        <th>Bruto (L)</th>
                         <th>Comisión MangaLa</th>
                         <th>Neto Creadores / Imprenta</th>
                       </tr>
@@ -1612,13 +1612,12 @@ export function SuperAdminConsole({
                             {row.rule && <small className="block-muted">{row.rule}</small>}
                           </td>
                           <td>
-                            <b>{usd(row.grossUsd)}</b>
-                            <small className="block-muted">{hnl(row.grossUsd, exchangeRateHnl)}</small>
+                            <b>{lempiras(row.grossUsd, exchangeRateHnl)}</b>
                           </td>
                           <td style={{ color: "var(--leaf-ink)", fontWeight: 700 }}>
-                            {usd(row.platformFeeUsd)}
+                            {lempiras(row.platformFeeUsd, exchangeRateHnl)}
                           </td>
-                          <td>{usd(row.creatorNetUsd)}</td>
+                          <td>{lempiras(row.creatorNetUsd, exchangeRateHnl)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1680,7 +1679,7 @@ export function SuperAdminConsole({
                         </Badge>
                       </div>
                       <p style={{ margin: "4px 0", fontSize: "14px" }}>
-                        Monto: <b>{usd(p.amountUsd)}</b> ({hnl(p.amountUsd, exchangeRateHnl)})
+                        Monto: <b>{lempiras(p.amountUsd, exchangeRateHnl)}</b>
                       </p>
                       <small style={{ display: "block", color: "var(--ink-2)", marginBottom: "10px" }}>
                         Destino: {p.bankName} · Solicitado: {p.requestedAt}
@@ -2368,7 +2367,7 @@ export function SuperAdminConsole({
                           setVolumeTokensCost(Number(e.target.value))
                         }
                       />
-                      <small>Equivalente a $4.99 USD en la App</small>
+                      <small>Equivalente a {lempiras(4.99, exchangeRateHnl)} en la App</small>
                     </label>
                   </div>
 
@@ -2385,7 +2384,7 @@ export function SuperAdminConsole({
                       <small>Mostrada al lector al votar en la App</small>
                     </label>
                     <label className="web-field">
-                      <span>Tasa de Cambio Referencial (HNL por 1 USD)</span>
+                      <span>Tasa de Cambio Oficial (Lempiras por dólar)</span>
                       <input
                         type="number"
                         step="0.05"
@@ -2394,7 +2393,7 @@ export function SuperAdminConsole({
                           setExchangeRateHnl(Number(e.target.value))
                         }
                       />
-                      <small>Conversión automática en la billetera de la App y en Finanzas del Estudio</small>
+                      <small>Convierte los cobros con tarjeta internacional; todos los precios se muestran en Lempiras</small>
                     </label>
                   </div>
 
@@ -2431,32 +2430,22 @@ export function SuperAdminConsole({
 
                   <div className="two-fields">
                     <label className="web-field">
-                      <span>Suscripción Mensual MangaLa Pass (USD)</span>
-                      <input
-                        type="number"
-                        step="0.10"
-                        value={mangalaPassUsd}
-                        onChange={(e) =>
-                          setMangalaPassUsd(Number(e.target.value))
-                        }
+                      <span>Suscripción Mensual MangaLa Pass (L)</span>
+                      <LempiraInput
+                        usd={mangalaPassUsd}
+                        rate={exchangeRateHnl}
+                        onChangeUsd={setMangalaPassUsd}
                       />
-                      <small>
-                        L. {(mangalaPassUsd * exchangeRateHnl).toFixed(2)} HNL / mes
-                      </small>
+                      <small>Precio por mes</small>
                     </label>
                     <label className="web-field">
-                      <span>Precio Unitario Tomo Físico Preventa (USD)</span>
-                      <input
-                        type="number"
-                        step="0.50"
-                        value={presaleUnitUsd}
-                        onChange={(e) =>
-                          setPresaleUnitUsd(Number(e.target.value))
-                        }
+                      <span>Precio Unitario Tomo Físico Preventa (L)</span>
+                      <LempiraInput
+                        usd={presaleUnitUsd}
+                        rate={exchangeRateHnl}
+                        onChangeUsd={setPresaleUnitUsd}
                       />
-                      <small>
-                        L. {(presaleUnitUsd * exchangeRateHnl).toFixed(2)} HNL en Balam Escrow
-                      </small>
+                      <small>Queda retenido en Balam Escrow hasta llegar a la meta</small>
                     </label>
                   </div>
                 </div>
@@ -2468,7 +2457,7 @@ export function SuperAdminConsole({
                     <small>PAQUETES DE RECARGA EN LA TIENDA MÓVIL</small>
                     <h2>Configuración de Paquetes de Tokens (token_packages)</h2>
                   </div>
-                  <Badge>Conversión automática a HNL</Badge>
+                  <Badge>Precios en Lempiras</Badge>
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -2530,23 +2519,18 @@ export function SuperAdminConsole({
                           />
                         </label>
                         <label className="web-field">
-                          <span>Precio (USD)</span>
-                          <input
-                            type="number"
-                            step="0.10"
-                            value={pkg.priceUsd}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
+                          <span>Precio (L)</span>
+                          <LempiraInput
+                            usd={pkg.priceUsd}
+                            rate={exchangeRateHnl}
+                            onChangeUsd={(val) =>
                               setTokenPacks((prev) =>
                                 prev.map((item, i) =>
                                   i === idx ? { ...item, priceUsd: val } : item,
                                 ),
-                              );
-                            }}
+                              )
+                            }
                           />
-                          <small>
-                            L. {(pkg.priceUsd * exchangeRateHnl).toFixed(2)} HNL
-                          </small>
                         </label>
                       </div>
                     </div>

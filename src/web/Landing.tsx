@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../api/client";
 import { Badge, Balam, Button, Cover, Icon, Logo } from "../components/ui";
+import { lempiras, rememberHnlRate } from "../components/money";
 import {
   fetchPublicPresales,
   fetchTournamentTop,
@@ -291,6 +292,7 @@ export function W1({ goMobile, go }: { goMobile: () => void; go: (v: WebView) =>
       const [t, p] = await Promise.all([fetchTournamentTop(), fetchPublicPresales()]);
       setOffsetMs(parseUtc(t.server_time) - Date.now());
       setTop(t);
+      rememberHnlRate(p.hnl_rate);
       setPresales(p.presales);
       setError("");
       setLeague((prev) => (prev && t.leagues.some((l) => l.league === prev) ? prev : t.leagues[0]?.league ?? null));
@@ -482,7 +484,7 @@ export function W1({ goMobile, go }: { goMobile: () => void; go: (v: WebView) =>
                           <i style={{ width: `${c.progress_pct}%` }} />
                         </div>
                         <small>
-                          ${c.unit_price_usd.toFixed(2)} USD por copia
+                          {lempiras(c.unit_price_usd)} por copia
                           {days !== null && c.escrow_status !== "IN_PRINTING" ? ` · cierra en ${days} ${days === 1 ? "día" : "días"}` : ""}
                         </small>
                       </div>

@@ -34,14 +34,16 @@ export const BANKS_BY_COUNTRY: Record<string, string[]> = {
   PA: ["Banco General (PA)", "Banistmo (PA)", "BAC Credomatic (PA)"],
 };
 
-export const LOCAL_CURRENCY: Record<string, string> = {
-  HN: "HNL",
-  GT: "GTQ",
-  SV: "USD",
-  NI: "NIO",
-  CR: "CRC",
-  PA: "USD",
+/** Las regalías se liquidan siempre en Lempiras. */
+export const SETTLEMENT_CURRENCY = "HNL";
+export const CURRENCY_LABEL: Record<string, string> = {
+  HNL: "Lempira hondureño (HNL)",
+  USD: "Dólar (USD)",
+  GTQ: "Quetzal (GTQ)",
+  NIO: "Córdoba (NIO)",
+  CRC: "Colón (CRC)",
 };
+
 
 export const ROLES: { value: ActivateMangalaPayload["creator_role"]; label: string; hint: string }[] = [
   { value: "INTEGRAL", label: "Integral", hint: "Guion e ilustración" },
@@ -112,7 +114,7 @@ export function MangalaActivation({
     collab: "CERRADO",
     bank: banks[0],
     accountLast4: "",
-    currency: LOCAL_CURRENCY[country],
+    currency: SETTLEMENT_CURRENCY,
     bio: "",
     oath: false,
   });
@@ -275,9 +277,7 @@ export function MangalaActivation({
           <label className="web-field">
             <span>Moneda de liquidación</span>
             <select value={draft.currency} onChange={(e) => update("currency", e.target.value)}>
-              {Array.from(new Set([LOCAL_CURRENCY[country], "USD"])).map((c) => (
-                <option key={c}>{c}</option>
-              ))}
+              <option value={SETTLEMENT_CURRENCY}>{CURRENCY_LABEL[SETTLEMENT_CURRENCY]}</option>
             </select>
           </label>
         </div>

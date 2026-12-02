@@ -109,6 +109,16 @@ def usd(value: float) -> float:
     return round(value + 1e-9, 2)
 
 
+def hnl_rate(session: Session) -> float:
+    """Tasa oficial de SA4: Lempiras por 1 dólar. La web muestra todo en Lempiras con ella."""
+    return config(session, "EXCHANGE_RATE_HNL")
+
+
+def lempiras(session: Session, amount_usd: float) -> str:
+    """Monto en dólares → texto en Lempiras para mensajes y bitácoras ("L 1,234.50")."""
+    return f"L {amount_usd * hnl_rate(session):,.2f}"
+
+
 # ------------------------------------------------------------------------------
 # Moneda local y folios
 # ------------------------------------------------------------------------------

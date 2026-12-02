@@ -607,6 +607,7 @@ def get_creator_finance(
             "fast_pass_chapters": [], "min_payout_usd": min_payout, "can_withdraw": False,
             "withdraw_blocked_reason": "Activa tu perfil Mangala en el Web Studio para cobrar.",
             "currency": {"code": currency, "rate": rate},
+            "hnl_rate": finance.hnl_rate(session),
         }
 
     balance = finance.sync_profile_cache(session, profile)
@@ -659,7 +660,7 @@ def get_creator_finance(
     elif profile.verification_status != "VERIFIED":
         blocked = "Tu verificación KYC está pendiente: el SuperAdmin debe aprobarla antes de tu primer retiro."
     elif balance["available_usd"] < min_payout:
-        blocked = f"El retiro mínimo es ${min_payout:.2f} USD."
+        blocked = f"El retiro mínimo es {finance.lempiras(session, min_payout)}."
 
     return {
         "profile": profile,
@@ -686,6 +687,7 @@ def get_creator_finance(
         "can_withdraw": not blocked,
         "withdraw_blocked_reason": blocked,
         "currency": {"code": currency, "rate": rate},
+        "hnl_rate": finance.hnl_rate(session),
     }
 
 
@@ -707,10 +709,10 @@ def request_local_bank_withdrawal(
     amount = finance.usd(payload.amount_usd)
     min_payout = finance.config(session, "MIN_PAYOUT_USD")
     if amount < min_payout:
-        raise HTTPException(status_code=400, detail=f"El retiro mínimo es ${min_payout:.2f} USD.")
+        raise HTTPException(status_code=400, detail=f"El retiro mínimo es {finance.lempiras(session, min_payout)}.")
     available = finance.author_balance(session, profile.id)["available_usd"]
     if amount > available:
-        raise HTTPException(status_code=400, detail=f"No puedes retirar más de tu saldo disponible (${available:.2f} USD).")
+        raise HTTPException(status_code=400, detail=f"No puedes retirar más de tu saldo disponible ({finance.lempiras(session, available)}).")
 
     withdrawal = CreatorPayoutWithdrawal(
         mangala_profile_id=profile.id,
@@ -726,7 +728,7 @@ def request_local_bank_withdrawal(
     session.flush()
     session.add(SecurityAuditLog(
         actor_user_id=current_user.id, action="PAYOUT_REQUESTED", target_user_id=current_user.id, severity="INFO",
-        details=f"{profile.pen_name} solicitó el retiro {withdrawal.withdrawal_folio} por ${amount:.2f} USD.",
+        details=f"{profile.pen_name} solicitó el retiro {withdrawal.withdrawal_folio} por {finance.lempiras(session, amount)}.",
     ))
     balance = finance.sync_profile_cache(session, profile)
     session.commit()

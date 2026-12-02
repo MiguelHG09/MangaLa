@@ -272,6 +272,8 @@ export interface StudioFinance {
   /** Por qué no puedes retirar todavía (KYC pendiente, saldo menor al mínimo…). */
   withdraw_blocked_reason?: string;
   currency?: { code: string; rate: number };
+  /** Lempiras por dólar (SA4). La web muestra todos los montos en Lempiras. */
+  hnl_rate?: number;
 }
 
 export interface FinanceBreakdownRow {

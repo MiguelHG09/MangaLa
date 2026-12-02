@@ -334,7 +334,7 @@ def review_creator_payout(
             action="PAYOUT_REVIEWED",
             target_user_id=profile.user_id if profile else None,
             severity="WARN" if decision == "REJECTED" else "INFO",
-            details=f"Retiro {withdrawal.withdrawal_folio} (${withdrawal.amount_usd:.2f} USD): {previous} -> {decision}.",
+            details=f"Retiro {withdrawal.withdrawal_folio} ({finance.lempiras(session, withdrawal.amount_usd)}): {previous} -> {decision}.",
         )
     )
     session.flush()
@@ -1028,7 +1028,7 @@ def declare_tournament_winner_and_open_presale(
     edition_title = _text(payload.edition_title, "El título de la edición física", 150)
     unit_price = payload.unit_price_usd if payload.unit_price_usd is not None else finance.config(session, "PRESALE_UNIT_USD")
     if not 1 <= unit_price <= 200:
-        _bad("El precio por copia debe estar entre $1 y $200 USD.")
+        _bad(f"El precio por copia debe estar entre {finance.lempiras(session, 1)} y {finance.lempiras(session, 200)}.")
 
     tournament.winner_work_id = work.id
     tournament.status = "CLOSED"
@@ -1221,8 +1221,8 @@ def update_token_package(
             actor_user_id=admin.id,
             action="TOKEN_PACKAGE_UPDATED",
             severity="INFO",
-            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a ${pkg.price_usd} -> "
-                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a ${payload.price_usd}.",
+            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a {finance.lempiras(session, pkg.price_usd)} -> "
+                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a {finance.lempiras(session, payload.price_usd)}.",
         )
     )
     pkg.name = payload.name
