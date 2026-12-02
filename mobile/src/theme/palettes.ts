@@ -6,7 +6,7 @@
  *
  * - "jade":  Jade Ancestral Inmersivo — manual de marca actual (fondo oscuro). PREDETERMINADA.
  * - "crema": propuesta de Sofía — fondo crema predominante, café espresso y ámbar, con el
- *            logo de Balam en crema (assets/brand/). Pendiente de aprobación porque cambia
+ *            el mismo logo de Balam (assets/brand/). Pendiente de aprobación porque cambia
  *            el manual de marca y ya no coincidiría con los mockups.
  *
  * Al cambiar a "crema" revisa también app.json: "userInterfaceStyle": "light" y
@@ -15,6 +15,9 @@
 import type { ImageSourcePropType } from "react-native";
 
 export type PaletteName = "jade" | "crema";
+
+/** Logo oficial (cara de Balam); se regenera con scripts/generar_marca.py. */
+const BALAM_MARK: ImageSourcePropType = require("../../assets/brand/balam-mark.png");
 
 export const ACTIVE_PALETTE: PaletteName = "jade";
 
@@ -43,7 +46,7 @@ export interface Palette {
   accentSoft: string;
   coral: string;
   danger: string;
-  /** Logo en imagen (null = logo de texto "MangaLa"). */
+  /** Cara de Balam junto al nombre (null = solo el texto "MangaLa"). */
   logoImage: ImageSourcePropType | null;
 }
 
@@ -67,7 +70,7 @@ const jade: Palette = {
   accentSoft: "rgba(217, 155, 38, 0.22)",
   coral: "#E8561E",
   danger: "#E5484D",
-  logoImage: null,
+  logoImage: BALAM_MARK,
 };
 
 /** Colores tomados del logo de Balam crema: crema #F6E2C9, espresso #2D1C15, ámbar #E49A37. */
@@ -91,7 +94,7 @@ const crema: Palette = {
   accentSoft: "rgba(228, 154, 55, 0.22)",
   coral: "#D9481A",
   danger: "#C62828",
-  logoImage: require("../../assets/brand/balam-crema-ambar.png"),
+  logoImage: BALAM_MARK,
 };
 
 export const palettes: Record<PaletteName, Palette> = { jade, crema };

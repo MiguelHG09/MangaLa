@@ -126,7 +126,7 @@ def enabled() -> bool:
 # Tareas de Dev 1 (infraestructura, dinero y SA3)
 # ==============================================================================
 @job("torneos_programados", every_minutes=5,
-     description="SA3: pasa a ACTIVE los torneos SCHEDULED cuya fecha de inicio ya llegó.")
+     description="Pasa a ACTIVE los torneos SCHEDULED cuya fecha de inicio ya llegó.")
 def start_scheduled_tournaments(session: Session) -> str:
     now = datetime.utcnow()
     started = session.exec(
@@ -141,7 +141,7 @@ def start_scheduled_tournaments(session: Session) -> str:
 
 
 @job("preventas_vencidas", every_minutes=15,
-     description="HU-07: cierra las preventas cuyo plazo venció (imprenta si llegaron a la meta; si no, reembolso del 100 %).")
+     description="Cierra las preventas cuyo plazo venció (imprenta si llegaron a la meta; si no, reembolso del 100 %).")
 def settle_expired_presales(session: Session) -> str:
     now = datetime.utcnow()
     ids = session.exec(

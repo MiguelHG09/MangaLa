@@ -222,7 +222,7 @@ def create_work_normalized(
         select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)
     ).first()
     if not profile:
-        bad("Primero debes activar tu perfil Mangala en W2.")
+        bad("Primero debes activar tu perfil Mangala en el Web Studio.")
 
     title = clean_text(payload.title, "El título de la obra", WORK_TITLE_MAX, WORK_TITLE_MIN)
     synopsis = clean_text(payload.synopsis, "La sinopsis", WORK_SYNOPSIS_MAX, WORK_SYNOPSIS_MIN)

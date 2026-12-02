@@ -42,7 +42,7 @@ export function ReaderComments({ workId, workTitle }: { workId: number | null; w
     <section className="card reader-comments" aria-labelledby="comments-title">
       <div className="panel-title">
         <div>
-          <small>COMUNIDAD · HU-20</small>
+          <small>COMUNIDAD</small>
           <h2 id="comments-title">Comentarios de lectores{workTitle ? ` en ${workTitle}` : ""}</h2>
         </div>
         <button type="button" className="chip-btn ghost" onClick={() => void load(0)} disabled={state === "loading"}>

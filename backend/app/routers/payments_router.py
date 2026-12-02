@@ -266,7 +266,7 @@ def process_checkout(
         if plan not in finance.PLANS:
             raise HTTPException(status_code=400, detail="Plan inválido (PASE_LECTOR o MANGALA_PRO).")
         if plan == "MANGALA_PRO" and not session.exec(select(MangalaProfile).where(MangalaProfile.user_id == user.id)).first():
-            raise HTTPException(status_code=403, detail="Mangala Pro es para autores: activa tu perfil Mangala en W2.")
+            raise HTTPException(status_code=403, detail="Mangala Pro es para autores: activa tu perfil Mangala en el Web Studio.")
         if finance.active_subscription(session, user, plan):
             raise HTTPException(status_code=409, detail="Ya tienes este plan activo.")
         price = finance.config(session, finance.PLANS[plan]["price_key"])
@@ -605,7 +605,7 @@ def get_creator_finance(
             "revenue_split": {"chapter_tokens_70pct_usd": 0.0, "reader_tips_90pct_usd": 0.0, "official_merch_royalties_usd": 0.0},
             "breakdown": [], "recent_earnings": [], "presale_campaigns_escrow": [], "withdrawal_history": [],
             "fast_pass_chapters": [], "min_payout_usd": min_payout, "can_withdraw": False,
-            "withdraw_blocked_reason": "Activa tu perfil Mangala en W2 para cobrar.",
+            "withdraw_blocked_reason": "Activa tu perfil Mangala en el Web Studio para cobrar.",
             "currency": {"code": currency, "rate": rate},
         }
 
@@ -657,7 +657,7 @@ def get_creator_finance(
                    + (f": {profile.kyc_review_note.rstrip('.')}" if profile.kyc_review_note else "")
                    + ". Corrige tu cuenta bancaria o tu teléfono en 'Mi perfil Mangala' y volverá a revisión.")
     elif profile.verification_status != "VERIFIED":
-        blocked = "Tu verificación KYC está pendiente: el SuperAdmin debe aprobarla (SA5) antes de tu primer retiro."
+        blocked = "Tu verificación KYC está pendiente: el SuperAdmin debe aprobarla antes de tu primer retiro."
     elif balance["available_usd"] < min_payout:
         blocked = f"El retiro mínimo es ${min_payout:.2f} USD."
 
@@ -698,7 +698,7 @@ def request_local_bank_withdrawal(
     """W6 (HU-09): solicita un retiro a la cuenta del perfil. Queda PENDING_REVIEW hasta que el SuperAdmin decida (SA1)."""
     found = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
     if not found:
-        raise HTTPException(status_code=403, detail="Activa tu perfil Mangala en W2 para solicitar retiros.")
+        raise HTTPException(status_code=403, detail="Activa tu perfil Mangala en el Web Studio para solicitar retiros.")
     if found.verification_status == "REJECTED":
         raise HTTPException(status_code=403, detail="Tu verificación KYC fue rechazada: corrige tus datos en 'Mi perfil Mangala'.")
     if found.verification_status != "VERIFIED":

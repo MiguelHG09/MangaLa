@@ -99,7 +99,7 @@ export function TournamentScoreCard() {
     <section className="card token-config">
       <div className="panel-title">
         <div>
-          <small>TORNEO MENSUAL · PUNTAJE OFICIAL (HU-08)</small>
+          <small>TORNEO MENSUAL · PUNTAJE OFICIAL</small>
           <h2>Tu puntaje en el Torneo</h2>
         </div>
         <Icon name="trophy" />

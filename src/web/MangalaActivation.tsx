@@ -326,7 +326,7 @@ export function MangalaActivation({
 
       <div className="login-action">
         <span>
-          <Icon name="shield" /> El SuperAdmin revisa la verificación KYC en SA5.
+          <Icon name="shield" /> El equipo de MangaLa revisa tu verificación KYC.
         </span>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <Button onClick={onCancel} disabled={submitting}>

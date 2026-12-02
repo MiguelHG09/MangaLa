@@ -319,7 +319,7 @@ def review_creator_payout(
     if decision in ("APPROVED", "PAID") and (not profile or profile.verification_status != "VERIFIED"):
         raise HTTPException(
             status_code=409,
-            detail="El KYC de este autor no está verificado: apruébalo en SA5 o rechaza el retiro.",
+            detail="El KYC de este autor no está verificado: apruébalo en Seguridad y Usuarios o rechaza el retiro.",
         )
 
     previous = withdrawal.status
@@ -499,7 +499,7 @@ def create_official_category(
         is_active=True,
     )
     session.add(category)
-    _audit(session, admin, "CATEGORY_CREATED", f"Categoría oficial '{name}' creada en SA2.")
+    _audit(session, admin, "CATEGORY_CREATED", f"Categoría oficial '{name}' creada desde Moderación.")
     session.commit()
     session.refresh(category)
     return {"status": "created", "category": category}
@@ -536,7 +536,7 @@ def create_official_tag(
         is_active=True,
     )
     session.add(tag)
-    _audit(session, admin, "TAG_CREATED", f"#Tag oficial {slug} ({tag_type}) creado en SA2.")
+    _audit(session, admin, "TAG_CREATED", f"#Tag oficial {slug} ({tag_type}) creado desde Moderación.")
     session.commit()
     session.refresh(tag)
     return {"status": "created", "tag": tag}
@@ -1296,7 +1296,7 @@ def admin_create_user(
     full_name = _text(payload.full_name, "El nombre completo", 80)
     role = (payload.role or "").strip().upper()
     if role == "MANGALA":
-        _bad("Las cuentas Mangala se activan desde W2 por la propia persona (teléfono con código y cuenta "
+        _bad("Las cuentas Mangala se activan desde el Web Studio por la propia persona (teléfono con código y cuenta "
              "bancaria). Créala como lector y pídele que active su Estudio.")
     role = _choice(role, ("READER", "SUPERADMIN"), "Rol")
 
@@ -1346,7 +1346,7 @@ def admin_create_user(
     if payload.token_balance > 0:
         # Los Tokens tienen valor: quedan en el libro de Tokens como regalo del SuperAdmin.
         finance.add_tokens(session, user, payload.token_balance, tx_type="ADMIN_GRANT",
-                           description=f"Tokens iniciales asignados por @{admin.username} (SA5)")
+                           description=f"Tokens iniciales asignados por @{admin.username} desde Seguridad y Usuarios")
     _audit(session, admin, "USER_CREATED",
            f"SuperAdmin creó la cuenta @{user.username} con rol {user.role}"
            + (f" y {payload.token_balance} Tokens iniciales." if payload.token_balance else "."),
@@ -1379,7 +1379,7 @@ def admin_update_user_security_status(
     if payload.role is not None and payload.role.strip().upper() != user.role:
         new_role = _choice(payload.role, ("READER", "MANGALA", "SUPERADMIN"), "Rol")
         if new_role == "MANGALA" and not profile:
-            _bad("Esta cuenta no tiene perfil Mangala: la persona debe activarlo desde W2.")
+            _bad("Esta cuenta no tiene perfil Mangala: la persona debe activarlo desde el Web Studio.")
         if new_role == "READER" and profile:
             _bad("Esta cuenta tiene perfil Mangala (obras y ganancias): suspéndela en lugar de quitarle el rol.")
 

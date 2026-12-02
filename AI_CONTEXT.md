@@ -57,6 +57,8 @@
 
 ## 3. Sistema de Diseño Visual: manual de marca v2.1 (antes `Jade Ancestral Inmersivo`)
 
+- **Logos oficiales:** cara de Balam y logotipo «MangaLa» en `public/brand/` (componentes `<Balam />` y `<Logo />` de `src/components/ui.tsx`; `tone="cream"` sobre fondos oscuros), favicon en `public/`, e íconos de la App en `mobile/assets/`. Se regeneran desde las imágenes originales con `python scripts/generar_marca.py <carpeta_iconos> <repo>`; no van en Git LFS.
+- **Sin códigos internos en pantalla:** los códigos de vista (`W1–W7`, `SA1–SA5`, `M1–M11`) y de historia (`HU-xx`) son solo para el código y la documentación; la interfaz usa nombres descriptivos ("Dashboard de Ingresos", "Mis Obras"…).
 - **Regla de Oro de Iconografía:** **PROHIBIDO usar emojis de sistema** (`🔥`, `🏆`, `💰`, etc.) en componentes de interfaz. Usa **exclusivamente** el componente vectorial `<Icon name="..." />` definido en [`src/components/ui.tsx`](./src/components/ui.tsx).
 - **Paleta de la web (manual de marca v2.1, tokens en `:root` de [`src/index.css`](./src/index.css)):**
   - `--paper` `#FBF4E8` (Papel, fondo) · `--surface` `#F5E5CB` (Crema, tarjetas) · `--surface-2` `#EEDAB8` (paneles internos).

@@ -147,3 +147,14 @@
 
 # Force Unix LF line endings for Raspberry Pi shell scripts
 *.sh                 text eol=lf
+
+# ---------------------------------------------------------------------------
+# Logos e íconos de la marca: van como archivos normales (no LFS) para que
+# Cloudflare, Expo y cualquier clon sin `git lfs` reciban la imagen real.
+# Se regeneran con scripts/generar_marca.py.
+# ---------------------------------------------------------------------------
+public/favicon.png            -filter binary
+public/favicon-32.png         -filter binary
+public/apple-touch-icon.png   -filter binary
+public/brand/**               -filter binary
+mobile/assets/**              -filter binary

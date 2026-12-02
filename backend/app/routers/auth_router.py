@@ -737,7 +737,7 @@ async def upload_my_media(
     if target == "mangala":
         owner = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
         if not owner:
-            _bad("Primero activa tu perfil Mangala en W2.", status.HTTP_404_NOT_FOUND)
+            _bad("Primero activa tu perfil Mangala en el Web Studio.", status.HTTP_404_NOT_FOUND)
 
     raw = await read_upload(file, kind)
     saved = save_image(raw, kind)
@@ -896,7 +896,7 @@ def activate_mangala_profile(
         current_user.role = "MANGALA"
         session.add(current_user)
     _audit(session, "MANGALA_ACTIVATED", current_user.id,
-           f"@{current_user.username} activó su perfil {pen_name} (KYC pendiente de revisión en SA5).")
+           f"@{current_user.username} activó su perfil {pen_name} (KYC pendiente de revisión).")
     try:
         session.commit()
     except IntegrityError:

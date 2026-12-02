@@ -289,49 +289,35 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   );
 }
 
-export function Balam({ size = 44 }: { size?: number }) {
+/**
+ * Balam, la cara del jaguar de MangaLa (imagen oficial en public/brand/).
+ * Es decorativo cuando va junto al logotipo; si va solo, pasa `label`.
+ */
+export function Balam({ size = 44, label }: { size?: number; label?: string }) {
   return (
-    <svg
+    <img
       className="balam"
+      src="/brand/balam.webp"
       width={size}
       height={size}
-      viewBox="0 0 64 64"
-      aria-label="Balam, jaguar de MangaLa"
-    >
-      {/* Cabeza de jaguar según el manual de marca v2.1 */}
-      <g stroke="#2C1D16" strokeWidth="2.4" strokeLinejoin="round">
-        <path fill="#F5E5CB" d="M12 22c-2-7 0-13 4-14 4-1 8 3 10 6 4-1 8-1 12 0 2-3 6-7 10-6 4 1 6 7 4 14 3 4 4 9 3 14-2 13-14 20-23 20S11 49 9 36c-1-5 0-10 3-14Z" />
-        <path fill="#E59E36" d="M15 18c-1-4 0-7 2-7s5 2 6 4c-3 1-6 2-8 3Zm34 0c1-4 0-7-2-7s-5 2-6 4c3 1 6 2 8 3Z" />
-      </g>
-      <g fill="#2C1D16">
-        <circle cx="21" cy="21" r="2" />
-        <circle cx="27" cy="17.5" r="1.6" />
-        <circle cx="37" cy="17.5" r="1.6" />
-        <circle cx="43" cy="21" r="2" />
-        <circle cx="14" cy="33" r="1.7" />
-        <circle cx="50" cy="33" r="1.7" />
-        <circle cx="17" cy="42" r="1.4" />
-        <circle cx="47" cy="42" r="1.4" />
-      </g>
-      <g stroke="#2C1D16" strokeWidth="2">
-        <ellipse cx="24" cy="31" rx="5.2" ry="5.8" fill="#E59E36" />
-        <ellipse cx="40" cy="31" rx="5.2" ry="5.8" fill="#E59E36" />
-      </g>
-      <circle cx="24.5" cy="32" r="3" fill="#2C1D16" />
-      <circle cx="39.5" cy="32" r="3" fill="#2C1D16" />
-      <circle cx="23" cy="29.6" r="1.5" fill="#FFFFFF" />
-      <circle cx="38" cy="29.6" r="1.5" fill="#FFFFFF" />
-      <path fill="#E59E36" stroke="#2C1D16" strokeWidth="1.8" strokeLinejoin="round" d="M28.5 39.5h7c0 2-1.8 3.6-3.5 3.6s-3.5-1.6-3.5-3.6Z" />
-      <path fill="none" stroke="#2C1D16" strokeWidth="1.8" strokeLinecap="round" d="M32 43v2.2c-1 1.6-3 2-4.5 1M32 45.2c1 1.6 3 2 4.5 1" />
-    </svg>
+      alt={label ?? ""}
+      aria-hidden={label ? undefined : true}
+      decoding="async"
+    />
   );
 }
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+/** Logotipo oficial «MangaLa». `tone="cream"` para fondos oscuros. */
+export function Logo({ compact = false, tone = "ink" }: { compact?: boolean; tone?: "ink" | "cream" }) {
   return (
-    <span className={`logo ${compact ? "logo-compact" : ""}`}>
-      <b>M</b>anga<b>L</b>a
-    </span>
+    <img
+      className={`logo ${compact ? "logo-compact" : ""}`}
+      src={tone === "cream" ? "/brand/mangala-logo-crema.webp" : "/brand/mangala-logo.webp"}
+      alt="MangaLa"
+      width={compact ? 100 : 125}
+      height={compact ? 24 : 30}
+      decoding="async"
+    />
   );
 }
 

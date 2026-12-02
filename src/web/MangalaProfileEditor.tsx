@@ -168,7 +168,7 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
                 <span>01</span>
                 <div>
                   <h2>Así te ven los lectores</h2>
-                  <p>App móvil (M9) y Torneo</p>
+                  <p>App móvil y Torneo</p>
                 </div>
               </div>
               <label className="web-field">

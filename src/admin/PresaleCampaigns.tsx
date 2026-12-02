@@ -67,7 +67,7 @@ export function PresaleCampaigns({
   };
 
   if (ordered.length === 0) {
-    return <p className="mod-empty">Todavía no hay preventas. Se abren al certificar un ganador en SA3.</p>;
+    return <p className="mod-empty">Todavía no hay preventas. Se abren al certificar un ganador en Concursos y Torneos.</p>;
   }
 
   return (

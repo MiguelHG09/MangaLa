@@ -121,7 +121,7 @@ export function StudioSidebar({
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
         {isAdmin && (
           <button className="back-web" onClick={() => go("SA1")}>
-            <Icon name="shield" size={14} /> Consola SuperAdmin (SA1)
+            <Icon name="shield" size={14} /> Consola SuperAdmin
           </button>
         )}
         <button className="back-web" onClick={() => go("W1")}>
@@ -383,7 +383,7 @@ function validateDraft(draft: WorkDraft): DraftErrors {
 function describeApiError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status >= 500)
       return `El servidor no pudo crear la obra (HTTP ${error.status}). Si ya tienes una obra con este mismo título, prueba con uno distinto.`;
     return error.message;
@@ -801,7 +801,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
               </b>
               <span>
                 {inReview
-                  ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la publicará desde SA2; mientras tanto ya puedes subir tu primer capítulo."
+                  ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la revisará y la publicará; mientras tanto ya puedes subir tu primer capítulo."
                   : "Estado: Borrador (DRAFT). Solo tú la ves hasta que la envíes a revisión."}
                 {coverUploadNote ? ` ${coverUploadNote}` : ""}
               </span>
@@ -926,7 +926,7 @@ function describeUploadError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 0) return error.message;
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status === 400) return `El servidor rechazó el capítulo: ${error.message}`;
     if (error.status >= 500)
       return `El servidor no pudo procesar el capítulo (HTTP ${error.status}). Si ya existe un capítulo con ese número, usa otro.`;
@@ -1128,7 +1128,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea la ficha de tu obra en W4 y después sube su primer capítulo aquí.</span>
+              <span>Crea la ficha de tu obra en Mis Obras y después sube su primer capítulo aquí.</span>
             </div>
             <button type="button" className="sync-retry" onClick={() => go("W4")}>
               Crear obra
@@ -1556,7 +1556,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea tu primera ficha en W4 para empezar a medir lecturas y retención.</span>
+              <span>Crea tu primera ficha en Mis Obras para empezar a medir lecturas y retención.</span>
             </div>
             <button type="button" className="sync-retry" onClick={() => go("W4")}>
               Crear obra
@@ -1595,7 +1595,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
             )}
             {funnelState === "ready" && funnel.length === 0 && (
               <p className="block-muted">
-                Esta obra aún no tiene páginas publicadas. Sube un capítulo en W5A para ver su retención.
+                Esta obra aún no tiene páginas publicadas. Sube un capítulo para ver su retención.
               </p>
             )}
             {funnel.length > 0 && funnelState === "ready" && (
@@ -1903,7 +1903,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <p>
                 {profile
                   ? `A nombre de ${profile.display_name} (${profile.pen_name}) · ${profile.bank_currency || "HNL"}`
-                  : "Activa tu perfil Mangala en W2 para registrar una cuenta bancaria."}
+                  : "Activa tu perfil Mangala para registrar una cuenta bancaria."}
               </p>
               {profile && (
                 <Badge
@@ -2008,7 +2008,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
             <Icon name="shield" />{" "}
             {blockedReason && profile
               ? blockedReason
-              : "Cada retiro queda pendiente de aprobación en la Consola SuperAdmin (SA1)"}
+              : "Cada retiro queda pendiente de aprobación del equipo de MangaLa"}
           </span>
           <Button onClick={() => go("W7")}>Configurar Split Pay de Dupla Creativa</Button>
           <Button
@@ -2082,7 +2082,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <h2 id="receipt-title">Retiro enviado a revisión</h2>
               <p>
                 Folio <b className="mono">{receipt.folio}</b> · {fmtUsd(receipt.amountUsd)} a {receipt.bank}.
-                Aparecerá en la Consola SuperAdmin (SA1) para su aprobación.
+                El equipo de MangaLa lo revisará para aprobarlo.
               </p>
               <Button className="full" onClick={() => setReceipt(null)}>
                 Cerrar comprobante
@@ -2098,7 +2098,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
 function describeFinanceError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status === 0) return error.message;
     return error.message || `Error HTTP ${error.status}`;
   }
@@ -2224,7 +2224,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea una ficha en W4 para configurar duplas, glosario y pausas.</span>
+              <span>Crea una ficha en Mis Obras para configurar duplas, glosario y pausas.</span>
             </div>
           </div>
         )}
