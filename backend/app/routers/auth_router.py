@@ -10,6 +10,10 @@ Reglas:
 - OTP sin proveedor de SMS: OTP_DELIVERY=demo (por defecto) devuelve el código en la respuesta para
   poder probar; OTP_DELIVERY=log solo lo escribe en el log del servidor. Para producción hay que
   conectar un proveedor real de SMS / WhatsApp.
+- Contraseñas (HU-03): cambiarla con sesión (pide la actual) y recuperarla con un código de 6 dígitos.
+  El código NUNCA viaja en la respuesta de la API: PASSWORD_RESET_DELIVERY=log (por defecto) lo
+  escribe en el log del servidor (docker compose logs backend) hasta que haya correo o SMS. Cualquier
+  cambio de contraseña cierra las sesiones abiertas antes de ese momento.
 """
 import hashlib
 import hmac
@@ -31,6 +35,7 @@ from ..auth import (
     JWT_SECRET,
     calculate_is_over_16,
     create_access_token,
+    epoch_seconds,
     get_current_user,
     hash_password,
     verify_password,
@@ -80,6 +85,13 @@ OTP_MAX_REQUESTS = 3  # por cada 10 minutos
 OTP_COOLDOWN_SECONDS = 60
 OTP_VALID_FOR_ACTIVATION_HOURS = 24
 OTP_DELIVERY = os.getenv("OTP_DELIVERY", "demo").strip().lower()
+# HU-03: recuperar la contraseña con un código de 6 dígitos.
+RESET_WINDOW_MINUTES = 15          # el código vale entre 15 y 30 minutos (ventana actual y la anterior)
+RESET_REQUEST_VALID_MINUTES = 30   # solo se acepta un código si se pidió en los últimos 30 minutos
+RESET_MAX_REQUESTS_PER_HOUR = 3
+RESET_MAX_FAILS = 5                # por cada 15 minutos
+RESET_MAX_FAILS_PER_DAY = 10
+PASSWORD_RESET_DELIVERY = os.getenv("PASSWORD_RESET_DELIVERY", "log").strip().lower()
 
 
 # ==============================================================================
@@ -98,6 +110,21 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     identifier: str  # Nombre de usuario o correo electrónico
     password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    identifier: str  # Nombre de usuario o correo electrónico
+
+
+class ResetPasswordRequest(BaseModel):
+    identifier: str
+    code: str
+    new_password: str
 
 
 class PhoneRequest(BaseModel):
@@ -454,7 +481,156 @@ def login_native(payload: LoginRequest, session: Session = Depends(get_session))
         "landing_view": landing_view,
         "user": user,
         "mangala_profile": profile,
+        # HU-03: con contraseña temporal (SA5) la App y la web piden cambiarla antes de seguir.
+        "must_change_password": user.must_change_password,
     }
+
+
+# ==============================================================================
+# Contraseñas (HU-03): cambiar con sesión y recuperar con código
+# ==============================================================================
+def _find_user(session: Session, identifier: str) -> Optional[User]:
+    identifier = (identifier or "").strip()
+    if not identifier:
+        return None
+    return session.exec(
+        select(User).where((User.username == identifier) | (func.lower(User.email) == identifier.lower()))
+    ).first()
+
+
+def _recent_events(session: Session, user_id: int, action: str, minutes: int) -> int:
+    since = datetime.utcnow() - timedelta(minutes=minutes)
+    return session.exec(
+        select(func.count(SecurityAuditLog.id)).where(
+            SecurityAuditLog.target_user_id == user_id,
+            SecurityAuditLog.action == action,
+            SecurityAuditLog.created_at > since,
+        )
+    ).one()
+
+
+def set_new_password(user: User, new_password: str, must_change: bool = False) -> None:
+    """Guarda la contraseña (bcrypt) y cierra las sesiones abiertas antes de este momento."""
+    user.password_hash = hash_password(new_password)
+    user.password_changed_at = datetime.utcnow()
+    user.must_change_password = must_change
+
+
+def _reset_window(moment: datetime) -> int:
+    return epoch_seconds(moment) // (RESET_WINDOW_MINUTES * 60)
+
+
+def _reset_code(user: User, window: int) -> str:
+    """
+    Código de 6 dígitos firmado con JWT_SECRET. Depende de la contraseña actual (deja de servir en cuanto
+    la cuenta cambia de contraseña) y de la ventana de tiempo (vence solo). No se guarda en la base.
+    """
+    digest = hmac.new(JWT_SECRET.encode(), f"reset:{user.id}:{user.password_hash}:{window}".encode(),
+                      hashlib.sha256).digest()
+    return f"{int.from_bytes(digest[:8], 'big') % 1_000_000:06d}"
+
+
+def _deliver_reset_code(user: User, code: str) -> None:
+    if PASSWORD_RESET_DELIVERY == "log":
+        print(f"[MangaLa] Código para restablecer la contraseña de @{user.username}: {code} "
+              f"(vence en {RESET_WINDOW_MINUTES} minutos)", flush=True)
+    # Antes del lanzamiento: enviar por correo o SMS aquí (PASSWORD_RESET_DELIVERY=email / sms).
+
+
+@router.post("/me/password")
+def change_my_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    HU-03 (W2P, M8): cambia la contraseña con sesión iniciada. Pide la contraseña actual (o la temporal
+    que dio el SuperAdmin), cierra las sesiones de los demás dispositivos y devuelve un token nuevo
+    para seguir conectado en este. 5 intentos fallidos bloquean el cambio 15 minutos.
+    """
+    if _recent_events(session, current_user.id, "PASSWORD_CHANGE_FAILED", LOGIN_LOCK_MINUTES) >= LOGIN_MAX_FAILS:
+        _bad(f"Demasiados intentos fallidos. Espera {LOGIN_LOCK_MINUTES} minutos e inténtalo de nuevo.",
+             status.HTTP_429_TOO_MANY_REQUESTS)
+    if not verify_password(payload.current_password or "", current_user.password_hash):
+        _audit(session, "PASSWORD_CHANGE_FAILED", current_user.id,
+               f"@{current_user.username} escribió mal su contraseña actual al intentar cambiarla.", "WARN")
+        session.commit()
+        _bad("La contraseña actual no es correcta.")
+    validate_password(payload.new_password, current_user.username)
+    if verify_password(payload.new_password, current_user.password_hash):
+        _bad("La contraseña nueva debe ser distinta a la actual.")
+
+    set_new_password(current_user, payload.new_password)
+    session.add(current_user)
+    _audit(session, "PASSWORD_CHANGED", current_user.id,
+           f"@{current_user.username} cambió su contraseña; se cerraron sus otras sesiones.")
+    session.commit()
+    session.refresh(current_user)
+    token = create_access_token(current_user.id, current_user.username, current_user.email,
+                                current_user.is_over_16, current_user.role)
+    return {"status": "password_changed", "access_token": token, "token_type": "bearer", "user": current_user}
+
+
+@router.post("/password/forgot")
+def request_password_reset(payload: ForgotPasswordRequest, session: Session = Depends(get_session)):
+    """
+    HU-03 (W2, M1): pide un código de 6 dígitos para restablecer la contraseña. La respuesta es la misma
+    exista o no la cuenta (no revela quién está registrado) y nunca incluye el código.
+    Máximo 3 pedidos por hora por cuenta.
+    """
+    generic = {
+        "status": "requested",
+        "detail": f"Si la cuenta existe, te enviamos un código de 6 dígitos. Vence en {RESET_WINDOW_MINUTES} minutos.",
+        "ttl_minutes": RESET_WINDOW_MINUTES,
+    }
+    user = _find_user(session, payload.identifier)
+    if not user or user.status != "ACTIVE":
+        return generic
+    if _recent_events(session, user.id, "PASSWORD_RESET_REQUESTED", 60) >= RESET_MAX_REQUESTS_PER_HOUR:
+        return generic
+    code = _reset_code(user, _reset_window(datetime.utcnow()))
+    _audit(session, "PASSWORD_RESET_REQUESTED", user.id,
+           f"Se pidió un código para restablecer la contraseña de @{user.username}.")
+    session.commit()
+    _deliver_reset_code(user, code)
+    return generic
+
+
+@router.post("/password/reset")
+def reset_password_with_code(payload: ResetPasswordRequest, session: Session = Depends(get_session)):
+    """
+    HU-03 (W2, M1): restablece la contraseña con el código. El código solo vale si se pidió en los últimos
+    30 minutos; 5 intentos fallidos en 15 minutos (o 10 en un día) bloquean la recuperación de esa cuenta.
+    Al terminar se cierran todas las sesiones y hay que iniciar sesión con la contraseña nueva.
+    """
+    invalid = "Código incorrecto o vencido. Pide uno nuevo si ya pasaron 15 minutos."
+    user = _find_user(session, payload.identifier)
+    if not user or user.status != "ACTIVE":
+        _bad(invalid)
+    if (_recent_events(session, user.id, "PASSWORD_RESET_FAILED", LOGIN_LOCK_MINUTES) >= RESET_MAX_FAILS
+            or _recent_events(session, user.id, "PASSWORD_RESET_FAILED", 24 * 60) >= RESET_MAX_FAILS_PER_DAY):
+        _bad("Demasiados intentos con códigos incorrectos. Espera un rato o pide ayuda al equipo de MangaLa.",
+             status.HTTP_429_TOO_MANY_REQUESTS)
+
+    code = re.sub(r"\D", "", payload.code or "")
+    window = _reset_window(datetime.utcnow())
+    requested = _recent_events(session, user.id, "PASSWORD_RESET_REQUESTED", RESET_REQUEST_VALID_MINUTES) > 0
+    valid = requested and len(code) == 6 and any(
+        hmac.compare_digest(code, _reset_code(user, w)) for w in (window, window - 1)
+    )
+    if not valid:
+        _audit(session, "PASSWORD_RESET_FAILED", user.id,
+               f"Código de recuperación incorrecto o vencido para @{user.username}.", "WARN")
+        session.commit()
+        _bad(invalid)
+
+    validate_password(payload.new_password, user.username)
+    set_new_password(user, payload.new_password)
+    session.add(user)
+    _audit(session, "PASSWORD_RESET", user.id,
+           f"@{user.username} restableció su contraseña con código; se cerraron todas sus sesiones.")
+    session.commit()
+    return {"status": "password_reset", "detail": "Listo: ya puedes iniciar sesión con tu contraseña nueva."}
 
 
 @router.get("/me")

@@ -576,6 +576,7 @@ def get_work_reviews(
         .where(
             TournamentVote.work_id == work.id,
             TournamentVote.is_hidden_by_admin == False,  # noqa: E712
+            TournamentVote.is_quarantined == False,  # noqa: E712  (HU-36: se ve cuando el SuperAdmin lo acepta)
             TournamentVote.review_text != "",
         )
         .order_by(TournamentVote.created_at.desc())

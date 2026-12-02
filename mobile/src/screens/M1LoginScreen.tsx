@@ -87,6 +87,10 @@ export default function M1LoginScreen() {
           <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/register")} accessibilityRole="button">
             <Text style={ui.btnSecondaryText}>¿Aún no tienes cuenta? Crear cuenta</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => router.push("/forgot-password")} accessibilityRole="link" style={{ alignSelf: "center", padding: 6 }}>
+            <Text style={ui.link}>¿Olvidaste tu contraseña?</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

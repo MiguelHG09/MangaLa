@@ -6092,3 +6092,104 @@ fieldset.work-form {
   border-radius: 999px;
   background: var(--gold);
 }
+
+/* SA3 (HU-36): votos en cuarentena */
+.quarantine-box {
+  margin: 10px 0 12px;
+  border: 1px dashed rgba(217, 155, 38, 0.55);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.quarantine-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.quarantine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.quarantine-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.quarantine-row small {
+  display: block;
+  margin-top: 3px;
+}
+.quarantine-actions {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+/* SA5 (HU-03): contraseña temporal */
+.temp-password-card {
+  margin-bottom: 20px;
+  border-color: var(--gold);
+}
+.temp-password {
+  display: inline-block;
+  font-size: 20px;
+  letter-spacing: 1px;
+  padding: 10px 14px;
+  margin: 6px 0 10px;
+  border-radius: 10px;
+  background: #0a1f1c;
+  color: var(--gold);
+  user-select: all;
+}
+
+/* W6 (HU-08): desglose del puntaje del torneo */
+.score-entry {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px 0;
+}
+.score-entry:first-of-type {
+  border-top: 0;
+}
+.score-entry-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.score-total {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.score-rows {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.score-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) 3fr minmax(90px, auto);
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.score-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.score-bar span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}

@@ -1,4 +1,5 @@
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -36,7 +37,7 @@ from ..models import (
 )
 from ..visibility import public_profile
 from ..validation import audit, bad, choice, clean_text, naive_utc
-from .auth_router import MIN_AGE, USERNAME_RE, validate_password
+from .auth_router import MIN_AGE, USERNAME_RE, set_new_password, validate_password
 
 router = APIRouter(
     prefix="/api/admin",
@@ -776,13 +777,142 @@ def list_tournaments_and_enrollments(
                     "author": author,
                 }
             )
+        quarantine_pending = session.exec(
+            select(func.count(TournamentVote.id)).where(
+                TournamentVote.tournament_id == ed.id,
+                TournamentVote.is_quarantined == True,  # noqa: E712
+                TournamentVote.is_hidden_by_admin == False,  # noqa: E712
+            )
+        ).one()
         result.append(
             {
                 "tournament": ed,
                 "enrollments": enriched_enrollments,
+                "quarantine_pending": quarantine_pending,
             }
         )
     return result
+
+
+# ------------------------------------------------------------------------------
+# SA3 (HU-36): votos en cuarentena
+#
+# Contrato con la detección antifraude (HU-23, Dev 2): un voto sospechoso se guarda con
+# is_quarantined=True y NO suma a los contadores (works.verified_votes_count ni la inscripción).
+# Aquí el SuperAdmin lo acepta (suma igual que un voto normal) o lo rechaza (no cuenta y su reseña se oculta).
+# ------------------------------------------------------------------------------
+class QuarantineReviewRequest(BaseModel):
+    decision: str  # ACCEPT | REJECT
+    reason: str = ""
+
+
+@router.get("/tournaments/{tournament_id}/quarantine")
+def list_quarantined_votes(
+    tournament_id: int,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """SA3 (HU-36): votos en cuarentena de una edición, con el contexto para decidir (IP, huella, ráfaga)."""
+    tournament = session.get(TournamentEdition, tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+    votes = session.exec(
+        select(TournamentVote)
+        .where(TournamentVote.tournament_id == tournament.id, TournamentVote.is_quarantined == True)  # noqa: E712
+        .order_by(TournamentVote.created_at.desc())
+    ).all()
+    rows = []
+    for vote in votes:
+        voter = session.get(User, vote.user_id)
+        work = session.get(Work, vote.work_id)
+        chapter = session.get(Chapter, vote.chapter_id)
+        same_ip = 0
+        if vote.ip_address:
+            same_ip = session.exec(
+                select(func.count(TournamentVote.id)).where(
+                    TournamentVote.tournament_id == tournament.id, TournamentVote.ip_address == vote.ip_address
+                )
+            ).one()
+        rows.append(
+            {
+                "vote_id": vote.id,
+                "status": "REJECTED" if vote.is_hidden_by_admin else "PENDING",
+                "voter": voter.username if voter else None,
+                "voter_created_at": voter.created_at if voter else None,
+                "work_id": vote.work_id,
+                "work_title": work.title if work else None,
+                "chapter_number": chapter.chapter_number if chapter else None,
+                "stars": vote.stars,
+                "review_text": vote.review_text,
+                "ip_address": vote.ip_address,
+                "device_fingerprint": vote.device_fingerprint,
+                "votes_from_same_ip": same_ip,
+                "views_at_vote": vote.views_at_vote,
+                "created_at": vote.created_at,
+            }
+        )
+    return {
+        "tournament": {"id": tournament.id, "name": tournament.name, "status": tournament.status},
+        "pending": sum(1 for r in rows if r["status"] == "PENDING"),
+        "votes": rows,
+    }
+
+
+@router.post("/votes/{vote_id}/quarantine")
+def review_quarantined_vote(
+    vote_id: int,
+    payload: QuarantineReviewRequest,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA3 (HU-36): decide un voto en cuarentena. ACCEPT → cuenta como voto verificado (suma a la obra y a la
+    inscripción del torneo). REJECT → no cuenta y su reseña queda oculta. Solo mientras el torneo no haya cerrado.
+    """
+    vote = session.exec(
+        select(TournamentVote).where(TournamentVote.id == vote_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if not vote:
+        raise HTTPException(status_code=404, detail="Voto no encontrado.")
+    if not vote.is_quarantined:
+        _bad("Este voto no está en cuarentena.", status.HTTP_409_CONFLICT)
+    if vote.is_hidden_by_admin:
+        _bad("Este voto ya fue rechazado.", status.HTTP_409_CONFLICT)
+    tournament = session.get(TournamentEdition, vote.tournament_id) if vote.tournament_id else None
+    if tournament and tournament.status in ("CLOSED", "CANCELLED"):
+        _bad("El torneo ya cerró: sus votos ya no se pueden revisar.", status.HTTP_409_CONFLICT)
+    decision = _choice(payload.decision, ("ACCEPT", "REJECT"), "La decisión")
+    reason = _text(payload.reason, "El motivo", 300)
+    voter = session.get(User, vote.user_id)
+    work = session.exec(select(Work).where(Work.id == vote.work_id).with_for_update()).one()
+
+    if decision == "ACCEPT":
+        vote.is_quarantined = False
+        work.verified_votes_count += 1
+        session.add(work)
+        if tournament:
+            enrollment = session.exec(
+                select(TournamentEnrollment).where(
+                    TournamentEnrollment.tournament_id == tournament.id,
+                    TournamentEnrollment.work_id == work.id,
+                ).with_for_update()
+            ).first()
+            if enrollment:
+                enrollment.verified_votes += 1
+                enrollment.verified_readers += 1
+                session.add(enrollment)
+        action, severity, verb = "VOTE_QUARANTINE_ACCEPTED", "INFO", "aceptado"
+    else:
+        vote.is_hidden_by_admin = True
+        action, severity, verb = "VOTE_QUARANTINE_REJECTED", "WARN", "rechazado"
+    session.add(vote)
+    _audit(session, admin, action,
+           f"Voto #{vote.id} de @{voter.username if voter else '?'} por '{work.title}' {verb} tras la cuarentena. "
+           f"Motivo: {reason}", target_user_id=vote.user_id, severity=severity)
+    session.commit()
+    return {"status": "accepted" if decision == "ACCEPT" else "rejected", "vote_id": vote.id,
+            "work_verified_votes": work.verified_votes_count}
 
 
 @router.post("/tournaments")
@@ -1388,6 +1518,46 @@ def decide_mangala_kyc(
     session.commit()
     session.refresh(profile)
     return {"status": "updated", "mangala_profile": profile}
+
+
+def _temporary_password() -> str:
+    """Contraseña temporal legible que cumple las reglas (letras y números): MangaLa-xxxxxx-1234."""
+    return f"MangaLa-{secrets.token_hex(3)}-{secrets.randbelow(9000) + 1000}"
+
+
+@router.post("/users/{user_id}/reset-password")
+def admin_reset_user_password(
+    user_id: int,
+    admin: User = Depends(get_current_superadmin),
+    session: Session = Depends(get_session),
+):
+    """
+    SA5 (HU-03 / HU-38): restablece la contraseña de un lector o autor que no puede entrar. Genera una
+    contraseña temporal que se muestra UNA sola vez al SuperAdmin (entrégala en privado), cierra todas las
+    sesiones de esa cuenta y la obliga a elegir su propia contraseña al entrar. Las cuentas SuperAdmin
+    están protegidas: cada SuperAdmin cambia la suya con su sesión.
+    """
+    user = session.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    _guard_target(admin, user, "restablecer la contraseña de")
+    if user.status == "DELETED":
+        _bad(f"La cuenta @{user.username} está dada de baja.", status.HTTP_409_CONFLICT)
+
+    temporary = _temporary_password()
+    set_new_password(user, temporary, must_change=True)
+    session.add(user)
+    _audit(session, admin, "ADMIN_PASSWORD_RESET",
+           f"Contraseña temporal para @{user.username}: debe cambiarla al entrar; se cerraron sus sesiones.",
+           target_user_id=user.id, severity="WARN")
+    session.commit()
+    return {
+        "status": "password_reset",
+        "user_id": user.id,
+        "username": user.username,
+        "temporary_password": temporary,
+        "detail": "Entrégala en privado. Al entrar, la cuenta tendrá que elegir su propia contraseña.",
+    }
 
 
 @router.delete("/users/{user_id}")

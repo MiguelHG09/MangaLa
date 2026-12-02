@@ -7,7 +7,7 @@
 import * as SecureStore from "expo-secure-store";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { configureApiAuth, getMe, login, register } from "../api/client";
+import { changeMyPassword, configureApiAuth, getMe, login, register } from "../api/client";
 import type { RegisterRequest, User } from "../api/types";
 
 const TOKEN_KEY = "mangala_jwt";
@@ -25,6 +25,8 @@ interface SessionValue {
   signUp: (payload: RegisterRequest) => Promise<{ isOver16: boolean }>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** HU-03: cambia la contraseña y guarda el token nuevo (las demás sesiones se cierran). */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -121,9 +123,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     applyUser(me.user);
   }, [applyUser]);
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const data = await changeMyPassword(currentPassword, newPassword);
+      tokenRef.current = data.access_token;
+      await tokenStorage.set(data.access_token);
+      applyUser(data.user);
+    },
+    [applyUser],
+  );
+
   const value = useMemo<SessionValue>(
-    () => ({ status, user, tokenBalance, setTokenBalance, signIn, signUp, signOut, refreshUser }),
-    [status, user, tokenBalance, signIn, signUp, signOut, refreshUser],
+    () => ({ status, user, tokenBalance, setTokenBalance, signIn, signUp, signOut, refreshUser, changePassword }),
+    [status, user, tokenBalance, signIn, signUp, signOut, refreshUser, changePassword],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

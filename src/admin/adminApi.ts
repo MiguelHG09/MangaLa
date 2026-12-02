@@ -59,6 +59,8 @@ export interface AdminTournamentRow {
   leaderLabel?: string;
   /** Obras inscritas con su puntaje (SA3: evaluación editorial y descalificación). */
   enrollments: AdminEnrollmentRow[];
+  /** HU-36: votos en cuarentena que esperan revisión. */
+  quarantinePending: number;
 }
 
 export interface AdminEnrollmentRow {
@@ -399,6 +401,7 @@ export async function fetchTournaments(): Promise<AdminTournamentRow[]> {
       winnerWorkTitle: t.winner_work_id ? (labelOf(winner) ?? `Obra #${t.winner_work_id}`) : undefined,
       leaderWorkId: leader?.work?.id ? Number(leader.work.id) : undefined,
       leaderLabel: labelOf(leader),
+      quarantinePending: Number(item.quarantine_pending ?? 0),
       enrollments: enrollments.map((e) => ({
         workId: Number(e.work?.id ?? e.enrollment?.work_id),
         title: String(e.work?.title ?? `Obra #${e.enrollment?.work_id}`),
@@ -553,6 +556,43 @@ export function updateUserStatus(
   return apiRequest(`/api/admin/users/${userId}/status`, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+/** SA5 (HU-03): contraseña temporal para una cuenta que no puede entrar. Se muestra una sola vez. */
+export function resetUserPassword(userId: number) {
+  return apiRequest<{ username: string; temporary_password: string; detail: string }>(
+    `/api/admin/users/${userId}/reset-password`,
+    { method: "POST" },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SA3 (HU-36): votos en cuarentena
+// ---------------------------------------------------------------------------
+export interface QuarantinedVote {
+  vote_id: number;
+  status: "PENDING" | "REJECTED";
+  voter: string | null;
+  voter_created_at: string | null;
+  work_title: string | null;
+  chapter_number: number | null;
+  stars: number;
+  review_text: string;
+  ip_address: string | null;
+  device_fingerprint: string | null;
+  votes_from_same_ip: number;
+  created_at: string;
+}
+
+export function fetchQuarantine(tournamentId: number) {
+  return apiRequest<{ pending: number; votes: QuarantinedVote[] }>(`/api/admin/tournaments/${tournamentId}/quarantine`);
+}
+
+export function reviewQuarantinedVote(voteId: number, decision: "ACCEPT" | "REJECT", reason: string) {
+  return apiRequest<{ status: string }>(`/api/admin/votes/${voteId}/quarantine`, {
+    method: "POST",
+    body: JSON.stringify({ decision, reason }),
   });
 }
 

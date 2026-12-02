@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
 import { MangalaActivation } from "../web/MangalaActivation";
+import { ChangePasswordForm, PasswordRecovery } from "../web/PasswordForms";
 import { WebRegister } from "../web/WebRegister";
 import { KycQueue } from "./KycQueue";
 import { PresaleCampaigns } from "./PresaleCampaigns";
+import { QuarantineReview } from "./QuarantineReview";
 import { ReportsQueue } from "./ReportsQueue";
 import { TournamentEnrollments } from "./TournamentEnrollments";
 import { ApiError, apiRequest, clearSessionToken, saveSessionToken } from "../api/client";
@@ -24,6 +26,7 @@ import {
   createUser,
   declareWinner,
   deleteUser,
+  resetUserPassword,
   describeApiError,
   fetchCatalog,
   fetchDashboard,
@@ -72,7 +75,11 @@ export function WebLogin({
   const [loading, setLoading] = useState(false);
   const [pendingUser, setPendingUser] = useState<SessionUser | null>(activationUser ?? null);
   // HU-01: "Crear cuenta" en la web; al terminar sigue la activación Mangala (HU-04).
-  const [mode, setMode] = useState<"login" | "register">("login");
+  // HU-03: "¿Olvidaste tu contraseña?" abre la recuperación con código.
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [loginNotice, setLoginNotice] = useState("");
+  // HU-03: entró con una contraseña temporal (SA5): debe elegir la suya antes de seguir.
+  const [forced, setForced] = useState<{ user: SessionUser; target: "SA1" | "W3" | "W4"; hasProfile: boolean } | null>(null);
 
   // Autocompletan solo el usuario: las contraseñas de las cuentas semilla viven en el .env
   // del Raspberry Pi y se comparten en privado (nunca dentro del código público del Web Studio).
@@ -101,6 +108,7 @@ export function WebLogin({
         role?: SessionUser["role"];
         user?: { username?: string; email?: string; full_name?: string; role?: SessionUser["role"]; country_code?: string };
         mangala_profile?: { pen_name?: string } | null;
+        must_change_password?: boolean;
       }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ identifier: identifier.trim(), password }),
@@ -117,6 +125,16 @@ export function WebLogin({
         countryCode: data.user?.country_code || "HN",
       };
       setLoading(false);
+      setLoginNotice("");
+      // HU-03: con contraseña temporal primero se elige una propia.
+      if (data.must_change_password) {
+        setForced({
+          user: sessionUser,
+          target: targetOverride || (role === "SUPERADMIN" ? "SA1" : "W3"),
+          hasProfile: Boolean(data.mangala_profile),
+        });
+        return;
+      }
       // HU-04: una cuenta sin perfil Mangala completa la activación antes de entrar al Estudio.
       if (role !== "SUPERADMIN" && !data.mangala_profile) {
         setPendingUser(sessionUser);
@@ -275,7 +293,36 @@ export function WebLogin({
         </section>
         )}
 
-        {!pendingUser && mode === "register" ? (
+        {forced ? (
+          <section className="card login-card">
+            <ChangePasswordForm
+              forced
+              username={forced.user.username}
+              onChanged={() => {
+                const next = forced;
+                setForced(null);
+                setPassword("");
+                if (next.user.role !== "SUPERADMIN" && !next.hasProfile) setPendingUser(next.user);
+                else onLoginSuccess(next.user, next.target);
+              }}
+              onCancel={() => {
+                clearSessionToken();
+                setForced(null);
+                setPassword("");
+              }}
+            />
+          </section>
+        ) : !pendingUser && mode === "forgot" ? (
+          <PasswordRecovery
+            initialIdentifier={identifier}
+            onCancel={() => setMode("login")}
+            onDone={(message) => {
+              setMode("login");
+              setPassword("");
+              setLoginNotice(message);
+            }}
+          />
+        ) : !pendingUser && mode === "register" ? (
           <WebRegister onRegistered={(user) => setPendingUser(user)} />
         ) : pendingUser ? (
           <MangalaActivation
@@ -339,6 +386,15 @@ export function WebLogin({
               </span>
             </label>
 
+            {loginNotice && !errorMsg && (
+              <div className="form-alert form-alert-ok" role="status">
+                <Icon name="shield" size={18} />
+                <div>
+                  <span>{loginNotice}</span>
+                </div>
+              </div>
+            )}
+
             {errorMsg && (
               <div className="form-alert form-alert-error" role="alert">
                 <Icon name="alert-triangle" size={18} />
@@ -360,6 +416,17 @@ export function WebLogin({
                   ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
                   : "Entrar al Mangala Web Studio →"}
             </Button>
+            <button
+              type="button"
+              className="link-button"
+              style={{ marginTop: 10, alignSelf: "flex-start" }}
+              onClick={() => {
+                setErrorMsg("");
+                setMode("forgot");
+              }}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
             <small
               className="block-muted"
               style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 6 }}
@@ -669,6 +736,7 @@ export function SuperAdminConsole({
         "Financiamiento de Pre-orden Física (100 copias en Balam Escrow) + Línea de Merch Oficial",
       winnerWorkTitle: "El Último Nahual (@prueba_hn)",
       enrollments: [],
+      quarantinePending: 0,
     },
     {
       id: 2,
@@ -686,6 +754,7 @@ export function SuperAdminConsole({
       prizeDescription:
         "Boost Editorial 48h + Pre-orden Física de 100 copias + Insignia Campeón Novato",
       enrollments: [],
+      quarantinePending: 0,
     },
   ]);
   const [tourName, setTourName] = useState(
@@ -1278,6 +1347,26 @@ export function SuperAdminConsole({
     } catch (error) {
       setUsers(before);
       notifyError(`No se pudo actualizar la cuenta @${u.username}`, error);
+    }
+  };
+
+  // HU-03 / HU-38: contraseña temporal (se muestra una sola vez en pantalla).
+  const [tempPassword, setTempPassword] = useState<{ username: string; password: string } | null>(null);
+  const handleResetPassword = async (u: AdminUserRow) => {
+    if (u.isProtected) return;
+    if (
+      !window.confirm(
+        `¿Dar una contraseña temporal a @${u.username}? Se cerrarán sus sesiones y tendrá que elegir una propia al entrar.`,
+      )
+    )
+      return;
+    try {
+      const res = await resetUserPassword(u.id);
+      setTempPassword({ username: res.username, password: res.temporary_password });
+      notify(`Contraseña temporal creada para @${u.username}.`, "ADMIN_PASSWORD_RESET", `@${u.username}`);
+      refresh("users");
+    } catch (error) {
+      notifyError(`No se pudo restablecer la contraseña de @${u.username}`, error);
     }
   };
 
@@ -2187,6 +2276,12 @@ export function SuperAdminConsole({
                         notifyError={notifyError}
                         onChanged={() => refresh("tournaments", "users")}
                       />
+                      <QuarantineReview
+                        tournament={t}
+                        notify={notify}
+                        notifyError={notifyError}
+                        onChanged={() => refresh("tournaments", "users")}
+                      />
                       {t.winnerWorkTitle ? (
                         <div
                           style={{
@@ -2479,6 +2574,42 @@ export function SuperAdminConsole({
               </div>
             </header>
 
+            {tempPassword && (
+              <section className="card temp-password-card" role="status">
+                <div className="panel-title">
+                  <div>
+                    <small>CONTRASEÑA TEMPORAL · SOLO SE MUESTRA ESTA VEZ</small>
+                    <h2>@{tempPassword.username}</h2>
+                  </div>
+                  <Icon name="key" />
+                </div>
+                <code className="temp-password">{tempPassword.password}</code>
+                <p className="mod-meta">
+                  Entrégala por un canal privado (nunca en el grupo). Al entrar, @{tempPassword.username} tendrá que
+                  elegir su propia contraseña. Sus sesiones abiertas ya se cerraron.
+                </p>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <Button
+                    primary
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(tempPassword.password);
+                      notify("Contraseña temporal copiada.", "COPY", `@${tempPassword.username}`);
+                    }}
+                  >
+                    Copiar
+                  </Button>
+                  <Button onClick={() => setTempPassword(null)}>Ya la entregué · Ocultar</Button>
+                </div>
+              </section>
+            )}
+
+            <section className="card" style={{ marginBottom: "20px" }}>
+              <ChangePasswordForm
+                username={sessionUser.username}
+                onChanged={(message) => notify(message, "PASSWORD_CHANGED", `@${sessionUser.username}`)}
+              />
+            </section>
+
             <div className="analytics-grid" style={{ marginBottom: "20px" }}>
               <section className="card">
                 <div className="panel-title">
@@ -2741,6 +2872,11 @@ export function SuperAdminConsole({
                                   ? "Suspender"
                                   : "Reactivar"}
                               </Button>
+                              {u.status !== "DELETED" && (
+                                <Button onClick={() => handleResetPassword(u)}>
+                                  <Icon name="key" size={14} /> Contraseña temporal
+                                </Button>
+                              )}
                               {u.status !== "DELETED" && (
                                 <Button onClick={() => handleDeleteUser(u)}>
                                   <Icon name="trash" size={14} /> Borrar

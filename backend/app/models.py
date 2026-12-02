@@ -96,6 +96,10 @@ class User(SQLModel, table=True):
     bio: str = Field(default="")
     last_login_at: Optional[datetime] = Field(default=None)
     deleted_at: Optional[datetime] = Field(default=None)  # Borrado lógico (SA5)
+    # HU-03: al cambiar o restablecer la contraseña se cierran las sesiones anteriores (JWT con iat menor).
+    password_changed_at: Optional[datetime] = Field(default=None)
+    # HU-03: contraseña temporal puesta por el SuperAdmin (SA5): hay que cambiarla antes de seguir.
+    must_change_password: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

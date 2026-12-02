@@ -32,6 +32,7 @@ import {
   type ReadingDirection,
   type WorkFormat,
 } from "../api/client";
+import { TournamentScoreCard } from "./TournamentScore";
 
 /** W2P = "Mi perfil Mangala" (HU-04: editar los campos editables del autor). */
 export type WebView = "W1" | "W2" | "W2P" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
@@ -1968,6 +1969,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
             </div>
           </section>
         </div>
+        <TournamentScoreCard />
         {fastPass.length > 0 && (
           <section className="card token-config">
             <div className="panel-title">

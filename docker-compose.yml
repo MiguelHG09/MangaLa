@@ -46,6 +46,8 @@ services:
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       # Entrega del código OTP del teléfono: demo (el código viaja en la respuesta, para pruebas) o log.
       OTP_DELIVERY: ${OTP_DELIVERY:-demo}
+      # Código para recuperar la contraseña (HU-03): log (lo escribe en este log, nunca en la API) u off.
+      PASSWORD_RESET_DELIVERY: ${PASSWORD_RESET_DELIVERY:-log}
       # Tareas automáticas dentro del backend (app/jobs.py): torneos que inician, preventas vencidas…
       MANGALA_JOBS: ${MANGALA_JOBS:-on}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8443,http://localhost:5173,http://localhost:8081,https://mangala.miguelhg09.workers.dev}
