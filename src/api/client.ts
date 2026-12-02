@@ -101,6 +101,72 @@ export async function apiRequest<T>(
 }
 
 // ---------------------------------------------------------------------------
+// Contraseñas (HU-03): cambiar con sesión y recuperar con código
+// ---------------------------------------------------------------------------
+
+export interface PasswordChangedResponse {
+  status: string;
+  access_token: string;
+  user: { username: string; must_change_password: boolean };
+}
+
+/** Cambia la contraseña con sesión: cierra las demás sesiones y devuelve un token nuevo (se guarda aquí). */
+export async function changeMyPassword(currentPassword: string, newPassword: string) {
+  const data = await apiRequest<PasswordChangedResponse>("/api/auth/me/password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  saveSessionToken(data.access_token);
+  return data;
+}
+
+/** Pide el código de 6 dígitos. La respuesta es la misma exista o no la cuenta. */
+export function requestPasswordReset(identifier: string) {
+  return apiRequest<{ status: string; detail: string; ttl_minutes: number }>("/api/auth/password/forgot", {
+    method: "POST",
+    body: JSON.stringify({ identifier }),
+  });
+}
+
+export function resetPasswordWithCode(identifier: string, code: string, newPassword: string) {
+  return apiRequest<{ status: string; detail: string }>("/api/auth/password/reset", {
+    method: "POST",
+    body: JSON.stringify({ identifier, code, new_password: newPassword }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// W6 (HU-08): desglose del puntaje del torneo
+// ---------------------------------------------------------------------------
+
+export interface TournamentScoreEntry {
+  tournament: { id: number; name: string; league: string; status: string; ends_at: string; min_verified_readers: number };
+  work: { id: number; title: string };
+  components: {
+    verified_votes: number;
+    leader_votes: number;
+    votes_pct_of_leader: number;
+    retention_rate: number;
+    rating_avg: number;
+    editorial_score: number;
+  };
+  verified_readers: number;
+  meets_min_readers: boolean;
+  final_score: number;
+  position: number | null;
+  competitors: number;
+  is_disqualified: boolean;
+  is_winner: boolean;
+  final_rank: number | null;
+}
+
+export function fetchTournamentScore() {
+  return apiRequest<{ weights: Record<"votes" | "retention" | "rating" | "editorial", number>; entries: TournamentScoreEntry[] }>(
+    "/api/payments/studio/tournament",
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Catálogo editorial (works_router.py)
 // ---------------------------------------------------------------------------
 

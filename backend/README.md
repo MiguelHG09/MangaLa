@@ -144,8 +144,12 @@ e importa el módulo en `app/main.py`. En las pruebas las tareas no corren solas
   El cálculo de `final_score` y `final_rank` es de Dev 2. Las obras descalificadas ya no salen en el top público
   ni se pueden certificar como ganadoras.
 - **Votos (HU-23)**: el voto debe guardar `tournament_id` (el torneo activo de su liga) y sumar en
-  `tournament_enrollments`; `is_quarantined` marca votos sospechosos que no cuentan hasta que se revisen.
-  La revisión de la cuarentena en SA3 se construye cuando Dev 2 defina la detección.
+  `tournament_enrollments`.
+- **Cuarentena (HU-23 → HU-36)**: cuando la detección antifraude marque un voto como sospechoso, guárdalo con
+  `is_quarantined = true` y **no** sumes contadores (`works.verified_votes_count` ni la inscripción). SA3 ya tiene
+  la revisión (`GET /api/admin/tournaments/{id}/quarantine`, `POST /api/admin/votes/{id}/quarantine`): aceptar suma
+  el voto como uno normal; rechazar lo deja fuera y oculta su reseña. El rating, las reseñas y la insignia
+  Cazatalentos ya ignoran los votos en cuarentena.
 - **Propinas y desbloqueos**: `finance.spend_tokens(...)` ya reparte 90/10 y 70/30 (ver `reader_router.cast_verified_vote`).
 - **Reportes**: la App y la web reportan con `POST /api/reports`; lo que el SuperAdmin oculta queda con
   `is_hidden_by_admin = true` (reseñas, comentarios) o `SUSPENDED` (obras). Respeta esas marcas al listar.

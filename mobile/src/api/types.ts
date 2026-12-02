@@ -26,6 +26,8 @@ export interface User {
   avatar_url?: string | null;
   banner_url?: string | null;
   bio?: string;
+  /** HU-03: entró con una contraseña temporal del SuperAdmin; debe cambiarla antes de seguir. */
+  must_change_password?: boolean;
 }
 
 export type ReaderThemePref = "OLED" | "SEPIA" | "PAPEL";

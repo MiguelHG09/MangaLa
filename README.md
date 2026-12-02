@@ -153,6 +153,7 @@ MangaLa/
 │       ├── validation.py               # Reglas compartidas: errores en español, validación, bitácora, anti-spam
 │       ├── media.py                    # Subida segura de imágenes (límites, sin EXIF, WebP con nombre aleatorio)
 │       ├── jobs.py                     # Tareas automáticas: torneos que inician, preventas vencidas (y las de Dev 2)
+│       ├── torneo.py                   # Cierre del torneo: Top 3 e insignias "Cazatalentos Oficial de [Obra]"
 │       └── routers/
 │           ├── auth_router.py          # Registro, Login (redirige 'admin' a SA1), Perfil 3FN y KYC Mangala
 │           ├── reports_router.py       # Reportes de la comunidad (M7 / W5) → cola de moderación de SA2
@@ -180,6 +181,7 @@ MangaLa/
 │   ├── admin/
 │   │   ├── SuperAdmin.tsx              # Consola SuperAdmin (SA1–SA5) y Login Unificado Web (W2)
 │   │   ├── PresaleCampaigns.tsx        # SA1: todas las preventas en Balam Escrow y su cierre (imprenta o reembolso)
+│   │   ├── QuarantineReview.tsx        # SA3: votos en cuarentena (aceptar o rechazar con motivo)
 │   │   └── adminApi.ts                 # Llamadas del SuperAdmin al backend
 │   ├── simulator/
 │   │   └── MobilePreviewSimulator.tsx  # Modal simulador para que el autor en W5A/W7 previsualice su capítulo

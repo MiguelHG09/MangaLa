@@ -1,6 +1,8 @@
 /**
- * Layout raíz (expo-router). Sin sesión solo existe la pantalla de login (M1); con sesión,
- * las pestañas y las pantallas de detalle. Stack.Protected hace el cambio automáticamente.
+ * Layout raíz (expo-router). Sin sesión solo existen el login (M1), el registro y la recuperación de
+ * contraseña; con sesión, las pestañas y las pantallas de detalle. Si la cuenta entró con una contraseña
+ * temporal del SuperAdmin (HU-03), solo queda disponible "Cambiar contraseña" hasta que elija la suya.
+ * Stack.Protected hace el cambio automáticamente.
  */
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -22,9 +24,10 @@ export default function RootLayout() {
 }
 
 function RootNavigator() {
-  const { status } = useSession();
+  const { status, user } = useSession();
   if (status === "loading") return <LoadingView message="Abriendo MangaLa…" />;
   const signedIn = status === "signedIn";
+  const mustChangePassword = signedIn && Boolean(user?.must_change_password);
 
   return (
     <Stack
@@ -36,17 +39,22 @@ function RootNavigator() {
         headerBackTitle: "Atrás",
       }}
     >
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={mustChangePassword}>
+        <Stack.Screen name="change-password" options={{ title: "Elige tu contraseña", headerBackVisible: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !mustChangePassword}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="work/[id]" options={{ title: "Obra" }} />
         <Stack.Screen name="reader/[workId]/[chapterId]" options={{ title: "Lector" }} />
         <Stack.Screen name="vote" options={{ title: "Voto verificado" }} />
         <Stack.Screen name="author/[id]" options={{ title: "Perfil del Mangala" }} />
         <Stack.Screen name="vault" options={{ title: "Bóveda offline" }} />
+        <Stack.Screen name="account-password" options={{ title: "Cambiar contraseña" }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="register" options={{ title: "Crear cuenta" }} />
+        <Stack.Screen name="forgot-password" options={{ title: "Recuperar contraseña" }} />
       </Stack.Protected>
     </Stack>
   );

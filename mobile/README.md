@@ -60,12 +60,12 @@ mobile/
 
 | Pantalla | Estado |
 | :--- | :--- |
-| **M1** Login y registro | Real: JWT guardado en el teléfono; registro con fecha de nacimiento (+16), país y 3 #Tags (HU-01/02). |
+| **M1** Login y registro | Real: JWT guardado en el teléfono; registro con fecha de nacimiento (+16), país y 3 #Tags (HU-01/02); "¿Olvidaste tu contraseña?" con código y cambio obligatorio si entra con una contraseña temporal (HU-03). |
 | **M2** Inicio | Real: "Seguir leyendo" (`/api/reader/continue`) y obras publicadas. |
 | **M3** Torneo | Real: ranking por liga (`/api/reader/tournament`). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Tokens, calificaciones y preventa (`/api/works/{id}`). |
 | **M7** Comunidad | Joyas ocultas reales; #Tags, reseñas y listas: pendiente. |
-| **M8** Pasaporte | Real: cuenta, cerrar sesión, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |
+| **M8** Pasaporte | Real: cuenta, cerrar sesión, cambiar contraseña, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |
 | **M10** Billetera | Real: paquetes de Tokens, Pase MangaLa, preventas y recibos (pago simulado). |
 | **M5, M6, M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
 

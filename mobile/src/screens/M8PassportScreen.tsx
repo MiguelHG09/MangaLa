@@ -98,6 +98,10 @@ export default function M8PassportScreen() {
         <Text style={ui.btnPrimaryText}>Abrir bóveda offline y tomos digitales (M11) →</Text>
       </TouchableOpacity>
 
+      <TouchableOpacity style={ui.btnSecondary} onPress={() => router.push("/account-password")}>
+        <Text style={ui.btnSecondaryText}>Cambiar contraseña</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity style={ui.btnSecondary} onPress={confirmSignOut}>
         <Text style={ui.btnSecondaryText}>Cerrar sesión</Text>
       </TouchableOpacity>

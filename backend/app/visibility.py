@@ -85,11 +85,15 @@ def work_summary(work: Work, session: Session) -> dict:
 
 
 def rating_summary(session: Session, work_id: int) -> dict:
-    """Promedio e histograma de calificaciones (estilo Letterboxd) sin contar reseñas ocultadas por moderación."""
+    """
+    Promedio e histograma de calificaciones (estilo Letterboxd) sin contar reseñas ocultadas por moderación
+    ni votos en cuarentena (HU-36: cuentan solo cuando el SuperAdmin los acepta).
+    """
     votes = session.exec(
         select(TournamentVote).where(
             TournamentVote.work_id == work_id,
             TournamentVote.is_hidden_by_admin == False,  # noqa: E712
+            TournamentVote.is_quarantined == False,  # noqa: E712
         )
     ).all()
     histogram = {f"{step:.1f}": 0 for step in STAR_STEPS}

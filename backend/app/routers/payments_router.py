@@ -32,6 +32,8 @@ from ..models import (
     Subscription,
     TokenLedger,
     TokenPackage,
+    TournamentEdition,
+    TournamentEnrollment,
     User,
     VolumePurchase,
     Work,
@@ -509,6 +511,80 @@ def _fast_pass_rows(session: Session, profile: MangalaProfile) -> List[dict]:
                 "can_release": not free,
             })
     return rows
+
+
+# Pesos del puntaje oficial del torneo (HU-07.2, DoD-3): 40 % votos + 35 % retención + 15 % rating + 10 % editorial.
+SCORE_WEIGHTS = {"votes": 40, "retention": 35, "rating": 15, "editorial": 10}
+TOURNAMENT_HISTORY_DAYS = 90
+
+
+@router.get("/studio/tournament")
+def get_creator_tournament_score(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W6 (HU-08): desglose del puntaje del torneo de cada obra del autor (o de su dupla): votos verificados
+    frente al líder de su edición, retención, rating y evaluación editorial con su peso, puntaje oficial,
+    posición en la liga y si ya llega al mínimo de lectores verificados. Torneos abiertos y los cerrados
+    en los últimos 90 días.
+    """
+    profile = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
+    if not profile:
+        return {"weights": SCORE_WEIGHTS, "entries": []}
+    work_ids = _author_work_ids(session, profile)
+    if not work_ids:
+        return {"weights": SCORE_WEIGHTS, "entries": []}
+    since = datetime.utcnow() - timedelta(days=TOURNAMENT_HISTORY_DAYS)
+    enrollments = session.exec(
+        select(TournamentEnrollment)
+        .join(TournamentEdition, TournamentEdition.id == TournamentEnrollment.tournament_id)
+        .where(
+            TournamentEnrollment.work_id.in_(work_ids),
+            (TournamentEdition.status.in_(["ACTIVE", "SCHEDULED"])) | (TournamentEdition.ends_at >= since),
+        )
+        .order_by(TournamentEdition.ends_at.desc())
+    ).all()
+    entries = []
+    for enrollment in enrollments:
+        tournament = session.get(TournamentEdition, enrollment.tournament_id)
+        work = session.get(Work, enrollment.work_id)
+        rivals = session.exec(
+            select(TournamentEnrollment).where(
+                TournamentEnrollment.tournament_id == tournament.id,
+                TournamentEnrollment.is_disqualified == False,  # noqa: E712
+            )
+        ).all()
+        ranking = sorted(rivals, key=lambda e: (-e.final_score, -e.verified_votes, e.id))
+        position = next((i for i, e in enumerate(ranking, start=1) if e.id == enrollment.id), None)
+        leader_votes = max((e.verified_votes for e in rivals), default=0)
+        entries.append(
+            {
+                "tournament": {
+                    "id": tournament.id, "name": tournament.name, "league": tournament.league,
+                    "status": tournament.status, "ends_at": tournament.ends_at,
+                    "min_verified_readers": tournament.min_verified_readers,
+                },
+                "work": {"id": work.id, "title": work.title},
+                "components": {
+                    "verified_votes": enrollment.verified_votes,
+                    "leader_votes": leader_votes,
+                    "votes_pct_of_leader": round(100 * enrollment.verified_votes / leader_votes, 1) if leader_votes else 0.0,
+                    "retention_rate": round(enrollment.retention_rate, 1),
+                    "rating_avg": round(enrollment.rating_avg, 2),
+                    "editorial_score": round(enrollment.editorial_score, 1),
+                },
+                "verified_readers": enrollment.verified_readers,
+                "meets_min_readers": enrollment.verified_readers >= tournament.min_verified_readers,
+                "final_score": round(enrollment.final_score, 1),
+                "position": None if enrollment.is_disqualified else position,
+                "competitors": len(ranking),
+                "is_disqualified": enrollment.is_disqualified,
+                "is_winner": enrollment.is_winner,
+                "final_rank": enrollment.final_rank,
+            }
+        )
+    return {"weights": SCORE_WEIGHTS, "entries": entries}
 
 
 @router.get("/studio/finance")

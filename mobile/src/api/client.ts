@@ -120,6 +120,32 @@ export function getMe() {
   return apiRequest<MeResponse>("/api/auth/me");
 }
 
+/** HU-03: cambia la contraseña con sesión; cierra las demás sesiones y devuelve un token nuevo. */
+export function changeMyPassword(currentPassword: string, newPassword: string) {
+  return apiRequest<{ status: string; access_token: string; user: User }>("/api/auth/me/password", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
+/** HU-03: pide un código de 6 dígitos. La respuesta es la misma exista o no la cuenta. */
+export function requestPasswordReset(identifier: string) {
+  return apiRequest<{ status: string; detail: string; ttl_minutes: number }>("/api/auth/password/forgot", {
+    method: "POST",
+    body: { identifier: identifier.trim() },
+    auth: false,
+  });
+}
+
+/** HU-03: restablece la contraseña con el código; después hay que iniciar sesión. */
+export function resetPasswordWithCode(identifier: string, code: string, newPassword: string) {
+  return apiRequest<{ status: string; detail: string }>("/api/auth/password/reset", {
+    method: "POST",
+    body: { identifier: identifier.trim(), code: code.trim(), new_password: newPassword },
+    auth: false,
+  });
+}
+
 /** HU-01: países, #Tags activos y reglas del formulario de registro (público). */
 export function getAuthOptions() {
   return apiRequest<AuthOptions>("/api/auth/options", { auth: false });

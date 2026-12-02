@@ -16,6 +16,7 @@ import {
 import { Badge, Button, Icon } from "../components/ui";
 import { BANKS_BY_COUNTRY, COLLAB_OPTIONS, LOCAL_CURRENCY, PHONE_PREFIX, ROLES } from "./MangalaActivation";
 import { ImageUploadField } from "./ImageUploadField";
+import { ChangePasswordForm } from "./PasswordForms";
 import { PhoneOtp } from "./PhoneOtp";
 import { StudioSession, StudioSidebar, type WebView } from "./StudioViews";
 
@@ -310,6 +311,11 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
             </div>
           </section>
         )}
+
+        {/* HU-03: cambiar la contraseña con sesión iniciada. */}
+        <section className="card" style={{ marginTop: 18 }}>
+          <ChangePasswordForm username={user?.username} onChanged={() => undefined} />
+        </section>
       </main>
     </div>
   );

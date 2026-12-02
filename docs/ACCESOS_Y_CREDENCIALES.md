@@ -76,6 +76,20 @@ docker compose exec backend python -m app.rotar_contrasenas
 El último comando imprime una línea por cuenta (`@laura: contraseña actualizada`, …). Las cuentas creadas a mano
 (en la App, la web o SA5) **no** se tocan.
 
+### Si alguien olvidó su contraseña (cualquier cuenta)
+
+1. En el login (web o App) toca **¿Olvidaste tu contraseña?** y pide el código con tu usuario o correo.
+2. El código **nunca** sale en la pantalla. Mientras MangaLa no tenga correo o SMS, queda en el log del Raspberry Pi:
+   ```bash
+   cd ~/proyectos/MangaLa
+   docker compose logs backend | grep "Código para restablecer"
+   ```
+   Pásale el código a esa persona **por privado** (vence en 15 minutos).
+3. Otra opción: en **SA5** toca **Contraseña temporal** en la fila de esa cuenta. Se muestra una sola vez; al entrar,
+   la persona tendrá que elegir la suya. Cada cambio de contraseña cierra las sesiones abiertas en otros dispositivos.
+4. Cada quien cambia la suya cuando quiera: **Mi perfil Mangala** (web), **Pasaporte → Cambiar contraseña** (App) o
+   **SA5** (SuperAdmin).
+
 Para inventar una contraseña o llave segura:
 
 ```bash
@@ -94,7 +108,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(24))"
 | `GITHUB_WEBHOOK_SECRET` | Prueba que el aviso "hay un cambio en `main`" viene de GitHub y no de un extraño | Cámbiala en el `.env` **y** en GitHub → *Settings* → *Webhooks* → *Secret* (deben ser iguales) |
 | `GITHUB_STATUS_TOKEN` | (Opcional) Token de GitHub para marcar cada commit con ✅/❌ "deploy/raspberry-pi" | Revócalo en GitHub → *Settings* → *Developer settings* y crea otro |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Conecta el Raspberry Pi con Cloudflare (por ahí llega `/api` desde internet) | Regenera el token del túnel en Cloudflare y reinicia `cloudflared` |
-| `CORS_ORIGINS`, `OTP_DELIVERY`, `MANGALA_JOBS`, `MANGALA_*_PORT` | Configuración, **no son secretos** | — |
+| `CORS_ORIGINS`, `OTP_DELIVERY`, `PASSWORD_RESET_DELIVERY`, `MANGALA_JOBS`, `MANGALA_*_PORT` | Configuración, **no son secretos** | — |
 | `VITE_APP_*_URL` | Enlaces a las tiendas para la landing (variables de build en Cloudflare) | No son secretos |
 
 Fuera del `.env`:

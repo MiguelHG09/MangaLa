@@ -1,6 +1,6 @@
 # Estado del proyecto MangaLa — qué funciona, qué falta y cómo probarlo
 
-> **Corte:** 25 de noviembre de 2026. Este documento es la foto de dónde vamos.
+> **Corte:** 2 de diciembre de 2026. Este documento es la foto de dónde vamos.
 > **Regla del equipo:** cuando termines o cambies una HU, actualiza su fila en la sección 4 **en el mismo Pull Request**.
 
 Índice: [1. ¿Qué versión está en línea?](#1-qué-versión-está-en-línea) · [2. Equipo](#2-equipo-y-responsabilidades) ·
@@ -18,14 +18,12 @@ Abre [`/api/health`](https://mangala.miguelhg09.workers.dev/api/health) y mira e
 - `result`: `ok`, o `rolled_back` si la última versión no arrancó y el Pi volvió a la anterior.
 
 La web (Cloudflare) publica `main` sola en 1–3 minutos. **Si algo de esta guía no aparece en la web, revisa que su
-Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto (fusionar en este orden):
+Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/admin-sa2-sa5` | Cola de reportes (SA2), cola KYC (SA5), protecciones del SuperAdmin, validaciones de SA2/SA3, `POST /api/reports` |
-| `feat/base-backend-dev2` | Reglas compartidas del backend, subida segura de imágenes (avatar/banner en W2P), tareas automáticas, evaluación editorial en SA3, funciones nuevas del cliente móvil, este documento |
-| `feat/demo-pitch` | Historia del pitch (`laura`, `rebeca`, `diego` y *Cenizas de Copán*), guion ventana por ventana con capturas, SA1 con todas las preventas, Pasaporte M8 con insignias y Top 4, guía de accesos, limpieza del repositorio |
-| `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo) |
+| `feat/dev1-hu03-hu08-hu36` | Cambiar y recuperar la contraseña (web y App), contraseña temporal en SA5, puntaje del torneo en W6, revisión de votos en cuarentena en SA3 |
+| `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo; la revisa Sofía) |
 
 ---
 
@@ -90,6 +88,8 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 1. **W3:** embudo de retención página por página del último capítulo, con la alerta de caída.
 2. **W6:** saldo disponible, ganancias recientes, activar Fast-Pass y pedir un retiro (mínimo $25).
 3. **W7:** contrato *Smart Split* (50/50 o 60/40) y pausa ética (*Hiatus*).
+4. **W6 — Tu puntaje en el Torneo:** el desglose 40/35/15/10 de *El Último Nahual* y su posición en la liga.
+5. **Mi perfil Mangala (W2P) → Cambiar contraseña:** pide la actual; al cambiarla se cierran tus otras sesiones.
 
 **D. Como SuperAdmin (`admin`)**
 1. **SA1:** ingresos reales, comisiones, *Balam Escrow* y retiros pendientes (aprobar o rechazar). Un retiro de un
@@ -99,6 +99,8 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 3. **SA3:** crea un torneo (las fechas deben ir en orden y durar 7–62 días). En cada torneo ves las obras inscritas:
    pon la **evaluación editorial** (0–100) o **descalifica** una obra (con motivo; sale del top público).
    **Certificar ganador** abre su preventa en 0 copias; si el torneo aún no cierra, pide confirmar el cierre anticipado.
+   Al certificar se marca el Top 3 y se entregan las insignias "Cazatalentos Oficial de [Obra]".
+   **Votos en cuarentena → Revisar:** acepta (cuenta) o rechaza (no cuenta y su reseña se oculta), con motivo.
 4. **SA4:** precios en Tokens, comisiones, paquetes y tasa de cambio.
 5. **SA5:**
    - **Cola KYC:** aprueba al autor que creaste en B (tiene teléfono, banco y declaración). A `sofia_sv` solo se le
@@ -106,7 +108,17 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
    - **Crear usuario:** lector o SuperAdmin, con contraseña escrita o generada con el botón **Generar** y fecha de
      nacimiento real. Los autores no se crean aquí: activan su Estudio en W2.
    - Suspender, reactivar o borrar cuentas, con motivo. Tu cuenta y las de otros SuperAdmin están protegidas.
+   - **Contraseña temporal:** para quien no puede entrar. Se muestra una sola vez; entrégala en privado. Al entrar,
+     la cuenta tiene que elegir su propia contraseña (web y App).
+   - **Cambiar contraseña** (la tuya) en la misma pantalla.
    - La bitácora muestra todo lo anterior.
+
+**E. ¿Olvidaste tu contraseña? (web y App)**
+1. En el login toca **¿Olvidaste tu contraseña?**, escribe tu usuario o correo y pide el código.
+2. El código de 6 dígitos **nunca** aparece en la pantalla ni en la respuesta del servidor. Mientras no haya correo
+   o SMS, queda en el log del backend: en el Raspberry Pi,
+   `docker compose logs backend | grep "Código para restablecer"` (o el equipo te da una contraseña temporal en SA5).
+3. Escribe el código y tu contraseña nueva. Se cierran todas tus sesiones y entras con la nueva.
 
 ### 3.3 En el celular (Expo Go)
 
@@ -150,7 +162,7 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **12 suites con 494 comprobaciones** (con los PR #9 y #10 de Abraham fusionados).
+  Al corte pasan **14 suites con 555 comprobaciones**.
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ### 3.5 La demo del pitch
@@ -178,18 +190,18 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 | :--- | :--- | :--- | :--- | :--- |
 | HU-01 | M1, W2 | **Listo** | Registro nativo en web y app: usuario, correo, contraseña segura, 13+ años, país de Centroamérica, 3 #Tags; bono de 120 Tokens en el libro | — |
 | HU-02 | M1 | **Listo** | Candado `+16` calculado desde la fecha de nacimiento (inmutable en la base); las obras `PLUS_16` se ocultan | — |
-| HU-03 | W2 | **Listo** | Login único (`admin` → SA1, autores → Studio), JWT de 7 días, bloqueo de 15 min tras 5 intentos fallidos, cuentas suspendidas quedan fuera al instante | Cambiar contraseña y recuperarla si se olvida |
+| HU-03 | W2, W2P, M1, M8 | **Listo** | Login único (`admin` → SA1, autores → Studio), JWT de 7 días, bloqueo de 15 min tras 5 intentos fallidos, cuentas suspendidas quedan fuera al instante. Cambiar la contraseña con sesión (cierra las demás sesiones), recuperarla con código de 6 dígitos y contraseña temporal desde SA5 que obliga a cambiarla | Enviar el código por correo o SMS (hoy queda en el log del servidor; ver 3.2 E) |
 | HU-04 | W2, W2P | **Listo** | Activación Mangala con código por teléfono (1 teléfono = 1 cuenta), banco (últimos 4), declaración jurada; editar perfil; subir avatar y banner | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
 | HU-05 | M10 | **Listo** | Billetera, paquetes de Tokens, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Tokens si se compra en la web, recibos con folio | Pasarela de pago real |
 | HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Tokens (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
 | HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no. El SuperAdmin también puede cerrarla en SA1 al llegar a la meta | — |
-| HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass | Desglose del puntaje del torneo del autor (espera el puntaje oficial de Abraham) |
+| HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass y desglose del puntaje del torneo (40/35/15/10, posición en la liga, mínimo de lectores) | Que el puntaje se recalcule solo (tarea de Abraham en HU-21) |
 | HU-09 | W6 | **Listo** | Retiro a banco local: KYC verificado, mínimo $25, no más que el saldo | — |
 | HU-10 | W1 | **Listo** | Landing con top del torneo en vivo, preventas, vista previa con candado, QR real, detección de celular | Enlaces reales a las tiendas (hoy dice "beta cerrada") |
 | HU-11 | M10 | **Listo** | Pase MangaLa (lector) y Mangala Pro (autor): suscribir, cancelar (sigue hasta fin de periodo), vencimiento | Cobro recurrente real |
 | HU-34 | SA1 | **Listo** | Ingresos reales, comisiones, retiros con transiciones válidas y **todas** las preventas con su avance y su botón de cierre (imprenta o reembolso) | — |
 | HU-35 | SA2 | **Listo** | Cola de reportes (ocultar/mantener con motivo), moderación de obras, categorías y #Tags validados | — |
-| HU-36 | SA3 | **Parcial** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa y, al certificar, Top 3 con posición final e insignias Cazatalentos | Revisar votos en cuarentena (cuando exista la detección de ráfagas) |
+| HU-36 | SA3 | **Listo** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa, Top 3 con insignias Cazatalentos y revisión de votos en cuarentena (aceptar o rechazar con motivo) | — (la detección que pone votos en cuarentena es de Abraham, HU-23) |
 | HU-37 | SA4 | **Listo** | Precios, comisiones, paquetes y tasa de cambio validados y auditados | — |
 | HU-38 | SA5 | **Listo** | Cola KYC (aprobar con requisitos, rechazar con motivo), alta de lectores/SuperAdmins sin contraseña por defecto, suspender/reactivar/borrar con auto-protección, bitácora | — |
 
@@ -225,38 +237,61 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
 ## 5. Pendientes por persona
 
-### Miguel (Dev 1)
-1. Fusionar los PR abiertos (sección 1).
-2. **Respaldos** diarios de PostgreSQL y del volumen de imágenes en el Raspberry Pi. Es el riesgo más grande hoy.
-3. Cambiar contraseña con sesión iniciada y recuperarla si se olvida.
-4. Desglose del puntaje del torneo en W6 y revisión de votos en cuarentena en SA3, cuando exista el puntaje de Abraham.
-5. Antes de un lanzamiento real: proveedor de SMS, pasarela de pago y enlaces a las tiendas.
-6. Infraestructura: borrar el token viejo de GitHub, retirar el túnel viejo y activar la protección de `main` con GitHub Pro.
+**Prioridad** (matriz MoSCoW del proyecto): **Must** = indispensable para el MVP ·
+**Should** = segunda ola · **Could** = deseable. "Ya" = el backend y las funciones del cliente existen.
 
-### Abraham (Dev 2, backend) — orden sugerido
-1. **Torneo (HU-21, HU-23):** inscripción de obras con las reglas de liga, voto vinculado al torneo, antifraude y
-   puntaje oficial como tarea automática (`jobs.py`). Es lo que más pantallas desbloquea.
-2. **Lector (HU-20, HU-30):** comentarios por página y *Panel Clip*.
-3. **Comunidad (HU-28, HU-29, HU-31, HU-32):** crear `routers/community_router.py` con likes, listas, Top 4,
-   estanterías, seguir autores y el perfil público del autor.
-4. **Offline (HU-33)** y **glosario editable (HU-26)**.
-5. **Imágenes:** portada de obra y subida de capítulos con `media.py`.
-6. **W3:** calcular la retención con la telemetría real.
+### Miguel (Dev 1)
+- Sus HU de MVP están completas. Antes de un lanzamiento real: proveedor de SMS (HU-04) y de correo/SMS para el
+  código de recuperación (HU-03), pasarela de pago y cobro recurrente (HU-05, HU-11) y enlaces a las tiendas (HU-10).
+- **Respaldos** diarios de PostgreSQL y del volumen de imágenes en el Raspberry Pi. Es el riesgo más grande hoy.
+- Decisiones del pitch (Plumas vs. Tokens, comisión de preventa, paquete de $1, transferencia, votos del Pase):
+  [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.
+- Infraestructura: borrar el token viejo de GitHub, retirar el túnel viejo, activar la protección de `main`
+  (GitHub Pro) y borrar en GitHub las ramas ya fusionadas.
+
+### Abraham (Dev 2, backend) — en orden
+| HU | Vista | Prioridad | Qué falta |
+| :--- | :--- | :--- | :--- |
+| HU-21 | M3 | Must | Puntaje oficial 40/35/15/10 como tarea automática (`jobs.py`), con el umbral de 30 lectores verificados |
+| HU-23 | M6 | Must | Antifraude: 1 voto por dispositivo al mes, cuarentena de ráfagas desde una misma IP (contrato en [`backend/README.md`](../backend/README.md), sección 6) y exigir teléfono verificado o antigüedad |
+| HU-12/13 | W4 | Must | Subir la portada con `media.py` (tipo `cover`) |
+| HU-14/15/16 | W5A/W5B | Must | Pasar la subida de capítulos a `media.py`; ilustraciones dentro de la novela |
+| HU-20 | M5A | Must | Comentarios por página |
+| HU-24/25 | W3 | Should | Calcular la retención con la telemetría real |
+| HU-28, 29, 31 | M7, M8 | Should | "Me gusta" a reseñas, listas curadas, elegir el Top 4 y estanterías (`community_router.py`) |
+| HU-32 | M9 | Could | Perfil público del autor y seguir autores |
+| HU-26 | W7 | Could | Glosario editable |
+| HU-30 | M5A | Could | *Panel Clip* 9:16 con QR (`media.py`, tipo `panel_clip`) |
+| HU-33 | M11 | Could | Registro de descargas offline cifradas |
 
 Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](../backend/README.md).
 
 ### Hugo (frontend web)
-1. Enviar la portada en W4 cuando exista el endpoint.
-2. Formulario del glosario en W7 cuando exista el endpoint.
-3. Botón para reportar comentarios de lectores en W5 (usa `POST /api/reports`, ya existe).
+| HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
+| :--- | :--- | :--- | :--- | :--- |
+| HU-21 | W4 | Must | Botón para inscribir una obra publicada en un torneo (`POST /api/works/{id}/enroll`). El interruptor "Inscribir en torneo" de W4 hoy no hace nada | Ya |
+| HU-14/15/16 | W5B | Must | Editor de novela ligera con formato e ilustraciones (hoy W5A tiene un cuadro de texto simple) | Ya el texto; las ilustraciones esperan a Abraham |
+| HU-12/13 | W4 | Must | Enviar la portada | Cuando exista el endpoint |
+| HU-26 | W7 | Could | Formulario del glosario | Cuando exista el endpoint |
+| HU-20 | W5 | Must | Botón para reportar comentarios de lectores (`POST /api/reports`) | Cuando existan los comentarios |
 
 ### Sofía (frontend móvil)
-- **Se puede conectar ya** (el backend y las funciones de `mobile/src/api/client.ts` existen):
-  `M5A` (capítulo, telemetría, ajustes con `updateMe`), `M6` (voto y propina), `M7` (buscador, joyas ocultas,
-  reseñas, reportar con `reportContent`), `M8` (avatar con `uploadMyImage`; insignias y Top 4 ya se muestran).
-- **Para el pitch:** `M5`, `M6` y `M11` salen hoy como demo (ver [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 7).
-- **Espera a Abraham:** comentarios por página, *Panel Clip*, likes, listas, Top 4, `M9` y `M11`.
-- Revisar el PR de la paleta crema.
+| HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
+| :--- | :--- | :--- | :--- | :--- |
+| HU-20 | M5A | Must | Lector con el capítulo real (`getChapter`) y telemetría al leer (`sendReadingTelemetry`) | Ya |
+| HU-22 | M5A/M5B | Must | Ajustes del lector (tema, letra, interlineado con `updateMe`) aplicados al leer | Ya |
+| HU-23 | M6 | Must | Pantalla de voto real (`castVerifiedVote`), mostrando los mensajes del servidor (cupo, ya votaste) | Ya |
+| HU-21 | M3 | Must | Mostrar los votos que le quedan al lector en el mes (`user_vote_status` de `getTournament`) | Ya |
+| HU-18 | M2 | Must | Carrusel de nuevos talentos (*Boost 48h*) y top del torneo | Ya |
+| HU-19 | M4 | Must | Tienda de merch en la ficha (`getWork` trae `merch_items`; `checkout` con `MERCH`) | Ya |
+| HU-27 | M7 | Should | Buscador por #Tag y formato (`listWorks`) | Ya |
+| HU-28 | M7 | Should | Reseñas reales con *spoiler-blur* y reportar (`getWorkReviews`, `reportContent`) | Ya (los "me gusta" esperan a Abraham) |
+| HU-31 | M8 | Should | Subir avatar (`uploadMyImage`). Insignias, Top 4 y "Cambiar contraseña" ya están | Ya (elegir el Top 4 espera a Abraham) |
+| HU-29 | M7 | Should | Listas curadas | Espera a Abraham |
+| HU-32 | M9 | Could | Perfil del autor | Espera a Abraham |
+| HU-30, HU-33 | M5A, M11 | Could | *Panel Clip* y bóveda offline | Espera a Abraham |
+
+También: revisar el PR de la paleta crema.
 
 ---
 
