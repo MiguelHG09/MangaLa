@@ -242,13 +242,13 @@ export default function App() {
                 alignItems: "center",
                 justifyContent: "space-between",
                 width: "390px",
-                background: "#0a1f1c",
+                background: "var(--surface)",
                 padding: "8px 14px",
                 borderRadius: "12px",
-                border: "1px solid #367a70",
+                border: "1px solid var(--line-strong)",
               }}
             >
-              <span style={{ fontSize: "12px", color: "#5cc4a4" }}>
+              <span style={{ fontSize: "12px", color: "var(--ink-2)", fontWeight: 700 }}>
                 Simulador en Vivo · Vista Lector Móvil
               </span>
               <Button onClick={() => setMobilePreviewModal(null)}>

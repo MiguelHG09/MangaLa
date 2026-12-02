@@ -257,6 +257,19 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <path d="m3 13 9 5 9-5" />
       </>
     ),
+    flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+    "message-square": <path d="M4 5h16v11H9l-5 4V5Z" />,
+    bold: <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" />,
+    italic: <path d="M10 5h8M6 19h8M14 5l-4 14" />,
+    heading: <path d="M6 5v14M18 5v14M6 12h12" />,
+    quote: <path d="M5 17c0-4 1-7 5-9M14 17c0-4 1-7 5-9M5 17h4v-4H5M14 17h4v-4h-4" />,
+    minus: <path d="M5 12h14" />,
+    image: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="m3 16 5-5 5 5 3-3 5 5" />
+      </>
+    ),
   };
   return (
     <svg
@@ -285,12 +298,31 @@ export function Balam({ size = 44 }: { size?: number }) {
       viewBox="0 0 64 64"
       aria-label="Balam, jaguar de MangaLa"
     >
-      <path fill="#0A1F1C" d="M8 22 14 7l11 9h14L50 7l6 15-4 27-20 10L12 49Z" />
-      <path fill="#F6EBD3" d="m15 19 9 2 8 12 8-12 9-2-4 25-13 8-13-8Z" />
-      <path fill="#E8561E" d="m13 12 10 7-8-1Zm38 0-10 7 8-1ZM25 36l7-5 7 5-7 9Z" />
-      <path fill="#5CC4A4" d="m20 27 8 2-5 4Zm24 0-8 2 5 4Z" />
-      <circle cx="23" cy="29" r="1.6" fill="#0A1F1C" />
-      <circle cx="41" cy="29" r="1.6" fill="#0A1F1C" />
+      {/* Cabeza de jaguar según el manual de marca v2.1 */}
+      <g stroke="#2C1D16" strokeWidth="2.4" strokeLinejoin="round">
+        <path fill="#F5E5CB" d="M12 22c-2-7 0-13 4-14 4-1 8 3 10 6 4-1 8-1 12 0 2-3 6-7 10-6 4 1 6 7 4 14 3 4 4 9 3 14-2 13-14 20-23 20S11 49 9 36c-1-5 0-10 3-14Z" />
+        <path fill="#E59E36" d="M15 18c-1-4 0-7 2-7s5 2 6 4c-3 1-6 2-8 3Zm34 0c1-4 0-7-2-7s-5 2-6 4c3 1 6 2 8 3Z" />
+      </g>
+      <g fill="#2C1D16">
+        <circle cx="21" cy="21" r="2" />
+        <circle cx="27" cy="17.5" r="1.6" />
+        <circle cx="37" cy="17.5" r="1.6" />
+        <circle cx="43" cy="21" r="2" />
+        <circle cx="14" cy="33" r="1.7" />
+        <circle cx="50" cy="33" r="1.7" />
+        <circle cx="17" cy="42" r="1.4" />
+        <circle cx="47" cy="42" r="1.4" />
+      </g>
+      <g stroke="#2C1D16" strokeWidth="2">
+        <ellipse cx="24" cy="31" rx="5.2" ry="5.8" fill="#E59E36" />
+        <ellipse cx="40" cy="31" rx="5.2" ry="5.8" fill="#E59E36" />
+      </g>
+      <circle cx="24.5" cy="32" r="3" fill="#2C1D16" />
+      <circle cx="39.5" cy="32" r="3" fill="#2C1D16" />
+      <circle cx="23" cy="29.6" r="1.5" fill="#FFFFFF" />
+      <circle cx="38" cy="29.6" r="1.5" fill="#FFFFFF" />
+      <path fill="#E59E36" stroke="#2C1D16" strokeWidth="1.8" strokeLinejoin="round" d="M28.5 39.5h7c0 2-1.8 3.6-3.5 3.6s-3.5-1.6-3.5-3.6Z" />
+      <path fill="none" stroke="#2C1D16" strokeWidth="1.8" strokeLinecap="round" d="M32 43v2.2c-1 1.6-3 2-4.5 1M32 45.2c1 1.6 3 2 4.5 1" />
     </svg>
   );
 }
@@ -337,7 +369,7 @@ export function Badge({
   tone = "jade",
 }: {
   children: ReactNode;
-  tone?: "jade" | "gold" | "dark" | "danger";
+  tone?: "jade" | "gold" | "dark" | "danger" | "success" | "muted";
 }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }

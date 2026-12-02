@@ -43,7 +43,10 @@ function Entry({ e, weights }: { e: TournamentScoreEntry; weights: Record<string
         <div>
           <b>{e.work.title}</b> {status}
           <small className="block-muted">
-            {e.tournament.name} · {LEAGUE[e.tournament.league] ?? e.tournament.league}
+            {e.tournament.name}
+            {e.tournament.name.includes(LEAGUE[e.tournament.league] ?? e.tournament.league)
+              ? ""
+              : ` · ${LEAGUE[e.tournament.league] ?? e.tournament.league}`}
           </small>
         </div>
         <span className="score-total">{e.final_score.toFixed(1)} / 100</span>

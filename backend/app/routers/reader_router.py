@@ -34,6 +34,11 @@ from ..visibility import (
     work_summary,
 )
 
+# W3 (HU-25): lectores mínimos del capítulo para calcular el embudo con la telemetría real,
+# y caída (en puntos) entre dos páginas seguidas que se marca como alerta.
+MIN_TELEMETRY_READERS = 10
+DROP_ALERT_POINTS = 10
+
 router = APIRouter(
     prefix="/api/reader",
     tags=["4. Lector Inmersivo, Telemetría Proof-of-Read y Torneo (M3, M5A, M6, W3)"],
@@ -433,11 +438,34 @@ def get_page_retention_funnel(
         .where(ChapterPage.chapter_id == latest_ch.id)
         .order_by(ChapterPage.page_number)
     ).all()
+    # HU-25: con suficientes lectores, el embudo sale de la telemetría real (reading_telemetry.max_page_reached):
+    # % de lectores del capítulo que llegaron a cada página. Con pocos lectores se muestra lo guardado en
+    # chapter_pages (semilla o 100 % en capítulos nuevos) y la respuesta lo indica en "source".
+    reached = session.exec(
+        select(ReadingTelemetry.max_page_reached).where(ReadingTelemetry.chapter_id == latest_ch.id)
+    ).all()
+    readers = len(reached)
+    funnel = [p.model_dump() for p in pages]
+    source = "stored"
+    if readers >= MIN_TELEMETRY_READERS and funnel:
+        source = "telemetry"
+        previous = 100.0
+        for row in funnel:
+            pct = round(100.0 * sum(1 for m in reached if m >= row["page_number"]) / readers, 1)
+            drop = previous - pct
+            row["retention_pct"] = pct
+            row["drop_alert_note"] = (
+                f"Aquí deja de leer el {drop:.0f}% de los lectores del capítulo." if drop >= DROP_ALERT_POINTS else None
+            )
+            previous = pct
     return {
         "work_id": work_id,
         "chapter_id": latest_ch.id,
         "chapter_number": latest_ch.chapter_number,
-        "pages_funnel": pages,
+        "readers_count": readers,
+        "min_readers_for_telemetry": MIN_TELEMETRY_READERS,
+        "source": source,
+        "pages_funnel": funnel,
     }
 
 

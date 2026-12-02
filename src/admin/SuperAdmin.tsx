@@ -212,7 +212,7 @@ export function WebLogin({
           <Logo compact />
           <span>Acceso Unificado Web · Studio & SuperAdmin</span>
         </div>
-        <Badge tone="gold">Autenticación Nativa · PostgreSQL 16 (3FN)</Badge>
+        <Badge>Autenticación Nativa · PostgreSQL 16 (3FN)</Badge>
       </header>
       <main className="login-main">
         <div className="login-heading">
@@ -266,17 +266,17 @@ export function WebLogin({
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            borderColor: "#d99b26",
-            background: "rgba(217, 155, 38, 0.08)",
+            borderColor: "var(--amber)",
+            background: "var(--amber-soft)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <Icon name="shield" size={22} />
             <div>
-              <strong style={{ display: "block", color: "#f4fbf7" }}>
+              <strong style={{ display: "block", color: "var(--ink)" }}>
                 Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
               </strong>
-              <small style={{ color: "#a7c4bc" }}>
+              <small style={{ color: "var(--ink-2)" }}>
                 Elige un perfil para autocompletar el usuario, escribe la
                 contraseña que te compartió tu equipo y pulsa Entrar.
               </small>
@@ -1541,7 +1541,7 @@ export function SuperAdminConsole({
               <div>
                 <button>CONSOLA CENTRAL SUPERADMIN · VISTA INICIAL (SA1)</button>
                 <h1>Dashboard Financiero de Ingresos, Comisiones y Balam Escrow</h1>
-                <Badge tone="gold">
+                <Badge>
                   Tasa oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
                 </Badge>
               </div>
@@ -1615,7 +1615,7 @@ export function SuperAdminConsole({
                             <b>{usd(row.grossUsd)}</b>
                             <small className="block-muted">{hnl(row.grossUsd, exchangeRateHnl)}</small>
                           </td>
-                          <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
+                          <td style={{ color: "var(--leaf-ink)", fontWeight: 700 }}>
                             {usd(row.platformFeeUsd)}
                           </td>
                           <td>{usd(row.creatorNetUsd)}</td>
@@ -1626,7 +1626,7 @@ export function SuperAdminConsole({
                 </div>
 
                 <div style={{ marginTop: "18px" }}>
-                  <Badge tone="gold">FIDEICOMISO BALAM ESCROW · PREVENTAS FÍSICAS</Badge>
+                  <Badge>FIDEICOMISO BALAM ESCROW · PREVENTAS FÍSICAS</Badge>
                   <PresaleCampaigns
                     campaigns={campaigns}
                     notify={notify}
@@ -1652,8 +1652,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "14px",
                         borderRadius: "12px",
-                        background: "rgba(10, 31, 28, 0.75)",
-                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -1682,7 +1682,7 @@ export function SuperAdminConsole({
                       <p style={{ margin: "4px 0", fontSize: "14px" }}>
                         Monto: <b>{usd(p.amountUsd)}</b> ({hnl(p.amountUsd, exchangeRateHnl)})
                       </p>
-                      <small style={{ display: "block", color: "#a7c4bc", marginBottom: "10px" }}>
+                      <small style={{ display: "block", color: "var(--ink-2)", marginBottom: "10px" }}>
                         Destino: {p.bankName} · Solicitado: {p.requestedAt}
                       </small>
                       {p.status === "PENDING_REVIEW" && (
@@ -1759,7 +1759,7 @@ export function SuperAdminConsole({
                   <small>CATÁLOGO MAESTRO DE OBRAS POR AUTOR (TABLA works)</small>
                   <h2>Modificar Obras, Poner en &quot;Revisión&quot; o Soltar y Publicar</h2>
                 </div>
-                <Badge tone="gold">{filteredWorks.length} Obras Listadas</Badge>
+                <Badge>{filteredWorks.length} Obras Listadas</Badge>
               </div>
 
               <div className="admin-table-wrap">
@@ -1851,9 +1851,9 @@ export function SuperAdminConsole({
                           <Badge
                             tone={
                               w.moderationStatus === "PUBLISHED"
-                                ? "jade"
+                                ? "success"
                                 : w.moderationStatus === "IN_REVIEW"
-                                  ? "gold"
+                                  ? "jade"
                                   : "danger"
                             }
                           >
@@ -1966,8 +1966,8 @@ export function SuperAdminConsole({
                         alignItems: "center",
                         padding: "10px 12px",
                         borderRadius: "10px",
-                        background: "rgba(10, 31, 28, 0.65)",
-                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div>
@@ -2025,18 +2025,18 @@ export function SuperAdminConsole({
                         padding: "8px 12px",
                         borderRadius: "999px",
                         background: t.isActive
-                          ? "rgba(46, 158, 123, 0.2)"
-                          : "rgba(229, 72, 77, 0.15)",
-                        border: `1px solid ${t.isActive ? "#5cc4a4" : "#e5484d"}`,
+                          ? "var(--paper)"
+                          : "rgba(200, 69, 43, 0.08)",
+                        border: `1px solid ${t.isActive ? "var(--line-strong)" : "var(--achiote)"}`,
                       }}
                     >
                       <b>{t.slug}</b>
-                      <small style={{ color: "#a7c4bc" }}>{t.tagType}</small>
+                      <small style={{ color: "var(--ink-2)" }}>{t.tagType}</small>
                       <button
                         style={{
                           background: "transparent",
                           border: "none",
-                          color: t.isActive ? "#f0b849" : "#5cc4a4",
+                          color: t.isActive ? "var(--danger-ink)" : "var(--leaf-ink)",
                           cursor: "pointer",
                           fontSize: "12px",
                           fontWeight: 700,
@@ -2064,7 +2064,7 @@ export function SuperAdminConsole({
                   ← Volver al Dashboard de Ingresos (SA1)
                 </button>
                 <h1>Creador y Control de Concursos / Torneos Mensuales (Proof-of-Read)</h1>
-                <Badge tone="gold">
+                <Badge>
                   Configuración de Tiempos, Ligas, Candado Antifraude y Certificación de Ganadores
                 </Badge>
               </div>
@@ -2239,8 +2239,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "16px",
                         borderRadius: "14px",
-                        background: "rgba(10, 31, 28, 0.78)",
-                        border: "1px solid rgba(92, 196, 164, 0.3)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2252,17 +2252,17 @@ export function SuperAdminConsole({
                           marginBottom: "8px",
                         }}
                       >
-                        <Badge tone="gold">{t.league}</Badge>
-                        <Badge tone={t.status === "ACTIVE" ? "jade" : "dark"}>
-                          {t.status}
+                        <Badge>{t.league}</Badge>
+                        <Badge tone={t.status === "ACTIVE" ? "success" : "dark"}>
+                          {({ ACTIVE: "Activo", SCHEDULED: "Programado", CLOSED: "Cerrado", CANCELLED: "Cancelado" } as Record<string, string>)[t.status] ?? t.status}
                         </Badge>
                       </div>
                       <h3 style={{ margin: "0 0 6px" }}>{t.name}</h3>
-                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "var(--ink-2)" }}>
                         <b>Vigencia:</b> {t.startsAt} al {t.endsAt} (Freeze:{" "}
                         {t.genreFreezeAt})
                       </p>
-                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "var(--ink-2)" }}>
                         <b>Reglas Proof-of-Read:</b> &gt;={t.proofMinScrollPct}% recorrido · &gt;=
                         {t.proofMinSeconds}s activos · Mín. {t.minVerifiedReaders} lectores · Meta{" "}
                         {t.presaleGoalCopies} copias
@@ -2287,8 +2287,8 @@ export function SuperAdminConsole({
                           style={{
                             padding: "8px 12px",
                             borderRadius: "10px",
-                            background: "rgba(217, 155, 38, 0.14)",
-                            border: "1px solid #d99b26",
+                            background: "var(--amber-soft)",
+                            border: "1px solid var(--amber)",
                             fontSize: "13px",
                           }}
                         >
@@ -2299,12 +2299,12 @@ export function SuperAdminConsole({
                           <Button gold onClick={() => void handleCertifyWinner(t)}>
                             <Icon name="award" size={15} /> Certificar Ganador
                           </Button>
-                          <small style={{ color: "#a7c4bc" }}>
+                          <small style={{ color: "var(--ink-2)" }}>
                             Líder en votos verificados: <b>{t.leaderLabel}</b>
                           </small>
                         </div>
                       ) : (
-                        <small style={{ color: "#a7c4bc" }}>
+                        <small style={{ color: "var(--ink-2)" }}>
                           Aún no hay obras inscritas con votos para certificar.
                         </small>
                       )}
@@ -2327,7 +2327,7 @@ export function SuperAdminConsole({
                   ← Volver al Dashboard de Ingresos (SA1)
                 </button>
                 <h1>Motor de Precios por Tokens, Paquetes de Recarga y Comisiones</h1>
-                <Badge tone="gold">
+                <Badge>
                   Tabla platform_pricing_configs y token_packages · Impacto inmediato en M4, M10 y W6
                 </Badge>
               </div>
@@ -2478,8 +2478,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "14px",
                         borderRadius: "12px",
-                        background: "rgba(10, 31, 28, 0.75)",
-                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2490,7 +2490,7 @@ export function SuperAdminConsole({
                         }}
                       >
                         <strong>{pkg.name}</strong>
-                        <Badge tone="gold">{pkg.code}</Badge>
+                        <span className="mini-tag pkg-code">{pkg.code}</span>
                       </div>
                       <div
                         style={{
@@ -2754,8 +2754,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "10px 12px",
                         borderRadius: "10px",
-                        background: "rgba(10, 31, 28, 0.72)",
-                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2765,13 +2765,13 @@ export function SuperAdminConsole({
                           marginBottom: "4px",
                         }}
                       >
-                        <Badge tone="gold">{log.action}</Badge>
-                        <small style={{ color: "#a7c4bc" }}>{log.timestamp}</small>
+                        <Badge>{log.action}</Badge>
+                        <small style={{ color: "var(--ink-2)" }}>{log.timestamp}</small>
                       </div>
                       <p style={{ margin: "2px 0", fontSize: "13px" }}>
                         {log.details}
                       </p>
-                      <small style={{ color: "#5cc4a4" }}>
+                      <small style={{ color: "var(--leaf-ink)" }}>
                         Actor: {log.actor} → Objetivo: {log.target}
                       </small>
                     </div>
@@ -2832,7 +2832,7 @@ export function SuperAdminConsole({
                         </td>
                         <td>
                           {u.kycStatus === "VERIFIED" ? (
-                            <Badge>VERIFICADO ✓</Badge>
+                            <Badge tone="success">VERIFICADO ✓</Badge>
                           ) : u.kycStatus === "PENDING" ? (
                             <Badge tone="gold">PENDIENTE KYC</Badge>
                           ) : u.kycStatus === "REJECTED" ? (
@@ -2851,13 +2851,13 @@ export function SuperAdminConsole({
                           <Badge
                             tone={
                               u.status === "ACTIVE"
-                                ? "jade"
+                                ? "success"
                                 : u.status === "SUSPENDED"
                                   ? "gold"
                                   : "danger"
                             }
                           >
-                            {u.status}
+                            {u.status === "ACTIVE" ? "Activa" : u.status === "SUSPENDED" ? "Suspendida" : u.status}
                           </Badge>
                         </td>
                         <td>

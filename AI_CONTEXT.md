@@ -55,20 +55,21 @@
 
 ---
 
-## 3. Sistema de Diseño Visual: `Jade Ancestral Inmersivo`
+## 3. Sistema de Diseño Visual: manual de marca v2.1 (antes `Jade Ancestral Inmersivo`)
 
 - **Regla de Oro de Iconografía:** **PROHIBIDO usar emojis de sistema** (`🔥`, `🏆`, `💰`, etc.) en componentes de interfaz. Usa **exclusivamente** el componente vectorial `<Icon name="..." />` definido en [`src/components/ui.tsx`](./src/components/ui.tsx).
-- **Paleta Oficial de Tokens CSS ([`src/index.css`](./src/index.css)):**
-  - `--bg-obsidian` / `--night`: `#061816` y `#0A1F1C` (Fondo principal OLED de bajo consumo y cero fatiga visual).
-  - `--bg-panel`: `#102E29` / `#133832` (Superficie de tarjetas y paneles).
-  - `--jade-primary`: `#2E9E7B` / `#5CC4A4` (Acento principal, estados verificados y botones primarios).
-  - `--gold`: `#D99B26` / `#F0B849` (Acento de Torneo, `Tokens`, *Balam Escrow* y SuperAdmin).
-  - `--coral`: `#E8561E` / `#E5484D` (Alertas de caída de retención, bloqueos y acciones destructivas).
-  - `--cream`: `#F4FBF7` / `#F6EBD3` (Texto principal de alto contraste AAA).
-  - `--mist`: `#A7C4BC` (Texto secundario y metadatos).
+- **Paleta de la web (manual de marca v2.1, tokens en `:root` de [`src/index.css`](./src/index.css)):**
+  - `--paper` `#FBF4E8` (Papel, fondo) · `--surface` `#F5E5CB` (Crema, tarjetas) · `--surface-2` `#EEDAB8` (paneles internos).
+  - `--ink` `#2C1D16` (Cacao, texto principal) · `--ink-2` `#5B4436` y `--ink-3` `#735A48` (texto secundario, AA sobre papel y crema).
+  - `--amber` `#E59E36` (Ámbar): **una sola acción primaria sólida por pantalla**, siempre con texto cacao. `--amber-soft` para fondos suaves y `--accent-ink` `#8A500A` (Tostado oscuro) para texto de acento sobre claro.
+  - `--leaf` `#6F9A5A` / `--leaf-ink` `#4A6E3C` (Hoja): éxito, verificado, pagado, publicado.
+  - `--achiote` `#C8452B` / `--danger-ink` `#B23A22` (Achiote): errores, caídas de retención y acciones destructivas.
+  - `--sand` `#B7A590` (Arena) y `--bark` `#4A3328` (Corteza) para bordes, neutros y detalles.
+  - Insignias (`<Badge>`): por defecto ámbar suave; `gold` (ámbar sólido) solo para lo que pide atención; `success`, `danger`, `dark` y `muted` para estados.
+  - La App Móvil tiene sus propias paletas en [`mobile/src/theme/palettes.ts`](./mobile/src/theme/palettes.ts).
 - **Tipografías:**
-  - Títulos y cabeceras: `'RocknRoll One'` / `'Plus Jakarta Sans'`
-  - Cuerpo de interfaz: `'Plus Jakarta Sans'`
+  - Títulos y cabeceras: `'RocknRoll One'`
+  - Cuerpo de interfaz: `'Zen Maru Gothic'`
   - Lectura de Novela Ligera (`M5A`): `'Literata'` (con selector de tema `OLED | SEPIA | PAPEL` y tamaños `16px | 18px | 21px`)
   - Hashes `SHA-256`, folios `#ML-XXXXX` y bitácoras: `'JetBrains Mono'`
 
@@ -190,7 +191,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - Auto-protección de `SA5`: nadie se suspende, se borra ni se cambia el rol a sí mismo, y las cuentas `SUPERADMIN` no se modifican desde la consola. Las cuentas se crean como `READER` o `SUPERADMIN` con contraseña escrita o generada (no hay contraseña por defecto) y fecha de nacimiento real; los Tokens de regalo (0–1000) quedan en `token_ledger` como `ADMIN_GRANT`. Las cuentas Mangala solo nacen por la activación de `W2`.
 - OTP sin proveedor de SMS: `OTP_DELIVERY=demo` (por defecto) devuelve el código en `demo_code` para poder probar; `OTP_DELIVERY=log` solo lo escribe en el log del backend. En producción hay que conectar un proveedor de SMS / WhatsApp.
 
-- `GET /api/auth/options` — Público: países (con prefijo telefónico), `#Tags` activos, roles, estados de dupla y reglas de los formularios.
+- `GET /api/auth/options` — Público: países (con prefijo telefónico), `#Tags` activos, categorías activas (`categories`, para `W4`), roles, estados de dupla y reglas de los formularios.
 - `POST /api/auth/register` — Registro nativo con las validaciones de arriba. Devuelve JWT e `is_over_16`.
 - `POST /api/auth/login` — Login nativo. Devuelve `landing_view: "SA1"` si es `SUPERADMIN` o `"W3"` si es `MANGALA` con perfil. Todos los endpoints con `get_current_user` exigen JWT (sin token → `401`); los de `/api/admin` exigen rol `SUPERADMIN` (`403`).
 - `POST /api/auth/me/password` — `HU-03`: cambia la contraseña con sesión (`{current_password, new_password}`). Cierra las demás sesiones (los JWT llevan `iat` y se rechazan si son anteriores a `users.password_changed_at`) y devuelve un token nuevo. 5 intentos fallidos → `429`.
@@ -226,12 +227,15 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 
 ### 6.3 Catálogo Editorial y Subida WebP ([`backend/app/routers/works_router.py`](./backend/app/routers/works_router.py))
 - `GET /api/works` — Lista obras filtradas por formato, `#Tag`, `moderation_status` (`PUBLISHED` por defecto) o *Joyas Ocultas* (`<300` lectores).
-- `POST /api/works` — Crea nueva obra en 3FN (entra en `IN_REVIEW` para moderación en `SA2`).
+- `POST /api/works` — Crea nueva obra en 3FN (entra en `IN_REVIEW` para moderación en `SA2`). Formatos `MANGA`, `WEBTOON`, `NOVELA_LIGERA` y `ONE_SHOT`; la categoría sale de `GET /api/auth/options` (`categories`).
 - `POST /api/works/{work_id}/chapters` — `W5A`/`W5B` (`HU-14/15/16`): de 1 a 60 páginas por `media.py` (15 MB cada una, solo JPG/PNG/WebP, `.PDF` → `400`), WebP, sello `SHA-256` y páginas en `chapter_pages`. Webtoon: tipo `strip` (máx. 1600 px de ancho, alto libre hasta 16383 px). Novela ligera: texto obligatorio. Número repetido → `409`; si una página falla no quedan archivos sueltos.
 - `POST /api/works/{work_id}/cover` — `W4` (`HU-12/13`): portada por `media.py` (tipo `cover`, 8 MB, 1200 px); borra la anterior y queda en la bitácora.
 - `POST /api/works/{work_id}/illustrations` — `W5B` (`HU-16`): ilustración para una novela ligera; devuelve `url` y `markdown` para pegar en `novel_content_md`.
 - `GET /api/works/{work_id}/comments` — `W5` (`HU-20`): comentarios recientes de los lectores en la obra (autor, co-autor o SuperAdmin) para reportarlos.
-- `PUT /api/works/{work_id}/collab` — Actualiza contrato *Smart Split* y Modo Pausa Ética (*Hiatus*).
+- `PUT /api/works/{work_id}/collab` — `W7` (`HU-26`): Modo Pausa Ética (*Hiatus*, con nota de regreso obligatoria) y contrato *Smart Split*. Con `partner_pen_name` (con o sin `@`, sin distinguir mayúsculas) crea el contrato o lo actualiza; solo `50/50` o `60/40`, el co-autor debe ser otro Mangala. `end_contract: true` lo termina. Las ganancias ya registradas no cambian.
+- `POST /api/works/{work_id}/glossary`, `PUT` y `DELETE /api/works/{work_id}/glossary/{term_id}` — `W7` (`HU-26`): glosario sin spoilers (`term` ≤ 80, `definition` ≤ 600, `min_chapter_number` ≥ 1, sin términos repetidos → `409`, máx. 200 por obra). Solo autor o dupla.
+- `PUT /api/works/{work_id}/reviews/{review_id}/feature` — `W3` (`HU-24`): `{featured}`; el autor o su dupla destacan hasta 3 reseñas visibles (`tournament_votes.featured_by_author_at`, migración `0006_resena_destacada`). M4 y M7 las muestran primero.
+- `GET /api/works/{work_id}/tournaments` — `W4` (`HU-21`): torneos abiertos (antes de la congelación) con `enrolled`, `is_disqualified`, `can_enroll` y `reason` (por qué no se puede inscribir).
 
 ### 6.3b Lectura para la App Móvil ([`backend/app/routers/works_router.py`](./backend/app/routers/works_router.py) + reglas en [`backend/app/visibility.py`](./backend/app/visibility.py))
 - `GET /api/works/{work_id}` — Ficha (M4): capítulos con `is_free` / `is_unlocked` / `token_cost`, preventa, merch, glosario sin spoilers, histograma de calificaciones y progreso del lector.
@@ -246,7 +250,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `GET /api/reader/tournament?league=&format=` — Arena del torneo (M3): ediciones activas, fase del mes y ranking por puntaje oficial (`final_score`, 40/35/15/10; empates por votos). Con sesión incluye `user_vote_status` (cupo mensual: límite, usados, restantes).
 - `POST /api/reader/telemetry` — Una fila por lector y capítulo: guarda progreso y certifica `proof_of_read_ok` (`>=75%` y `>=45s`). El primer capítulo certificado de un lector en una obra suma 1 a `works.verified_readers_count` (lecturas verificadas).
 - `POST /api/reader/vote` — Registra voto verificado, reseña (con o sin *Spoiler-Blur*) y propina en `Tokens`. Cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` en SA4), 1 voto por obra por edición activa, sin autovoto, guarda IP real (`X-Real-IP` que escribe el Worker), huella (`device_fingerprint`, máx. 200) y `views_at_vote` (lecturas verificadas). La insignia Cazatalentos se entrega al cierre (`app/torneo.py`). Antifraude (`HU-23`): 1 voto por obra al mes por dispositivo (otra cuenta en el mismo teléfono → `409`); quedan en cuarentena (`status: vote_quarantined`, con `quarantine_reason`, no suman hasta que SA3 los acepte) el 5.º voto a la misma obra desde una IP en 10 min y los de cuentas de menos de 24 h sin teléfono verificado. Cada voto que cuenta actualiza votos, lectores, rating promedio y puntaje de la inscripción.
-- `GET /api/reader/retention/{work_id}` — Devuelve el embudo de retención página por página (`01` a `18`) para `W3`. Solo autor, co-autor y SuperAdmin (a los demás, `404`).
+- `GET /api/reader/retention/{work_id}` — `W3` (`HU-25`): embudo de retención página por página del último capítulo. Con 10 lectores o más se calcula con `reading_telemetry.max_page_reached` y marca caídas de 10 puntos (`source: telemetry`); con menos devuelve lo guardado en `chapter_pages` (`source: stored`), junto con `readers_count` y `min_readers_for_telemetry`. Solo autor, co-autor y SuperAdmin (a los demás, `404`).
 - `POST /api/works/{work_id}/enroll` — `W4` (`HU-21`): el autor inscribe su obra publicada en un torneo `ACTIVE`/`SCHEDULED` antes de la congelación. Reglas de liga: Novatos = primera obra del autor o sus primeros 3 meses; Serializados = 2+ capítulos; una obra ganadora no vuelve a inscribirse.
 
 ### 6.5 Consola SuperAdmin ([`backend/app/routers/admin_router.py`](./backend/app/routers/admin_router.py))
@@ -285,11 +289,11 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 ### B. Portal Web y Mangala Web Studio (`W1` a `W7` — [`src/web/StudioViews.tsx`](./src/web/StudioViews.tsx))
 - **`W1` (`HU-10`):** Landing pública ([`src/web/Landing.tsx`](./src/web/Landing.tsx)): Top 5 por liga del Torneo en vivo con cuenta regresiva, preventas en Balam Escrow, vista previa de 3 páginas con candado y QR real de descarga de la App (oculto en celulares, donde se prioriza la tienda del sistema).
 - **`W2` (`HU-03`, `HU-04`):** Login Unificado Web (`admin` → `SA1`, `prueba` → `W3` en [`src/admin/SuperAdmin.tsx`](./src/admin/SuperAdmin.tsx)) + Activación KYC de Creador Mangala y Declaración Jurada.
-- **`W3` (`HU-24`, `HU-25`):** Dashboard de Analítica Editorial y Embudo de Retención Página por Página (`01` a `18`) con alerta de caída en Pág. 09.
-- **`W4` (`HU-12`, `HU-13`):** Creación de Ficha de Obra Original, selector de formato, clasificación de edad (`+18` prohibido), Categoría y `#Tags`.
-- **`W5A` (`HU-14`, `HU-15`, `HU-16`):** Subida de Capítulo con bloqueo estricto de `.PDF`, conversión automática a `.webp`, Sello `SHA-256` y Simulador Móvil en Tiempo Real.
+- **`W3` (`HU-24`, `HU-25`):** Analítica editorial: embudo de retención del último capítulo (telemetría real desde 10 lectores) con alerta de caída, y reseñas reales con promedio, *spoiler-blur*, reportar y hasta 3 destacadas ([`src/web/studio/ReviewsPanel.tsx`](./src/web/studio/ReviewsPanel.tsx)).
+- **`W4` (`HU-12`, `HU-13`, `HU-21`):** "Mis obras" ([`src/web/studio/MyWorks.tsx`](./src/web/studio/MyWorks.tsx)): portada, nuevo capítulo e inscripción a torneos de las obras publicadas. Nueva ficha: formato (incluye one-shot), clasificación de edad (`+18` prohibido), categoría y `#Tags` reales, y portada que se sube al crear la obra.
+- **`W5A`/`W5B` (`HU-14`, `HU-15`, `HU-16`, `HU-20`):** Subida de capítulo con bloqueo estricto de `.PDF`, conversión automática a `.webp`, sello `SHA-256` y simulador móvil; editor de novela ligera con formato e ilustraciones ([`src/web/studio/NovelEditor.tsx`](./src/web/studio/NovelEditor.tsx)); comentarios de los lectores con botón para reportarlos ([`src/web/studio/ReaderComments.tsx`](./src/web/studio/ReaderComments.tsx)).
 - **`W6` (`HU-08`, `HU-09`):** Centro Financiero del Mangala (`70%` Tokens, `90%` Propinas/Preventa) y Solicitud de Retiro a Banco Local.
-- **`W7` (`HU-26`):** Contratos Automáticos *Smart Split* de Dupla Creativa (`50/50` o `60/40`), Glosario Oficial sin Spoilers y Modo Pausa Ética (*Hiatus*).
+- **`W7` (`HU-26`):** Contratos *Smart Split* de dupla creativa (`50/50` o `60/40`, crear y terminar), glosario sin spoilers editable ([`src/web/studio/GlossaryEditor.tsx`](./src/web/studio/GlossaryEditor.tsx)) y Modo Pausa Ética (*Hiatus*).
 
 ### C. App Móvil Lector (`M1` a `M11` — React Native Expo + expo-router: una pantalla por archivo en [`mobile/src/screens/`](./mobile/src/screens/), rutas en [`mobile/app/`](./mobile/app/), colores en [`mobile/src/theme/palettes.ts`](./mobile/src/theme/palettes.ts) + Simulador Web en [`src/simulator/MobilePreviewSimulator.tsx`](./src/simulator/MobilePreviewSimulator.tsx))
 - **`M1` (`HU-01`, `HU-02`):** Onboarding y Registro/Login Nativo con Candado de Edad (`+16`) y selección de `#Tags`.
@@ -309,7 +313,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 ## 8. Guía Paso a Paso para Cuando un Compañero Trabaje una HU con IA
 
 0. **Revisa el avance:** [`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO_DEL_PROYECTO.md) dice qué ya funciona y qué falta en tu HU, y cómo probarla. Al terminar, actualiza su fila en el mismo Pull Request.
-1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y los estilos Jade Ancestral en `src/index.css`"*.
+1. **Antes de codificar:** Pídele a tu IA: *"Lee `AI_CONTEXT.md` y desarrolla la `HU-XX` respetando el esquema 3FN en `backend/app/models.py` y la paleta del manual de marca en `src/index.css`"*.
 2. **Si trabajas en Backend (`backend/app/routers/*.py`):**
    - Lee primero [`backend/README.md`](./backend/README.md): dueños de cada archivo, plantilla de endpoint y reglas de la casa (errores con `validation.py`, imágenes con `media.py`, tareas periódicas con `jobs.py`, dinero solo con `finance.py`, pruebas con `tests/apoyo.py`).
    - Usa siempre `Session = Depends(get_session)` de SQLModel.

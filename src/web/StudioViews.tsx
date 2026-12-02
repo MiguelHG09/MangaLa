@@ -23,7 +23,8 @@ import {
   uploadChapter,
   type StudioWorkEntry,
   type UploadChapterResult,
-  fetchWorks,
+  fetchAuthOptions,
+  uploadWorkCover,
   requestWithdrawal,
   setFastPass,
   type StudioFinance,
@@ -33,6 +34,11 @@ import {
   type WorkFormat,
 } from "../api/client";
 import { TournamentScoreCard } from "./TournamentScore";
+import { ReviewsPanel } from "./studio/ReviewsPanel";
+import { ReaderComments } from "./studio/ReaderComments";
+import { NovelEditor, NovelPreview } from "./studio/NovelEditor";
+import { MyWorks } from "./studio/MyWorks";
+import { GlossaryEditor } from "./studio/GlossaryEditor";
 
 /** W2P = "Mi perfil Mangala" (HU-04: editar los campos editables del autor). */
 export type WebView = "W1" | "W2" | "W2P" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
@@ -266,6 +272,7 @@ const FORMAT_OPTIONS: { value: WorkFormat; label: string }[] = [
   { value: "MANGA_COMIC", label: "Manga / Cómic" },
   { value: "WEBTOON_VERTICAL", label: "Webtoon Vertical" },
   { value: "NOVELA_LIGERA", label: "Novela Ligera" },
+  { value: "ONE_SHOT", label: "One-shot" },
 ];
 
 const DIRECTION_OPTIONS: { value: ReadingDirection; label: string }[] = [
@@ -279,8 +286,11 @@ const RATING_OPTIONS: { value: AgeRating; label: string }[] = [
   { value: "PLUS_16", label: "+16 Seinen" },
 ];
 
-// Categorías y #Tags sembrados en backend/app/database.py. Se completan con los
-// que lleguen de GET /api/works por si el SuperAdmin creó nuevos en SA2.
+/** W4 → W5A: obra elegida en «Mis obras» para abrir directo su subida de capítulo. */
+const PICKED_WORK_KEY = "mangala.studio.pickedWork";
+
+// Respaldo si GET /api/auth/options no responde: categorías y #Tags sembrados en backend/app/database.py.
+// Con conexión se usan los activos del catálogo (los que el SuperAdmin mantiene en SA2).
 const DEFAULT_CATEGORIES = [
   { slug: "fantasia-mesoamericana", name: "Fantasía Mesoamericana / Acción" },
   { slug: "fantasia-historica", name: "Fantasía Histórica / Misterio" },
@@ -341,7 +351,6 @@ interface WorkDraft {
   ageRating: AgeRating;
   categorySlug: string;
   tags: string[];
-  enrollTournament: boolean;
 }
 
 type DraftErrors = Partial<Record<"title" | "synopsis" | "tags" | "categorySlug", string>>;
@@ -354,7 +363,6 @@ const EMPTY_DRAFT: WorkDraft = {
   ageRating: "ATP",
   categorySlug: DEFAULT_CATEGORIES[0].slug,
   tags: [],
-  enrollTournament: true,
 };
 
 function validateDraft(draft: WorkDraft): DraftErrors {
@@ -409,11 +417,11 @@ function WorkForm({
 }) {
   const [newTag, setNewTag] = useState("");
   const [tagNotice, setTagNotice] = useState("");
-  const isManga = draft.format === "MANGA_COMIC";
+  const isManga = draft.format === "MANGA_COMIC" || draft.format === "ONE_SHOT";
 
   const setFormat = (format: WorkFormat) =>
     // El backend guarda Webtoon y Novela Ligera siempre en LTR (works_router.py).
-    update({ format, readingDir: format === "MANGA_COMIC" ? draft.readingDir : "LTR" });
+    update({ format, readingDir: format === "MANGA_COMIC" || format === "ONE_SHOT" ? draft.readingDir : "LTR" });
 
   const toggleTag = (tag: string) => {
     setTagNotice("");
@@ -607,17 +615,6 @@ function WorkForm({
         <FieldError message={errors.synopsis} />
       </label>
 
-      <label className={`tournament-switch ${draft.enrollTournament ? "" : "off"}`}>
-        <input
-          type="checkbox"
-          checked={draft.enrollTournament}
-          onChange={(e) => update({ enrollTournament: e.target.checked })}
-        />
-        <i />
-        <span>
-          <b>Inscribir obra automáticamente en el Torneo Mensual</b>Liga Novatos · al ser publicada
-        </span>
-      </label>
     </fieldset>
   );
 }
@@ -630,7 +627,9 @@ function W4({ go }: { go: (v: WebView) => void }) {
   const [created, setCreated] = useState<{ work: CreatedWork; savedAt: string } | null>(null);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [tagOptions, setTagOptions] = useState(DEFAULT_TAGS);
-  const [cover, setCover] = useState<{ url: string; name: string } | null>(null);
+  const [cover, setCover] = useState<{ url: string; name: string; file: File } | null>(null);
+  const [coverUploadNote, setCoverUploadNote] = useState("");
+  const mine = useMyWorks();
   const [coverError, setCoverError] = useState("");
   const alertRef = useRef<HTMLDivElement>(null);
 
@@ -639,29 +638,19 @@ function W4({ go }: { go: (v: WebView) => void }) {
     if (apiError || created) alertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [apiError, created]);
 
-  // Completa categorías y #Tags con los que existan en el catálogo real.
+  // Categorías y #Tags activos del catálogo (GET /api/auth/options); sin conexión quedan los sembrados.
   useEffect(() => {
     let cancelled = false;
-    fetchWorks("ALL")
-      .then((entries) => {
-        if (cancelled || !Array.isArray(entries)) return;
-        setCategories((current) => {
-          const merged = [...current];
-          entries.forEach(({ category }) => {
-            if (category?.slug && !merged.some((c) => c.slug === category.slug))
-              merged.push({ slug: category.slug, name: category.name });
-          });
-          return merged;
-        });
-        setTagOptions((current) => {
-          const merged = [...current];
-          entries.forEach(({ tags }) =>
-            (tags || []).forEach((tag) => {
-              if (tag && !merged.some((t) => sameTag(t, tag))) merged.push(tag);
-            }),
-          );
-          return merged;
-        });
+    fetchAuthOptions()
+      .then((options) => {
+        if (cancelled) return;
+        if (options.categories?.length) {
+          const list = options.categories;
+          setCategories(list);
+          setDraft((d) => (list.some((c) => c.slug === d.categorySlug) ? d : { ...d, categorySlug: list[0].slug }));
+        }
+        const themeTags = options.tags.filter((t) => t.tag_type !== "REGION").map((t) => t.slug);
+        if (themeTags.length) setTagOptions(themeTags.slice(0, 18));
       })
       .catch(() => {
         // Sin conexión: se usan las categorías y #Tags sembrados.
@@ -711,7 +700,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
       setCoverError("La imagen está dañada o no se puede leer. Prueba con otro archivo.");
       return;
     }
-    setCover({ url, name: file.name });
+    setCover({ url, name: file.name, file });
   };
 
   const submit = async (toReview: boolean) => {
@@ -738,10 +727,22 @@ function W4({ go }: { go: (v: WebView) => void }) {
         tags: draft.tags,
         submit_to_review: toReview,
       });
+      // HU-12/13: la portada se sube después de crear la ficha (necesita el id de la obra).
+      let coverNote = "";
+      if (cover) {
+        try {
+          await uploadWorkCover(response.work.id, cover.file);
+          coverNote = "Portada guardada (WebP de 1200 px).";
+        } catch (coverErr) {
+          coverNote = `La obra se creó, pero la portada no se subió: ${describeApiError(coverErr)} Puedes subirla desde «Mis obras».`;
+        }
+      }
+      setCoverUploadNote(coverNote);
       setCreated({
         work: response.work,
         savedAt: new Date().toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }),
       });
+      void mine.reload();
     } catch (error) {
       setApiError(describeApiError(error));
     } finally {
@@ -756,6 +757,12 @@ function W4({ go }: { go: (v: WebView) => void }) {
     setApiError("");
     setCover(null);
     setCoverError("");
+    setCoverUploadNote("");
+  };
+
+  const openUpload = (workId: number) => {
+    sessionStorage.setItem(PICKED_WORK_KEY, String(workId));
+    go("W5A");
   };
 
   const inReview = created?.work.moderation_status === "IN_REVIEW";
@@ -767,16 +774,22 @@ function W4({ go }: { go: (v: WebView) => void }) {
         <header className="workspace-head">
           <div>
             <button onClick={() => go("W2")}>← Volver a Perfil Mangala</button>
-            <h1>Crear Ficha de Obra Original</h1>
+            <h1>Mis obras y nueva ficha</h1>
             <Badge>Propiedad Intelectual 100% del Mangala</Badge>
           </div>
-          <div className="head-actions">
-            <Button disabled={!created} onClick={() => go("W5A")}>
-              + Nuevo Capítulo
-            </Button>
-            {!created && <small>Guarda la ficha para añadir capítulos</small>}
-          </div>
         </header>
+
+        <MyWorks
+          works={mine.works}
+          state={mine.state}
+          onChanged={() => void mine.reload()}
+          onUpload={openUpload}
+        />
+
+        <div className="studio-section-heading">
+          <small>NUEVA OBRA</small>
+          <h2>Crear ficha de obra original</h2>
+        </div>
 
         <div ref={alertRef} aria-live="polite">
         {created && (
@@ -790,6 +803,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
                 {inReview
                   ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la publicará desde SA2; mientras tanto ya puedes subir tu primer capítulo."
                   : "Estado: Borrador (DRAFT). Solo tú la ves hasta que la envíes a revisión."}
+                {coverUploadNote ? ` ${coverUploadNote}` : ""}
               </span>
             </div>
           </div>
@@ -857,7 +871,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
           {created ? (
             <>
               <Button onClick={startAnother}>Crear otra obra</Button>
-              <Button primary onClick={() => go("W5A")}>
+              <Button primary onClick={() => openUpload(created.work.id)}>
                 Subir Capítulo →
               </Button>
             </>
@@ -959,7 +973,9 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
         if (cancelled) return;
         setWorks(list);
         setWorksState("ready");
-        pickWork(list[0]);
+        const wanted = Number(sessionStorage.getItem(PICKED_WORK_KEY));
+        sessionStorage.removeItem(PICKED_WORK_KEY);
+        pickWork(list.find((w) => w.work.id === wanted) ?? list[0]);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -1108,7 +1124,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
           </div>
         )}
         {worksState === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
@@ -1176,17 +1192,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             </label>
 
             {isNovel ? (
-              <div className="novel-editor">
-                <div className="editor-tools">Markdown: # Título · **negrita** · *cursiva* · &gt; cita</div>
-                <textarea
-                  value={novelText}
-                  onChange={(e) => setNovelText(e.target.value)}
-                  placeholder="La noche había caído sobre Copán, pero las piedras no dormían…"
-                />
-                <small>
-                  {words} palabras · {Math.max(1, Math.round(words / 200))} min de lectura estimada
-                </small>
-              </div>
+              <NovelEditor workId={selected?.work.id ?? null} value={novelText} onChange={setNovelText} />
             ) : (
               <>
                 <div
@@ -1296,7 +1302,11 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 <div className="preview-novel">
                   <small>CAPÍTULO {chapterNumber}</small>
                   <h3>{title.trim() || "Título del capítulo"}</h3>
-                  <p>{novelText.trim().slice(0, 220) || "Tu texto aparecerá aquí mientras escribes…"}</p>
+                  {novelText.trim() ? (
+                    <NovelPreview markdown={novelText} />
+                  ) : (
+                    <p>Tu texto aparecerá aquí mientras escribes…</p>
+                  )}
                 </div>
               ) : cover ? (
                 <div className={`preview-art preview-real${guide ? " with-guide" : ""}`}>
@@ -1368,6 +1378,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             </div>
           </div>
         )}
+        {selected && <ReaderComments workId={selected.work.id} workTitle={selected.work.title} />}
       </main>
     </div>
   );
@@ -1438,9 +1449,9 @@ const fmtInt = new Intl.NumberFormat("es-HN");
 
 function W3({ go }: { go: (v: WebView) => void }) {
   const { user, works, state, error, selected, setWorkId } = useMyWorks();
-  const [featured, setFeatured] = useState(false);
   const [funnel, setFunnel] = useState<RetentionPage[]>([]);
   const [funnelChapter, setFunnelChapter] = useState<number | null>(null);
+  const [funnelSource, setFunnelSource] = useState<{ source?: string; readers?: number; min?: number }>({});
   const [funnelState, setFunnelState] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
   useEffect(() => {
@@ -1452,6 +1463,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
         if (cancelled) return;
         setFunnel([...res.pages_funnel].sort((a, b) => a.page_number - b.page_number));
         setFunnelChapter(res.chapter_number ?? null);
+        setFunnelSource({ source: res.source, readers: res.readers_count, min: res.min_readers_for_telemetry });
         setFunnelState("ready");
       })
       .catch(() => {
@@ -1540,7 +1552,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
           </div>
         )}
         {state === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
@@ -1567,7 +1579,11 @@ function W3({ go }: { go: (v: WebView) => void }) {
             <div className="panel-title">
               <div>
                 <small>
-                  {funnelChapter ? `CAPÍTULO ${funnelChapter} · PÁGINAS 01–${lastPage}` : "ÚLTIMO CAPÍTULO"}
+                  {funnelChapter
+                    ? funnel.length
+                      ? `CAPÍTULO ${funnelChapter} · PÁGINAS 01–${lastPage}`
+                      : `CAPÍTULO ${funnelChapter} · SIN PÁGINAS`
+                    : "ÚLTIMO CAPÍTULO"}
                 </small>
                 <h2>Embudo de Retención Página por Página</h2>
               </div>
@@ -1599,6 +1615,14 @@ function W3({ go }: { go: (v: WebView) => void }) {
                 </div>
               </div>
             )}
+            {funnelState === "ready" && funnel.length > 0 && (
+              <p className="funnel-source">
+                <Icon name={funnelSource.source === "telemetry" ? "check" : "clock"} size={14} />
+                {funnelSource.source === "telemetry"
+                  ? `Calculado con ${fmtInt.format(funnelSource.readers ?? 0)} lectores reales del capítulo (telemetría de la App).`
+                  : `Datos de referencia: el embudo se calcula con lectores reales a partir de ${funnelSource.min ?? 10} lecturas (hoy ${fmtInt.format(funnelSource.readers ?? 0)}).`}
+              </p>
+            )}
             {dropPage ? (
               <div className="drop-alert">
                 <Icon name="alert-triangle" />
@@ -1612,43 +1636,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
               </div>
             ) : null}
           </section>
-          <section className="card reader-reviews">
-            <div className="panel-title">
-              <div>
-                <small>FEEDBACK CERTIFICADO</small>
-                <h2>Reseñas de Lectores</h2>
-              </div>
-              <Icon name="lock" />
-            </div>
-            <article>
-              <div>
-                <span className="avatar">MH</span>
-                <b>@marco_hn [HN]</b>
-                <strong>5.0 ★</strong>
-              </div>
-              <p>
-                La secuencia del templo tiene un ritmo increíble. Se siente una historia nuestra.
-              </p>
-              <small>
-                <Icon name="check" size={13} /> Inmutable · lectura 100%
-              </small>
-              <Button gold={featured} onClick={() => setFeatured(true)}>
-                <Icon name="heart" />
-                {featured ? "Destacada por el Mangala" : "Destacar como Mangala"}
-              </Button>
-            </article>
-            <article>
-              <div>
-                <span className="avatar">EG</span>
-                <b>@elena_gt [GT]</b>
-                <strong>4.5 ★</strong>
-              </div>
-              <p>Gran atmósfera y uso del folklore regional.</p>
-              <small>
-                <Icon name="check" size={13} /> Inmutable · lectura 100%
-              </small>
-            </article>
-          </section>
+          <ReviewsPanel workId={selected?.work.id ?? null} />
         </div>
         <div className="workspace-actions">
           <span>
@@ -1675,10 +1663,10 @@ const fmtDay = (iso?: string | null) => {
     ? iso
     : d.toLocaleDateString("es-HN", { day: "2-digit", month: "short", year: "numeric" });
 };
-const WITHDRAW_STATUS: Record<string, { label: string; tone: "jade" | "gold" | "danger" | "dark" }> = {
-  PENDING_REVIEW: { label: "En revisión", tone: "gold" },
+const WITHDRAW_STATUS: Record<string, { label: string; tone: "jade" | "gold" | "danger" | "dark" | "success" }> = {
+  PENDING_REVIEW: { label: "En revisión", tone: "jade" },
   APPROVED: { label: "Aprobado", tone: "jade" },
-  PAID: { label: "Pagado", tone: "jade" },
+  PAID: { label: "Pagado", tone: "success" },
   REJECTED: { label: "Rechazado", tone: "danger" },
 };
 
@@ -2118,7 +2106,8 @@ function describeFinanceError(error: unknown) {
 }
 
 function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }) {
-  const { user, works, all, state, error, selected, setWorkId } = useMyWorks();
+  const { user, works, all, state, error, selected, setWorkId, reload } = useMyWorks();
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [split, setSplit] = useState<"50" | "60">("50");
   const [partner, setPartner] = useState("");
   const [hiatus, setHiatus] = useState(false);
@@ -2145,7 +2134,8 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
     const c = selected.smart_split_contract;
     setSplit(c && c.primary_share_pct === 60 ? "60" : "50");
     const current = c ? authors.find((a) => a.id === c.collaborator_author_id) : undefined;
-    setPartner(current?.pen_name ?? partnerOptions[0]?.pen_name ?? "");
+    setPartner(current?.pen_name ?? "");
+    setConfirmEnd(false);
     setHiatus(Boolean(selected.work.hiatus_active));
     setReturnNote(selected.work.hiatus_return_note ?? "");
     setSaveError("");
@@ -2156,25 +2146,36 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
   const primaryPct = split === "60" ? 60 : 50;
   const returnError = hiatus && !returnNote.trim() ? "Indica la fecha de regreso que verán tus lectores." : "";
 
-  const save = async () => {
-    if (!selected || saving || returnError) return;
+  const partnerName = partner.trim();
+  const partnerIsSelf = Boolean(
+    owner && partnerName.replace(/^@/, "").toLowerCase() === owner.pen_name.replace(/^@/, "").toLowerCase(),
+  );
+
+  const save = async (endContract = false) => {
+    if (!selected || saving || returnError || partnerIsSelf) return;
     setSaving(true);
     setSaveError("");
     setSavedMsg("");
     try {
       const res = await saveCollab(selected.work.id, {
-        partner_pen_name: partner,
+        partner_pen_name: endContract ? null : partnerName || null,
         primary_share_pct: primaryPct,
         collaborator_share_pct: 100 - primaryPct,
         hiatus_active: hiatus,
         hiatus_return_note: hiatus ? returnNote.trim() : returnNote.trim() || null,
+        end_contract: endContract,
       });
       setSavedMsg(
-        res.smart_split_contract
-          ? "Contrato Smart Split y estado de la obra guardados."
-          : "Estado de la obra guardado. Esta obra aún no tiene contrato de dupla: el servidor solo actualiza contratos existentes.",
+        endContract
+          ? "Contrato terminado. Las ganancias ya registradas no cambian."
+          : res.smart_split_contract
+            ? "Contrato Smart Split y estado de la obra guardados."
+            : "Estado de la obra guardado.",
       );
+      setConfirmEnd(false);
+      if (endContract) setPartner("");
       setTimeout(() => setSavedMsg(""), 5000);
+      await reload();
     } catch (e) {
       setSaveError(describeUploadError(e));
     } finally {
@@ -2219,7 +2220,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
           </div>
         )}
         {state === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
@@ -2274,62 +2275,68 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               <span className="author-avatar-small guest">{initialsOf(partner)}</span>
               <div>
                 <b>Co-Autor/a</b>
-                <select
+                <input
                   className="partner-select"
-                  aria-label="Co-autor de la dupla"
+                  aria-label="Pseudónimo del co-autor"
+                  name="partner-pen-name"
+                  list="partner-options"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Pseudónimo del Mangala…"
                   value={partner}
+                  aria-invalid={partnerIsSelf}
                   onChange={(e) => setPartner(e.target.value)}
-                  disabled={partnerOptions.length === 0}
-                >
-                  {partnerOptions.length === 0 && <option value="">Sin otros autores registrados</option>}
+                />
+                <datalist id="partner-options">
                   {partnerOptions.map((a) => (
                     <option key={a.id} value={a.pen_name}>
-                      {a.pen_name}
-                      {a.display_name ? ` · ${a.display_name}` : ""}
+                      {a.display_name ?? ""}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
               <strong>{100 - primaryPct}%</strong>
             </div>
-            <div className="contract-status">
-              <Icon name={contract ? "check" : "alert-triangle"} />
-              <span>
-                <b>{contract ? "Contrato activo" : "Sin contrato registrado"}</b>
-                {contract
-                  ? `Dupla actual: ${authors.find((a) => a.id === contract.collaborator_author_id)?.pen_name ?? "co-autor"} · ${contract.primary_share_pct}% / ${contract.collaborator_share_pct}%`
-                  : "El servidor aún no permite crear un contrato nuevo desde aquí; solo actualizar uno existente."}
-              </span>
-            </div>
-          </section>
-          <section className="card lore-panel">
-            <div className="panel-title">
-              <div>
-                <small>VINCULADO AL LECTOR MÓVIL</small>
-                <h2>Glosario Oficial sin Spoilers</h2>
-              </div>
-              <Icon name="book" />
-            </div>
-            {(selected?.glossary_terms ?? []).length === 0 ? (
-              <p className="block-muted">Esta obra aún no tiene términos en su glosario.</p>
-            ) : (
-              [...(selected?.glossary_terms ?? [])]
-                .sort((a, b) => a.min_chapter_number - b.min_chapter_number)
-                .map((t) => (
-                  <article key={t.id}>
-                    <span>{initialsOf(t.term)}</span>
-                    <div>
-                      <h3>{t.term}</h3>
-                      <p>{t.definition}</p>
-                      <small>Visible desde el Cap. {t.min_chapter_number}</small>
-                    </div>
-                  </article>
-                ))
+            {partnerIsSelf && (
+              <small className="field-error" role="alert">
+                <Icon name="alert-triangle" size={11} /> El co-autor debe ser otra persona.
+              </small>
             )}
-            <small className="block-muted">
-              El lector solo ve cada término a partir del capítulo indicado, para evitar spoilers.
-            </small>
+            <div className={`contract-status ${contract ? "is-active" : ""}`}>
+              <Icon name={contract ? "check" : "users"} />
+              <span>
+                <b>{contract ? "Contrato activo" : "Sin dupla"}</b>
+                {contract
+                  ? `Con ${authors.find((a) => a.id === contract.collaborator_author_id)?.pen_name ?? "tu co-autor"} · ${contract.primary_share_pct}% / ${contract.collaborator_share_pct}%`
+                  : "Escribe el pseudónimo de otro Mangala y guarda para crear el contrato."}
+              </span>
+              {contract && !confirmEnd && (
+                <button type="button" className="chip-btn ghost danger" onClick={() => setConfirmEnd(true)}>
+                  Terminar
+                </button>
+              )}
+            </div>
+            {contract && confirmEnd && (
+              <div className="confirm-inline" role="alertdialog" aria-labelledby="end-contract-title">
+                <p id="end-contract-title">
+                  ¿Terminar el contrato? Los ingresos nuevos irán 100% al autor principal; lo ya repartido no cambia.
+                </p>
+                <div>
+                  <button type="button" className="chip-btn ghost" onClick={() => setConfirmEnd(false)} disabled={saving}>
+                    Cancelar
+                  </button>
+                  <button type="button" className="chip-btn danger" onClick={() => void save(true)} disabled={saving}>
+                    {saving ? "Terminando…" : "Terminar contrato"}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
+          <GlossaryEditor
+            workId={selected?.work.id ?? null}
+            terms={selected?.glossary_terms ?? []}
+            chapterCount={selected?.chapters.length ?? 0}
+          />
           <section className="card hiatus-panel">
             <div className="panel-title">
               <div>
@@ -2394,7 +2401,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             <Icon name="shield" /> Acuerdos auditables en smart_split_contracts
           </span>
           <Button onClick={goMobile}>Previsualizar Perfil Público del Mangala</Button>
-          <Button primary disabled={!selected || saving || Boolean(returnError)} onClick={() => void save()}>
+          <Button primary disabled={!selected || saving || Boolean(returnError) || partnerIsSelf} onClick={() => void save()}>
             {saving ? "Guardando…" : "Guardar Dupla y Estado de Obra →"}
           </Button>
         </div>
