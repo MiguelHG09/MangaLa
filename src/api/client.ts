@@ -147,6 +147,8 @@ export interface TournamentScoreEntry {
     leader_votes: number;
     votes_pct_of_leader: number;
     retention_rate: number;
+    /** HU-21: retención que entra al puntaje (promedio bayesiano con el mínimo de lectores del torneo). */
+    retention_adjusted: number;
     rating_avg: number;
     editorial_score: number;
   };
@@ -539,6 +541,49 @@ export function uploadChapter(workId: number, form: FormData) {
     method: "POST",
     body: form,
   });
+}
+
+/** W4 · HU-12/13: sube o cambia la portada (JPG/PNG/WebP, máx. 8 MB; se guarda como WebP de 1200 px). */
+export function uploadWorkCover(workId: number, file: File) {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return apiRequest<{ status: string; cover_url: string; width: number; height: number }>(
+    `/api/works/${workId}/cover`,
+    { method: "POST", body: form },
+  );
+}
+
+/** W5B · HU-16: ilustración para una novela ligera; `markdown` se pega en el texto del capítulo. */
+export function uploadNovelIllustration(workId: number, file: File) {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return apiRequest<{ url: string; width: number; height: number; markdown: string }>(
+    `/api/works/${workId}/illustrations`,
+    { method: "POST", body: form },
+  );
+}
+
+/** W5 · HU-20: comentario de un lector en una página (lo devuelve el panel del autor). */
+export interface ReaderPageComment {
+  id: number;
+  page_number: number;
+  text: string;
+  has_spoilers: boolean;
+  likes_count: number;
+  created_at: string;
+  author: { username: string | null; avatar_url: string | null };
+  is_mine: boolean;
+  can_delete: boolean;
+  chapter_id: number;
+  chapter_number: number;
+  chapter_title: string;
+}
+
+/** W5 · HU-20: comentarios recientes de los lectores en la obra del autor (para reportarlos con POST /api/reports). */
+export function fetchAuthorWorkComments(workId: number, limit = 50, offset = 0) {
+  return apiRequest<{ work_id: number; comments: ReaderPageComment[] }>(
+    `/api/works/${workId}/comments?limit=${limit}&offset=${offset}`,
+  );
 }
 
 // ---------------------------------------------------------------------------

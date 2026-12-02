@@ -104,12 +104,14 @@ clip.image_url = saved.url                    # "/media/panel_clip/<aleatorio>.w
 ```
 
 Tipos disponibles (`PRESETS`): `avatar` (5 MB, 512×512 cuadrado), `banner` (8 MB, 1600 px), `cover`
-(8 MB, 1200 px), `panel_clip` (8 MB, 1920 px) y `page` (15 MB, 2400 px). Siempre se vuelve a codificar a WebP,
+(8 MB, 1200 px), `panel_clip` (8 MB, 1920 px), `page` (15 MB, 2400 px) y `strip` (15 MB, páginas de webtoon:
+1600 px de **ancho**, el alto queda libre hasta 16383 px). Siempre se vuelve a codificar a WebP,
 así se borran los metadatos (GPS, modelo del teléfono). `saved.sha256` es la huella del archivo original
 (sirve como sello de autoría). Para reemplazar una imagen, `delete_uploaded(url_vieja)`.
 
-> Pendiente de Dev 2: la subida de capítulos (`works_router.upload_chapter_normalized`) todavía lee el archivo
-> completo sin límite; conviene pasarla a `read_upload(file, "page")` + `save_image(raw, "page")`.
+La subida de capítulos (`works_router.upload_chapter_normalized`), la portada (`/cover`) y las ilustraciones de
+novela (`/illustrations`) ya usan `media.py`. Si un paso falla después de guardar imágenes, bórralas con
+`delete_uploaded` (así lo hace la subida de capítulos) para no dejar archivos sueltos.
 
 ## 5. Tareas automáticas (`app/jobs.py`)
 
@@ -121,8 +123,9 @@ El SuperAdmin ve su estado en `GET /api/admin/jobs` y puede correr una al instan
 | :--- | :--- | :--- |
 | `torneos_programados` | 5 min | Pasa a `ACTIVE` los torneos `SCHEDULED` cuya fecha de inicio llegó |
 | `preventas_vencidas` | 15 min | Cierra preventas vencidas: imprenta si llegaron a la meta; si no, reembolso del 100 % |
+| `puntajes_torneo` | 10 min | Recalcula el puntaje oficial 40/35/15/10 de los torneos activos (`app/torneo.py`) |
 
-Para agregar una (ej. el puntaje oficial del torneo):
+Para agregar una (así está hecha `puntajes_torneo`):
 
 ```python
 # app/torneo.py
@@ -138,15 +141,24 @@ e importa el módulo en `app/main.py`. En las pruebas las tareas no corren solas
 
 ## 6. Contratos que Dev 2 usa de Dev 1
 
-- **Puntaje del torneo (HU-23)**: `40 % votos verificados + 35 % retención + 15 % rating + 10 % evaluación editorial`.
+- **Puntaje del torneo (HU-21)**: `40 % votos verificados + 35 % retención + 15 % rating + 10 % evaluación editorial`
+  (`app/torneo.py`). Votos: porcentaje del líder de la edición. Retención: promedio bayesiano
+  `(n·r + m·C) / (n + m)` con `n` = lectores verificados de la obra, `m` = `min_verified_readers` del torneo (30)
+  y `C` = retención media de la edición; así 5 lectores al 100 % no le ganan a cientos. Rating: `rating_avg` / 5.
+  Se recalcula con la tarea `puntajes_torneo`, con cada voto que cuenta, al guardar la evaluación editorial y al
+  certificar al ganador. Usa `torneo.actualizar_puntajes(session, torneo)` si cambias un componente.
   La evaluación editorial (`tournament_enrollments.editorial_score`, 0–100) y la descalificación
   (`is_disqualified`) las pone el SuperAdmin en SA3 (`PUT /api/admin/tournaments/{id}/enrollments/{work_id}`).
-  El cálculo de `final_score` y `final_rank` es de Dev 2. Las obras descalificadas ya no salen en el top público
-  ni se pueden certificar como ganadoras.
+  Las obras descalificadas no salen en el top público ni se pueden certificar como ganadoras.
 - **Votos (HU-23)**: el voto debe guardar `tournament_id` (el torneo activo de su liga) y sumar en
   `tournament_enrollments`.
-- **Cuarentena (HU-23 → HU-36)**: cuando la detección antifraude marque un voto como sospechoso, guárdalo con
-  `is_quarantined = true` y **no** sumes contadores (`works.verified_votes_count` ni la inscripción). SA3 ya tiene
+- **Antifraude (HU-23)**: `reader_router.cast_verified_vote` rechaza (409) un segundo voto por la misma obra en el mes
+  desde la misma huella de dispositivo con otra cuenta, y pone en cuarentena (`_quarantine_reason`) el 5.º voto a
+  la misma obra desde una IP en 10 minutos y los votos de cuentas de menos de 24 horas sin teléfono verificado.
+  Las cuentas de la semilla y de la demo se crean con antigüedad; en las pruebas, crea lectores con `created_at`
+  en el pasado si esperas que su voto cuente.
+- **Cuarentena (HU-23 → HU-36)**: un voto sospechoso se guarda con `is_quarantined = true` y su
+  `quarantine_reason`, y **no** suma contadores (`works.verified_votes_count` ni la inscripción). SA3 ya tiene
   la revisión (`GET /api/admin/tournaments/{id}/quarantine`, `POST /api/admin/votes/{id}/quarantine`): aceptar suma
   el voto como uno normal; rechazar lo deja fuera y oculta su reseña. El rating, las reseñas y la insignia
   Cazatalentos ya ignoran los votos en cuarentena.

@@ -23,7 +23,7 @@ with TestClient(app) as c:   # arranque real: migraciones + siembra + siembra v4
     check(len(tablas - {"alembic_version"}) == 44 and "alembic_version" in tablas, f"44 tablas + alembic_version ({len(tablas)})")
     with engine.connect() as cx:
         version = cx.execute(text("select version_num from alembic_version")).scalar()
-        check(version == "0004_contrasenas", f"migración aplicada: {version}")
+        check(version == "0005_motivo_cuarentena", f"migración aplicada: {version}")
         nuevas = ["phone_verifications", "subscriptions", "creator_earnings", "content_reports", "page_comments", "review_likes",
                   "curated_list_reactions", "reading_shelves", "author_follows", "digital_volumes", "volume_purchases"]
         vacias = [t for t in nuevas if cx.execute(text(f'select count(*) from "{t}"')).scalar() == 0]

@@ -23,6 +23,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 | Rama | Qué trae |
 | :--- | :--- |
 | `feat/dev1-hu03-hu08-hu36` | Cambiar y recuperar la contraseña (web y App), contraseña temporal en SA5, puntaje del torneo en W6, revisión de votos en cuarentena en SA3 |
+| `feat/dev2-must-backend` | Backend de los Must de Abraham: puntaje oficial automático y ranking de M3 por puntaje (HU-21), antifraude del voto (HU-23), portada (HU-12/13), subida de capítulos con `media.py` e ilustraciones de novela (HU-14/15/16) y comentarios por página (HU-20) |
 | `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo; la revisa Sofía) |
 
 ---
@@ -162,7 +163,7 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **14 suites con 555 comprobaciones**.
+  Al corte pasan **16 suites con 632 comprobaciones**.
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
 ### 3.5 La demo del pitch
@@ -195,13 +196,13 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 | HU-05 | M10 | **Listo** | Billetera, paquetes de Tokens, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Tokens si se compra en la web, recibos con folio | Pasarela de pago real |
 | HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Tokens (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
 | HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no. El SuperAdmin también puede cerrarla en SA1 al llegar a la meta | — |
-| HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass y desglose del puntaje del torneo (40/35/15/10, posición en la liga, mínimo de lectores) | Que el puntaje se recalcule solo (tarea de Abraham en HU-21) |
+| HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass y desglose del puntaje del torneo (40/35/15/10, posición en la liga, mínimo de lectores); la retención que se muestra es la ajustada que entra al puntaje | — |
 | HU-09 | W6 | **Listo** | Retiro a banco local: KYC verificado, mínimo $25, no más que el saldo | — |
 | HU-10 | W1 | **Listo** | Landing con top del torneo en vivo, preventas, vista previa con candado, QR real, detección de celular | Enlaces reales a las tiendas (hoy dice "beta cerrada") |
 | HU-11 | M10 | **Listo** | Pase MangaLa (lector) y Mangala Pro (autor): suscribir, cancelar (sigue hasta fin de periodo), vencimiento | Cobro recurrente real |
 | HU-34 | SA1 | **Listo** | Ingresos reales, comisiones, retiros con transiciones válidas y **todas** las preventas con su avance y su botón de cierre (imprenta o reembolso) | — |
 | HU-35 | SA2 | **Listo** | Cola de reportes (ocultar/mantener con motivo), moderación de obras, categorías y #Tags validados | — |
-| HU-36 | SA3 | **Listo** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa, Top 3 con insignias Cazatalentos y revisión de votos en cuarentena (aceptar o rechazar con motivo) | — (la detección que pone votos en cuarentena es de Abraham, HU-23) |
+| HU-36 | SA3 | **Listo** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa, Top 3 con insignias Cazatalentos y revisión de votos en cuarentena con su motivo (aceptar o rechazar con motivo) | — |
 | HU-37 | SA4 | **Listo** | Precios, comisiones, paquetes y tasa de cambio validados y auditados | — |
 | HU-38 | SA5 | **Listo** | Cola KYC (aprobar con requisitos, rechazar con motivo), alta de lectores/SuperAdmins sin contraseña por defecto, suspender/reactivar/borrar con auto-protección, bitácora | — |
 
@@ -209,8 +210,8 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-12 / HU-13 | W4 | **Parcial** | Crear obra con formato, clasificación (sin `+18`), categoría y #Tags; entra **En Revisión** | Subir la portada: hoy solo se ve en el navegador y no se guarda (backend: endpoint con `media.py` tipo `cover`; web: enviarla) |
-| HU-14 / HU-15 / HU-16 | W5A | **Listo** | Subida de páginas, PDF rechazado, conversión a WebP, sello SHA-256, simulador móvil | Backend: pasar la subida a `media.py` para tener límites de tamaño. Editor de novela ligera (W5B), si entra en el alcance |
+| HU-12 / HU-13 | W4 | **Parcial** | Crear obra con formato, clasificación (sin `+18`), categoría y #Tags; entra **En Revisión**. Backend de la portada: `POST /api/works/{id}/cover` (8 MB, WebP de 1200 px, borra la anterior, queda en la bitácora) | Web: enviar la portada con `uploadWorkCover` (hoy solo se ve en el navegador) |
+| HU-14 / HU-15 / HU-16 | W5A | **Listo** | Subida de 1 a 60 páginas por `media.py` (15 MB por página, solo JPG/PNG/WebP, sin metadatos, PDF rechazado), WebP, sello SHA-256, aviso de doble página, simulador móvil. Las páginas de webtoon se limitan por ancho (1600 px). Si una página falla no quedan archivos sueltos; número de capítulo repetido → 409. Ilustraciones para novela: `POST /api/works/{id}/illustrations` devuelve el Markdown | Editor de novela ligera (W5B) con ilustraciones (`uploadNovelIllustration`) |
 | HU-24 / HU-25 | W3 | **Parcial** | Embudo de retención página por página del último capítulo con alerta de caída; solo lo ven el autor, el co-autor y el SuperAdmin | Los porcentajes vienen de la semilla: calcularlos con la telemetría real de la App |
 | HU-26 | W7 | **Parcial** | *Smart Split* 50/50 o 60/40 y pausa ética (*Hiatus*) | Crear y editar términos del glosario (hoy solo se leen) |
 
@@ -221,10 +222,10 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 | HU-17 | M2 | **Listo** | "Seguir leyendo" desde la telemetría y obras publicadas | — |
 | HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
 | HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
-| HU-20 | M5A | **Falta** | Backend: contenido del capítulo y telemetría listos (con upsert, validaciones estrictas y candado +16) | Pantalla del lector con datos reales (hoy es demo) y comentarios por página (sin endpoint aún) |
-| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament` | Puntaje ponderado oficial 40/35/15/10 como tarea en `jobs.py`; botón de inscripción en W4 (Hugo); cupo restante en la pantalla M3 (Sofía) |
+| HU-20 | M5A | **Parcial** | Backend: contenido del capítulo y telemetría (con upsert, validaciones estrictas y candado +16). Comentarios por página: leer con contador por página, escribir (500 caracteres, 20 cada 10 min, mismos candados que leer), borrar el propio, reportar y vista del autor | Pantalla del lector con datos reales (hoy es demo) y los comentarios (`getPageComments`, `postPageComment`, `deletePageComment`); en W5, reportar comentarios (Hugo) |
+| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra | Botón de inscripción en W4 (Hugo); cupo restante en la pantalla M3 (Sofía) |
 | HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
-| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico | Antifraude: 1 voto por dispositivo al mes, cuarentena de ráfagas desde una misma IP (`is_quarantined`) y exigir teléfono verificado o antigüedad; pantalla de voto real en la App (hoy demo) |
+| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono | Pantalla de voto real en la App (hoy demo), con el mensaje de `vote_quarantined` |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
 | HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
@@ -250,13 +251,11 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
   (GitHub Pro) y borrar en GitHub las ramas ya fusionadas.
 
 ### Abraham (Dev 2, backend) — en orden
+Sus **Must** (HU-12/13, HU-14/15/16, HU-20, HU-21 y HU-23) quedaron hechos en la rama `feat/dev2-must-backend`
+(sección 4). Falta:
+
 | HU | Vista | Prioridad | Qué falta |
 | :--- | :--- | :--- | :--- |
-| HU-21 | M3 | Must | Puntaje oficial 40/35/15/10 como tarea automática (`jobs.py`), con el umbral de 30 lectores verificados |
-| HU-23 | M6 | Must | Antifraude: 1 voto por dispositivo al mes, cuarentena de ráfagas desde una misma IP (contrato en [`backend/README.md`](../backend/README.md), sección 6) y exigir teléfono verificado o antigüedad |
-| HU-12/13 | W4 | Must | Subir la portada con `media.py` (tipo `cover`) |
-| HU-14/15/16 | W5A/W5B | Must | Pasar la subida de capítulos a `media.py`; ilustraciones dentro de la novela |
-| HU-20 | M5A | Must | Comentarios por página |
 | HU-24/25 | W3 | Should | Calcular la retención con la telemetría real |
 | HU-28, 29, 31 | M7, M8 | Should | "Me gusta" a reseñas, listas curadas, elegir el Top 4 y estanterías (`community_router.py`) |
 | HU-32 | M9 | Could | Perfil público del autor y seguir autores |
@@ -270,17 +269,17 @@ Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](
 | HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
 | :--- | :--- | :--- | :--- | :--- |
 | HU-21 | W4 | Must | Botón para inscribir una obra publicada en un torneo (`POST /api/works/{id}/enroll`). El interruptor "Inscribir en torneo" de W4 hoy no hace nada | Ya |
-| HU-14/15/16 | W5B | Must | Editor de novela ligera con formato e ilustraciones (hoy W5A tiene un cuadro de texto simple) | Ya el texto; las ilustraciones esperan a Abraham |
-| HU-12/13 | W4 | Must | Enviar la portada | Cuando exista el endpoint |
+| HU-14/15/16 | W5B | Must | Editor de novela ligera con formato e ilustraciones (hoy W5A tiene un cuadro de texto simple). La ilustración se sube con `uploadNovelIllustration` y se pega su `markdown` en el texto | Ya |
+| HU-12/13 | W4 | Must | Enviar la portada con `uploadWorkCover` después de crear la obra | Ya |
+| HU-20 | W5 | Must | Comentarios de los lectores en sus obras (`fetchAuthorWorkComments`) con botón para reportarlos (`POST /api/reports`, `target_type: PAGE_COMMENT`) | Ya |
 | HU-26 | W7 | Could | Formulario del glosario | Cuando exista el endpoint |
-| HU-20 | W5 | Must | Botón para reportar comentarios de lectores (`POST /api/reports`) | Cuando existan los comentarios |
 
 ### Sofía (frontend móvil)
 | HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-20 | M5A | Must | Lector con el capítulo real (`getChapter`) y telemetría al leer (`sendReadingTelemetry`) | Ya |
+| HU-20 | M5A | Must | Lector con el capítulo real (`getChapter`), telemetría al leer (`sendReadingTelemetry`) y comentarios por página con interruptor para ocultarlos y *spoiler-blur* (`getPageComments`, `postPageComment`, `deletePageComment`, reportar con `reportContent`) | Ya |
 | HU-22 | M5A/M5B | Must | Ajustes del lector (tema, letra, interlineado con `updateMe`) aplicados al leer | Ya |
-| HU-23 | M6 | Must | Pantalla de voto real (`castVerifiedVote`), mostrando los mensajes del servidor (cupo, ya votaste) | Ya |
+| HU-23 | M6 | Must | Pantalla de voto real (`castVerifiedVote`, ya manda la huella del teléfono), mostrando los mensajes del servidor (cupo, ya votaste, mismo dispositivo) y el `detail` cuando el voto queda en revisión (`status: vote_quarantined`) | Ya |
 | HU-21 | M3 | Must | Mostrar los votos que le quedan al lector en el mes (`user_vote_status` de `getTournament`) | Ya |
 | HU-18 | M2 | Must | Carrusel de nuevos talentos (*Boost 48h*) y top del torneo | Ya |
 | HU-19 | M4 | Must | Tienda de merch en la ficha (`getWork` trae `merch_items`; `checkout` con `MERCH`) | Ya |
@@ -302,8 +301,9 @@ También: revisar el PR de la paleta crema.
 - **Sin respaldos automáticos** de la base de datos ni de las imágenes todavía.
 - **`sofia_sv` no se puede aprobar en SA5** porque en la semilla nunca confirmó su teléfono. Es a propósito: para
   probar la aprobación, activa un Estudio nuevo (3.2 B).
-- **El ranking de M3 y el de la landing difieren:** M3 ordena por votos y la landing por puntaje oficial, hasta que
-  exista el cálculo del puntaje.
+- **Huella del dispositivo:** la App crea un identificador al azar la primera vez y lo guarda en el teléfono; si se
+  desinstala la App (Android) se crea otro. La IP y la antigüedad de la cuenta cubren el resto (HU-23).
+- **Comentarios sin "me gusta":** `likes_count` existe pero todavía no hay endpoint para dar "me gusta" (HU-28, Should).
 - **Swagger (`/docs`) no es público:** solo en tu computadora (3.4) o dentro del Raspberry Pi.
 - **Tareas automáticas:** corren dentro del backend cada pocos minutos (`MANGALA_JOBS=on`). Su estado está en
   `GET /api/admin/jobs` (con sesión de SuperAdmin).

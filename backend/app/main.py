@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, text
 from sqlmodel import Session, select
 
-from . import jobs
+from . import jobs, torneo  # noqa: F401  (torneo registra la tarea "puntajes_torneo")
 from .database import engine, get_session, init_db_and_seed
 from .models import User
 from .routers import (

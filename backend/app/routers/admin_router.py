@@ -837,6 +837,7 @@ def list_quarantined_votes(
             {
                 "vote_id": vote.id,
                 "status": "REJECTED" if vote.is_hidden_by_admin else "PENDING",
+                "reason": vote.quarantine_reason,
                 "voter": voter.username if voter else None,
                 "voter_created_at": voter.created_at if voter else None,
                 "work_id": vote.work_id,
@@ -899,9 +900,10 @@ def review_quarantined_vote(
                 ).with_for_update()
             ).first()
             if enrollment:
-                enrollment.verified_votes += 1
-                enrollment.verified_readers += 1
+                torneo.sumar_voto(enrollment, vote.stars)
                 session.add(enrollment)
+                session.flush()
+                torneo.actualizar_puntajes(session, tournament)
         action, severity, verb = "VOTE_QUARANTINE_ACCEPTED", "INFO", "aceptado"
     else:
         vote.is_hidden_by_admin = True
@@ -1034,6 +1036,8 @@ def declare_tournament_winner_and_open_presale(
     work.is_tournament_winner = True
     session.add_all([tournament, enrollment, work])
     # Top 3 con su posición final + insignias "Cazatalentos Oficial de [Obra]" (HU-07.2, DoD-4).
+    session.flush()
+    torneo.actualizar_puntajes(session, tournament)
     cazatalentos = torneo.otorgar_cazatalentos(session, tournament)
 
     presale = session.exec(select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)).first()
@@ -1109,6 +1113,8 @@ def review_tournament_enrollment(
 
     work = session.get(Work, work_id)
     session.add(enrollment)
+    session.flush()
+    torneo.actualizar_puntajes(session, tournament)  # el puntaje oficial se actualiza al instante
     _audit(session, admin, "TOURNAMENT_ENROLLMENT_REVIEWED",
            f"Torneo '{tournament.name}', obra '{work.title if work else work_id}': {', '.join(changes)}. Motivo: {reason}",
            severity="WARN" if enrollment.is_disqualified else "INFO")

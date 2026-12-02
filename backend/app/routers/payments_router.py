@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from .. import finance
+from .. import finance, torneo
 from ..auth import get_current_user
 from ..database import get_session
 from ..models import (
@@ -557,7 +557,7 @@ def get_creator_tournament_score(
         ).all()
         ranking = sorted(rivals, key=lambda e: (-e.final_score, -e.verified_votes, e.id))
         position = next((i for i, e in enumerate(ranking, start=1) if e.id == enrollment.id), None)
-        leader_votes = max((e.verified_votes for e in rivals), default=0)
+        leader_votes, mean_retention = torneo.estadisticas_edicion(rivals)
         entries.append(
             {
                 "tournament": {
@@ -571,6 +571,9 @@ def get_creator_tournament_score(
                     "leader_votes": leader_votes,
                     "votes_pct_of_leader": round(100 * enrollment.verified_votes / leader_votes, 1) if leader_votes else 0.0,
                     "retention_rate": round(enrollment.retention_rate, 1),
+                    # La que entra al puntaje (HU-21): promedio bayesiano con el mínimo de lectores del torneo.
+                    "retention_adjusted": round(
+                        torneo.retencion_ajustada(enrollment, mean_retention, tournament.min_verified_readers), 1),
                     "rating_avg": round(enrollment.rating_avg, 2),
                     "editorial_score": round(enrollment.editorial_score, 1),
                 },

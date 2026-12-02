@@ -235,6 +235,7 @@ def seed_v4(session: Session, hash_password, demo_password: str) -> None:
         status="ACTIVE",
         token_balance=40,
         bio="Me gustan las novelas ligeras de misterio.",
+        created_at=now - timedelta(days=30),
     )
     session.add(joven)
     session.commit()

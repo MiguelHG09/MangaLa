@@ -43,6 +43,7 @@ class Preset:
     max_side: int  # lado más largo después de reescalar
     square: bool = False  # recorta al centro en cuadrado (avatares)
     quality: int = 82
+    fit_width: bool = False  # tiras verticales (webtoon): max_side limita solo el ancho, el alto queda libre
 
 
 PRESETS: Dict[str, Preset] = {
@@ -51,7 +52,9 @@ PRESETS: Dict[str, Preset] = {
     "cover": Preset(max_bytes=8 * MB, max_side=1200),
     "panel_clip": Preset(max_bytes=8 * MB, max_side=1920),
     "page": Preset(max_bytes=15 * MB, max_side=2400, quality=85),
+    "strip": Preset(max_bytes=15 * MB, max_side=1600, quality=85, fit_width=True),  # páginas de webtoon
 }
+WEBP_MAX_SIDE = 16383  # límite del formato WebP
 
 
 @dataclass(frozen=True)
@@ -113,6 +116,11 @@ def save_image(raw: bytes, kind: str) -> SavedImage:
     img = img.convert("RGBA" if has_alpha else "RGB")
     if preset.square:
         img = ImageOps.fit(img, (preset.max_side, preset.max_side), method=Image.LANCZOS)
+    elif preset.fit_width:
+        if img.width > preset.max_side:
+            img = img.resize((preset.max_side, max(1, round(img.height * preset.max_side / img.width))), Image.LANCZOS)
+        if img.height > WEBP_MAX_SIDE:
+            bad(f"La tira mide más de {WEBP_MAX_SIDE} px de alto: córtala en varias páginas.")
     else:
         img.thumbnail((preset.max_side, preset.max_side), Image.LANCZOS)
 
