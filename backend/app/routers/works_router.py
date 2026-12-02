@@ -1,12 +1,14 @@
 import hashlib
 import os
 import re
+from datetime import datetime, timedelta
 from io import BytesIO
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from ..auth import get_current_user, get_optional_user
@@ -23,12 +25,14 @@ from ..models import (
     ReadingTelemetry,
     SmartSplitContract,
     Tag,
+    TournamentEdition,
     TournamentEnrollment,
     TournamentVote,
     User,
     Work,
     WorkTag,
 )
+from ..validation import audit, bad
 from ..visibility import (
     is_age_blocked,
     is_author_or_admin,
@@ -592,3 +596,116 @@ def get_work_reviews(
             }
         )
     return {"rating": rating_summary(session, work.id), "reviews": reviews}
+
+
+class EnrollWorkRequest(BaseModel):
+    tournament_id: int
+
+
+# Liga Novatos (HU-07.1, DoD-2): primera obra del autor o sus primeros 3 meses como Mangala.
+NOVATOS_DIAS_DESDE_ACTIVACION = 90
+
+
+def _cumple_liga_novatos(session: Session, work: Work) -> bool:
+    profile = session.get(MangalaProfile, work.author_profile_id)
+    if profile and profile.created_at >= datetime.utcnow() - timedelta(days=NOVATOS_DIAS_DESDE_ACTIVACION):
+        return True
+    obras_anteriores = session.exec(
+        select(func.count(Work.id)).where(
+            Work.author_profile_id == work.author_profile_id,
+            Work.id != work.id,
+            Work.moderation_status == "PUBLISHED",
+            Work.created_at < work.created_at,
+        )
+    ).one()
+    return obras_anteriores == 0
+
+
+@router.post("/{work_id}/enroll", status_code=status.HTTP_201_CREATED)
+def enroll_work_in_tournament(
+    work_id: int,
+    payload: EnrollWorkRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W4 / M3 (HU-21): Inscribe una obra publicada en una edición activa o programada del Torneo Mensual.
+    Valida autoría, estado publicado, compatibilidad de formato y reglas de liga.
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        raise HTTPException(status_code=404, detail="Obra no encontrada.")
+    exigir_autoria(work, current_user, session)
+
+    if work.moderation_status != "PUBLISHED":
+        bad("Solo las obras publicadas pueden inscribirse en el Torneo.", status.HTTP_400_BAD_REQUEST)
+
+    tournament = session.get(TournamentEdition, payload.tournament_id)
+    if not tournament:
+        bad("Torneo no encontrado.", status.HTTP_404_NOT_FOUND)
+
+    now = datetime.utcnow()
+    if tournament.status not in ("ACTIVE", "SCHEDULED"):
+        bad(f"El torneo no está abierto para inscripciones (estado: {tournament.status}).", status.HTTP_400_BAD_REQUEST)
+
+    if now >= tournament.genre_freeze_at:
+        bad("El periodo de inscripciones ha concluido (congelación de catálogo activa).", status.HTTP_400_BAD_REQUEST)
+
+    # Validar formato
+    if tournament.format != "ALL" and work.format != tournament.format:
+        bad(f"Esta edición del torneo es exclusiva para formato {tournament.format} (la obra es {work.format}).", status.HTTP_400_BAD_REQUEST)
+
+    # Validar reglas de liga (HU-07.1, DoD-2)
+    if work.is_tournament_winner:
+        bad("Esta obra ya ganó un Torneo Mensual: no puede volver a inscribirse.", status.HTTP_400_BAD_REQUEST)
+    if tournament.league == "NOVATOS":
+        if not _cumple_liga_novatos(session, work):
+            bad("La Liga Novatos es para la primera obra del autor o sus primeros 3 meses como Mangala.",
+                status.HTTP_400_BAD_REQUEST)
+    elif tournament.league == "SERIALIZADOS":
+        ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
+        if ch_count < 2 and work.format != "ONE_SHOT":
+            bad("Para competir en Liga Serializados la obra debe contar con al menos 2 capítulos.", status.HTTP_400_BAD_REQUEST)
+
+    # Validar que no esté ya inscrita
+    existing = session.exec(
+        select(TournamentEnrollment).where(
+            TournamentEnrollment.tournament_id == tournament.id,
+            TournamentEnrollment.work_id == work.id,
+        )
+    ).first()
+    if existing:
+        bad("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
+
+    enrollment = TournamentEnrollment(
+        tournament_id=tournament.id,
+        work_id=work.id,
+        verified_votes=0,
+        verified_readers=0,
+        retention_rate=0.0,
+        rating_avg=0.0,
+        editorial_score=0.0,
+        final_score=0.0,
+        enrolled_at=now,
+    )
+    session.add(enrollment)
+    audit(
+        session,
+        current_user.id,
+        "TOURNAMENT_WORK_ENROLLED",
+        f"Obra #{work.id} ('{work.title}') inscrita en Torneo #{tournament.id} ('{tournament.name}', Liga {tournament.league}).",
+    )
+    try:
+        session.commit()
+    except IntegrityError:
+        # Dos inscripciones simultáneas de la misma obra: la base deja pasar solo una.
+        session.rollback()
+        bad("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
+    session.refresh(enrollment)
+    return {
+        "status": "enrolled",
+        "tournament_id": tournament.id,
+        "work_id": work.id,
+        "enrollment": enrollment,
+    }
+

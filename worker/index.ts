@@ -35,6 +35,9 @@ export default {
     const peticion = new Request(destino.toString(), request);
     peticion.headers.set("X-Forwarded-Host", url.host);
     peticion.headers.set("X-Forwarded-Proto", "https");
+    // IP real del visitante para el antifraude del torneo (HU-23). CF-Connecting-IP lo pone Cloudflare y el
+    // cliente no lo puede falsificar; X-Real-IP se sobrescribe siempre para que nadie lo mande inventado.
+    peticion.headers.set("X-Real-IP", request.headers.get("CF-Connecting-IP") ?? "");
 
     let respuesta: Response;
     try {

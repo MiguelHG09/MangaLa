@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -43,6 +44,38 @@ PROOF_MIN_SECONDS = 45
 MAX_ACTIVE_SECONDS = 24 * 3600
 MAX_REVIEW_CHARS = 2000
 MAX_TIP_TOKENS = 1000
+MAX_FINGERPRINT_CHARS = 200
+
+
+def _monthly_vote_quota(session: Session, user: User, now: datetime) -> tuple:
+    """
+    Cupo mensual de votos (HU-23): VOTES_PER_MONTH + PASS_EXTRA_VOTES si tiene Pase MangaLa (ambos en SA4).
+    Devuelve (límite, usados en el mes). El mes se cuenta en UTC, igual que el calendario del torneo.
+    """
+    finance.refresh_subscriptions(session, user)
+    limit = int(finance.config(session, "VOTES_PER_MONTH"))
+    if user.has_mangala_pass:
+        limit += int(finance.config(session, "PASS_EXTRA_VOTES"))
+    month_start = datetime(now.year, now.month, 1)
+    used = session.exec(
+        select(func.count(TournamentVote.id)).where(
+            TournamentVote.user_id == user.id,
+            TournamentVote.created_at >= month_start,
+        )
+    ).one()
+    return limit, used
+
+
+def _client_ip(request: Request) -> Optional[str]:
+    """
+    IP real del lector (antifraude HU-23). En producción todo entra por el Worker de Cloudflare, que
+    escribe X-Real-IP con la IP que vio Cloudflare (CF-Connecting-IP): el celular no la puede falsificar.
+    X-Forwarded-For NO se usa: su primer valor lo puede escribir el propio cliente.
+    """
+    ip = (request.headers.get("x-real-ip") or request.headers.get("cf-connecting-ip") or "").strip()
+    if not ip and request.client:
+        ip = request.client.host or ""
+    return ip[:45] or None
 
 
 class TelemetryRequest(BaseModel):
@@ -61,6 +94,7 @@ class VoteRequest(BaseModel):
     review_text: str = ""
     has_spoilers: bool = False
     tip_tokens: int = 0
+    device_fingerprint: Optional[str] = None
 
 
 def _is_work_collaborator(session: Session, work: Work, user: User) -> bool:
@@ -116,6 +150,7 @@ def record_reading_telemetry(
     ).first()
     if telemetry is None:
         telemetry = ReadingTelemetry(user_id=current_user.id, chapter_id=chapter.id)
+    was_certified = bool(telemetry.proof_of_read_ok)
     telemetry.last_page_read = last_page
     telemetry.max_page_reached = max(telemetry.max_page_reached or 1, max_page)
     telemetry.total_pages = total_pages
@@ -126,6 +161,23 @@ def record_reading_telemetry(
     )
     telemetry.updated_at = datetime.utcnow()
     session.add(telemetry)
+    if telemetry.proof_of_read_ok and not was_certified:
+        # Primer capítulo certificado de este lector en esta obra: cuenta como una lectura verificada
+        # (works.verified_readers_count: "lecturas" en M7, Joyas Ocultas y la insignia Cazatalentos).
+        otro_certificado = session.exec(
+            select(ReadingTelemetry.id)
+            .join(Chapter, Chapter.id == ReadingTelemetry.chapter_id)
+            .where(
+                ReadingTelemetry.user_id == current_user.id,
+                Chapter.work_id == work.id,
+                ReadingTelemetry.chapter_id != chapter.id,
+                ReadingTelemetry.proof_of_read_ok == True,  # noqa: E712
+            )
+        ).first()
+        if not otro_certificado:
+            locked_work = session.exec(select(Work).where(Work.id == work.id).with_for_update()).one()
+            locked_work.verified_readers_count += 1
+            session.add(locked_work)
     session.commit()
     session.refresh(telemetry)
     return {
@@ -137,6 +189,7 @@ def record_reading_telemetry(
 @router.post("/vote")
 def cast_verified_vote(
     payload: VoteRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
@@ -145,12 +198,15 @@ def cast_verified_vote(
 
     El capítulo manda: `work_id` debe ser el de ese capítulo, la obra debe estar publicada y
     visible para el lector (candado +16) y el autor o co-autor no puede votar su propia obra.
+    Antifraude (HU-23): cupo mensual de votos (10 base + 3 con Pase MangaLa), 1 voto por obra
+    por edición de torneo, huella de dispositivo e IP, e insignia Cazatalentos (<100 votos).
     """
     stars = payload.stars
     if stars not in STAR_STEPS:
         bad("La calificación debe ir de 0.5 a 5.0 estrellas en pasos de 0.5.")
     review_text = optional_text(payload.review_text, "La reseña", MAX_REVIEW_CHARS)
     tip_tokens = int_range(payload.tip_tokens, "La propina", 0, MAX_TIP_TOKENS)
+    fingerprint = optional_text(payload.device_fingerprint, "La huella del dispositivo", MAX_FINGERPRINT_CHARS) or None
 
     chapter = session.get(Chapter, payload.chapter_id)
     work = session.get(Work, chapter.work_id) if chapter else None
@@ -196,9 +252,41 @@ def cast_verified_vote(
     if already_voted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya votaste por este capítulo.")
 
+    # Control de cupo mensual de votos (HU-23). La fila del lector queda bloqueada hasta el commit:
+    # dos votos simultáneos no pueden pasarse del cupo ni gastar dos veces el mismo saldo de la propina.
+    locked_user = finance.lock_user(session, current_user.id)
+    now = datetime.utcnow()
+    monthly_limit, used_votes = _monthly_vote_quota(session, locked_user, now)
+    if used_votes >= monthly_limit:
+        bad(
+            f"Has alcanzado el límite mensual de votos ({monthly_limit}). El cupo se renueva el primer día del próximo mes.",
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    # Vinculación al Torneo activo (HU-21 / HU-23): si la obra compite, máximo 1 voto por torneo.
+    active_enrollment = session.exec(
+        select(TournamentEnrollment)
+        .join(TournamentEdition, TournamentEnrollment.tournament_id == TournamentEdition.id)
+        .where(
+            TournamentEnrollment.work_id == work.id,
+            TournamentEdition.status == "ACTIVE",
+            TournamentEnrollment.is_disqualified == False,  # noqa: E712
+        )
+    ).first()
+
+    if active_enrollment:
+        already_voted_tournament = session.exec(
+            select(TournamentVote).where(
+                TournamentVote.user_id == current_user.id,
+                TournamentVote.work_id == work.id,
+                TournamentVote.tournament_id == active_enrollment.tournament_id,
+            )
+        ).first()
+        if already_voted_tournament:
+            bad("Ya emitiste tu voto para esta obra en la edición actual del Torneo.", status.HTTP_409_CONFLICT)
+
     if tip_tokens > 0:
         # Propina (HU-23): pasa por el motor financiero → 90 % del neto al autor (o a la dupla), 10 % plataforma.
-        locked_user = finance.lock_user(session, current_user.id)
         tip_platform_pct = finance.config(session, "PLATFORM_TIP_FEE_PCT")
         finance.spend_tokens(
             session, locked_user, tip_tokens, tx_type="AUTHOR_TIP", work=work,
@@ -212,14 +300,37 @@ def cast_verified_vote(
     locked_work.verified_votes_count += 1
     session.add(locked_work)
 
+    tournament_id = None
+    if active_enrollment:
+        tournament_id = active_enrollment.tournament_id
+        locked_enrollment = session.exec(
+            select(TournamentEnrollment)
+            .where(TournamentEnrollment.id == active_enrollment.id)
+            .with_for_update()
+        ).one()
+        locked_enrollment.verified_votes += 1
+        locked_enrollment.verified_readers += 1
+        session.add(locked_enrollment)
+
+    # Antifraude (HU-23): IP real y huella del dispositivo. views_at_vote = lecturas verificadas de la obra
+    # en este momento; la insignia Cazatalentos se entrega al cierre del torneo (app/torneo.py) si la obra
+    # queda en el Top 3 y tenía menos de 100 lecturas cuando el lector votó (HU-07.2, DoD-4).
+    client_ip = _client_ip(request)
+    views_at_vote = locked_work.verified_readers_count
+
     vote = TournamentVote(
         user_id=current_user.id,
         work_id=work.id,
         chapter_id=chapter.id,
+        tournament_id=tournament_id,
         stars=stars,
         review_text=review_text,
         has_spoilers=payload.has_spoilers,
         tip_tokens=tip_tokens,
+        device_fingerprint=fingerprint,
+        ip_address=client_ip,
+        views_at_vote=views_at_vote,
+        created_at=now,
     )
     session.add(vote)
     try:
@@ -227,12 +338,14 @@ def cast_verified_vote(
     except IntegrityError:
         # Voto simultáneo duplicado: la base lo rechaza y se deshace también la propina.
         session.rollback()
-        bad("Ya votaste por este capítulo.", status.HTTP_409_CONFLICT)
-    session.refresh(current_user)
+        bad("Ya votaste por este capítulo o por esta obra en el torneo actual.", status.HTTP_409_CONFLICT)
+    session.refresh(locked_user)
     return {
         "status": "vote_recorded",
         "work_verified_votes": locked_work.verified_votes_count,
-        "new_token_balance": current_user.token_balance,
+        "new_token_balance": locked_user.token_balance,
+        "monthly_votes_remaining": max(0, monthly_limit - (used_votes + 1)),
+        "tournament_id": tournament_id,
     }
 
 
@@ -242,9 +355,15 @@ def get_page_retention_funnel(
     current_user: Optional[User] = Depends(get_optional_user),
     session: Session = Depends(get_session),
 ):
-    """W3: Consulta directamente la tabla normalizada chapter_pages (01 a 18) desde PostgreSQL."""
+    """
+    W3: Embudo de retención página por página del último capítulo (tabla chapter_pages).
+    Es un dato del autor (y la base del Radar Editorial): solo lo ven el autor, el co-autor del
+    Smart Split y el SuperAdmin. A cualquier otro se le responde 404, como si la obra no existiera.
+    """
     work = session.get(Work, work_id)
-    if not work or not is_work_visible(work, current_user, session) or is_age_blocked(work, current_user):
+    if not work or current_user is None or not (
+        current_user.role == "SUPERADMIN" or _is_work_collaborator(session, work, current_user)
+    ):
         bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
     chapters = session.exec(
         select(Chapter).where(Chapter.work_id == work_id).order_by(Chapter.chapter_number.desc())
@@ -390,4 +509,18 @@ def get_current_tournament(
                 "ranking": ranking,
             }
         )
-    return {"phase": _tournament_phase(now), "editions": result}
+
+    user_vote_status = None
+    if current_user:
+        limit, used = _monthly_vote_quota(session, current_user, now)
+        user_vote_status = {
+            "monthly_limit": limit,
+            "monthly_used": used,
+            "monthly_remaining": max(0, limit - used),
+            "has_pass": current_user.has_mangala_pass,
+        }
+
+    response_data = {"phase": _tournament_phase(now), "editions": result}
+    if user_vote_status is not None:
+        response_data["user_vote_status"] = user_vote_status
+    return response_data

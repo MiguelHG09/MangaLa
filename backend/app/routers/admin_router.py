@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from .. import finance, jobs
+from .. import finance, jobs, torneo
 from ..auth import calculate_is_over_16, get_current_superadmin, hash_password
 from ..database import get_session
 from ..models import (
@@ -903,6 +903,8 @@ def declare_tournament_winner_and_open_presale(
     enrollment.is_winner = True
     work.is_tournament_winner = True
     session.add_all([tournament, enrollment, work])
+    # Top 3 con su posición final + insignias "Cazatalentos Oficial de [Obra]" (HU-07.2, DoD-4).
+    cazatalentos = torneo.otorgar_cazatalentos(session, tournament)
 
     presale = session.exec(select(PresaleCampaign).where(PresaleCampaign.work_id == work.id)).first()
     presale_existing = presale is not None
@@ -922,13 +924,14 @@ def declare_tournament_winner_and_open_presale(
     _audit(session, admin, "TOURNAMENT_WINNER_CERTIFIED",
            f"Obra '{work.title}' certificada ganadora del torneo '{tournament.name}'"
            + (" ANTES del cierre programado" if early else "")
-           + (". Ya tenía preventa abierta." if presale_existing else ". Preventa física abierta."),
+           + (". Ya tenía preventa abierta." if presale_existing else ". Preventa física abierta.")
+           + f" Insignias Cazatalentos entregadas: {cazatalentos}.",
            severity="WARN" if early else "INFO")
     session.commit()
     session.refresh(tournament)
     session.refresh(presale)
     return {"status": "winner_declared", "tournament": tournament, "work": work, "presale": presale,
-            "presale_existing": presale_existing, "early_close": early}
+            "presale_existing": presale_existing, "early_close": early, "cazatalentos_awarded": cazatalentos}
 
 
 @router.put("/tournaments/{tournament_id}/enrollments/{work_id}")

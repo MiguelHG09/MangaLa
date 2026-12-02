@@ -6,11 +6,12 @@ Reglas que se comprueban:
 - Solo se acepta para capítulos que el lector puede abrir (obra visible, candado +16, estreno desbloqueado).
 - El voto exige que el capítulo pertenezca a la obra, que la obra esté publicada, calificación válida,
   propina acotada, y no deja votar la obra propia ni votar dos veces.
-- La retención de W3 respeta la visibilidad de la obra.
+- La telemetría suma una lectura verificada a la obra la primera vez que el lector certifica un capítulo de ella.
+- La retención de W3 solo la ven el autor, el co-autor y el SuperAdmin.
 
 Se ejecuta desde backend/ con una base PostgreSQL nueva:  bash tests/run_all.sh
 """
-from tests.apoyo import auth, check, cliente, login, q, q1, terminar
+from tests.apoyo import ADMIN_PASSWORD, auth, check, cliente, login, q, q1, terminar
 
 with cliente() as c:
     M = auth(login(c, "marco_lector"))
@@ -19,10 +20,13 @@ with cliente() as c:
     C = auth(login(c, "carlos_hn"))
 
     # ---------- datos de la semilla ----------
+    uid_marco = q1("select id from users where username='marco_lector'")
     libre = q("""select ch.id, ch.work_id, u.username from chapters ch join works w on w.id=ch.work_id
                  join mangala_profiles mp on mp.id=w.author_profile_id join users u on u.id=mp.user_id
                  where w.moderation_status='PUBLISHED' and w.age_rating<>'PLUS_16' and ch.chapter_number=1
-                   and u.username not in ('marco_lector','joven_lector') order by w.id limit 1""")
+                   and u.username not in ('marco_lector','joven_lector')
+                   and not exists (select 1 from tournament_votes_and_reviews tvr where tvr.user_id=:u and tvr.work_id=w.id)
+                 order by w.id limit 1""", u=uid_marco)
     check(bool(libre), "semilla: hay un capítulo 1 publicado para probar")
     ch_libre, wk_libre, autor_libre = libre[0]
     otra_obra = q1("select id from works where id<>:w and moderation_status='PUBLISHED' order by id limit 1", w=wk_libre)
@@ -46,11 +50,19 @@ with cliente() as c:
     # ---------- telemetría: una fila por lector y capítulo ----------
     uid_marco = q1("select id from users where username='marco_lector'")
     q("delete from reading_telemetry where user_id=:u and chapter_id=:c", u=uid_marco, c=ch_libre)
+    lecturas = lambda: q1("select verified_readers_count from works where id=:w", w=wk_libre)
+    ya_certificado = q1("""select count(*) from reading_telemetry rt join chapters ch on ch.id=rt.chapter_id
+                           where rt.user_id=:u and ch.work_id=:w and rt.proof_of_read_ok""", u=uid_marco, w=wk_libre) > 0
+    lecturas_antes = lecturas()
     r = tele(M, ch_libre, last_page_read=4, max_page_reached=6, scroll_pct=40, active_seconds=20)
     check(r.status_code == 200 and r.json()["proof_of_read_ok"] is False, "telemetría: lectura corta no certifica")
+    check(lecturas() == lecturas_antes, "lecturas: una lectura corta no suma lectura verificada a la obra")
     r = tele(M, ch_libre, last_page_read=9, max_page_reached=9, scroll_pct=80, active_seconds=60)
     check(r.status_code == 200 and r.json()["proof_of_read_ok"] is True, "telemetría: 75 % y 45 s certifican la lectura")
+    check(lecturas() == lecturas_antes + (0 if ya_certificado else 1),
+          "lecturas: el primer capítulo certificado suma 1 lectura verificada a la obra (una por lector)")
     r = tele(M, ch_libre, last_page_read=2, max_page_reached=2, scroll_pct=10, active_seconds=5)
+    check(lecturas() == lecturas_antes + (0 if ya_certificado else 1), "lecturas: volver a enviar progreso no vuelve a sumar")
     fila = q("select count(*), max(scroll_pct), max(active_seconds), bool_and(proof_of_read_ok), max(max_page_reached), max(last_page_read) "
              "from reading_telemetry where user_id=:u and chapter_id=:c", u=uid_marco, c=ch_libre)[0]
     check(fila[0] == 1, "telemetría: una sola fila por lector y capítulo")
@@ -88,7 +100,12 @@ with cliente() as c:
             check(c.get(f"/api/reader/retention/{wk_rev}", headers=C).status_code == 200, "retención: el autor ve su obra en revisión")
 
     # ---------- retención ----------
-    check(c.get(f"/api/reader/retention/{wk_libre}").status_code == 200, "retención: obra publicada responde sin sesión")
+    check(c.get(f"/api/reader/retention/{wk_libre}").status_code == 404, "retención: sin sesión no se ve (dato del autor) → 404")
+    check(c.get(f"/api/reader/retention/{wk_libre}", headers=M).status_code == 404, "retención: un lector no la ve → 404")
+    AUT = auth(login(c, autor_libre))
+    check(c.get(f"/api/reader/retention/{wk_libre}", headers=AUT).status_code == 200, "retención: el autor sí la ve")
+    ADM = auth(login(c, "admin", ADMIN_PASSWORD))
+    check(c.get(f"/api/reader/retention/{wk_libre}", headers=ADM).status_code == 200, "retención: el SuperAdmin sí la ve")
     check(c.get("/api/reader/retention/99999999").status_code == 404, "retención: obra inexistente → 404")
 
     # ---------- voto: validaciones ----------
