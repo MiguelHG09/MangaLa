@@ -194,10 +194,10 @@ docker compose up -d db backend
 | HU-17 | M2 | **Listo** | "Seguir leyendo" desde la telemetría y obras publicadas | — |
 | HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
 | HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
-| HU-20 | M5A | **Falta** | Backend: contenido del capítulo y telemetría listos | Pantalla del lector con datos reales (hoy es demo) y comentarios por página (sin endpoint aún) |
+| HU-20 | M5A | **Falta** | Backend: contenido del capítulo y telemetría listos (con upsert, validaciones estrictas y candado +16) | Pantalla del lector con datos reales (hoy es demo) y comentarios por página (sin endpoint aún) |
 | HU-21 | M3 | **Parcial** | Ranking real por liga y fase del mes (clasificatoria, finalistas, auditoría) | Ordenar por el puntaje oficial (hoy por votos; la landing ya usa el puntaje) y mostrar los votos que le quedan al lector en el mes |
 | HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
-| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), capítulo desbloqueado, un voto por capítulo, propina 90/10 | Vincular el voto al torneo y a la inscripción, antifraude (dispositivo, IP, cuarentena, cupo mensual), puntaje oficial 40/35/15/10, insignia Cazatalentos, inscripción de obras en torneos; pantalla de voto real (hoy demo) |
+| HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), capítulo desbloqueado, un voto por capítulo, propina 90/10, sin autovoto, validación estricta de obra y contador atómico | Vincular el voto al torneo y a la inscripción, antifraude (dispositivo, IP, cuarentena, cupo mensual), puntaje oficial 40/35/15/10, insignia Cazatalentos, inscripción de obras en torneos; pantalla de voto real (hoy demo) |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
 | HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
