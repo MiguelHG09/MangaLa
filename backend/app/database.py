@@ -632,14 +632,14 @@ def init_db_and_seed():
                 config_key="CHAPTER_UNLOCK_TOKENS",
                 numeric_value=15,
                 unit="TOKENS",
-                description="Costo estándar en Tokens para desbloquear un capítulo de estreno y habilitar voto.",
+                description="Costo estándar en Plumas para desbloquear un capítulo de estreno y habilitar voto.",
                 updated_by_admin_id=user_admin.id,
             ),
             PlatformPricingConfig(
                 config_key="DIGITAL_VOLUME_TOKENS",
                 numeric_value=120,
                 unit="TOKENS",
-                description="Precio en Tokens de un Tomo Digital Compilado (Capítulos 1-8 + Bocetos).",
+                description="Precio en Plumas de un Tomo Digital Compilado (Capítulos 1-8 + Bocetos).",
                 updated_by_admin_id=user_admin.id,
             ),
             PlatformPricingConfig(
@@ -667,7 +667,7 @@ def init_db_and_seed():
                 config_key="MANGALA_PASS_USD",
                 numeric_value=2.99,
                 unit="USD",
-                description="Suscripción mensual MangaLa Pass (incluye 80 Tokens + Bóveda Offline AES-256).",
+                description="Suscripción mensual MangaLa Pass (incluye 80 Plumas + Bóveda Offline AES-256).",
                 updated_by_admin_id=user_admin.id,
             ),
             PlatformPricingConfig(
@@ -775,12 +775,12 @@ def init_db_and_seed():
         session.commit()
 
         # ======================================================================
-        # 10. PAQUETES DE TOKENS, PRE-ORDEN Y MERCH OFICIAL (M10, M4, W6, SA4)
+        # 10. PAQUETES DE PLUMAS, PRE-ORDEN Y MERCH OFICIAL (M10, M4, W6, SA4)
         # ======================================================================
         packages = [
             TokenPackage(
                 code="STARTER_60",
-                name="Paquete Inicial — 60 Tokens",
+                name="Paquete Inicial — 60 Plumas",
                 base_tokens=60,
                 bonus_tokens=0,
                 price_usd=1.99,
@@ -788,7 +788,7 @@ def init_db_and_seed():
             ),
             TokenPackage(
                 code="POPULAR_200",
-                name="Paquete Popular — 200 Tokens (+20 Bono)",
+                name="Paquete Popular — 200 Plumas (+20 Bono)",
                 base_tokens=200,
                 bonus_tokens=20,
                 price_usd=4.99,
@@ -796,7 +796,7 @@ def init_db_and_seed():
             ),
             TokenPackage(
                 code="PRO_500",
-                name="Cofre Mangala — 500 Tokens (+80 Bono)",
+                name="Cofre Mangala — 500 Plumas (+80 Bono)",
                 base_tokens=500,
                 bonus_tokens=80,
                 price_usd=9.99,
@@ -864,7 +864,7 @@ def init_db_and_seed():
                     tx_type="TOPUP_PURCHASE",
                     tokens_delta=220,
                     balance_after=285,
-                    description="Recarga Paquete Popular (200 + 20 Tokens Bono)",
+                    description="Recarga Paquete Popular (200 + 20 Plumas Bono)",
                 ),
                 TokenLedger(
                     user_id=user_prueba.id,
@@ -874,7 +874,7 @@ def init_db_and_seed():
                     related_work_id=work_nahual.id,
                     related_chapter_id=chapters[3].id,
                     creator_net_share_pct=70,
-                    description="Desbloqueo Cap. 4 — El Último Nahual (15 Tokens)",
+                    description="Desbloqueo Cap. 4 — El Último Nahual (15 Plumas)",
                 ),
                 TokenLedger(
                     user_id=user_prueba.id,
@@ -884,7 +884,7 @@ def init_db_and_seed():
                     related_work_id=work_nahual.id,
                     related_chapter_id=chapters[3].id,
                     creator_net_share_pct=90,
-                    description="Propina directa al autor en Cap. 4 (20 Tokens)",
+                    description="Propina directa al autor en Cap. 4 (20 Plumas)",
                 ),
             ]
         )
@@ -991,7 +991,7 @@ def init_db_and_seed():
                 CommerceOrderItem(
                     order_id=order_tokens.id,
                     item_type="TOKEN_PACK",
-                    description="Cofre Mangala — 500 Tokens (+80 Bono)",
+                    description="Cofre Mangala — 500 Plumas (+80 Bono)",
                     quantity=1,
                     unit_price_usd=9.99,
                 ),

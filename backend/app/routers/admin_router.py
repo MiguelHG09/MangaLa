@@ -41,7 +41,7 @@ from .auth_router import MIN_AGE, USERNAME_RE, set_new_password, validate_passwo
 
 router = APIRouter(
     prefix="/api/admin",
-    tags=["5. Consola SuperAdmin (SA1 Ingresos, SA2 Moderación/Tags, SA3 Torneos, SA4 Precios Tokens, SA5 Seguridad)"],
+    tags=["5. Consola SuperAdmin (SA1 Ingresos, SA2 Moderación/Tags, SA3 Torneos, SA4 Precios Plumas, SA5 Seguridad)"],
 )
 
 
@@ -188,7 +188,7 @@ def _guard_target(admin: User, target: User, action: str) -> None:
 # ==============================================================================
 # Cada fila del desglose: (fuente en creator_earnings, título, regla de reparto)
 REVENUE_STREAMS = [
-    ("CHAPTER_UNLOCK", "Desbloqueo de capítulos con Tokens", "70% Mangala / 30% Plataforma"),
+    ("CHAPTER_UNLOCK", "Desbloqueo de capítulos con Plumas", "70% Mangala / 30% Plataforma"),
     ("TIP", "Propinas directas en votos", "90% Mangala / 10% Plataforma"),
     ("PRESALE", "Balam Escrow — Preventa de tomos físicos", "90% Mangala / 10% Plataforma"),
     ("DIGITAL_VOLUME", "Tomos digitales", "70% Mangala / 30% Plataforma"),
@@ -1124,14 +1124,14 @@ def review_tournament_enrollment(
 
 
 # ==============================================================================
-# SA4 — MOTOR DE PRECIOS DE TOKENS, PAQUETES Y COMISIONES
+# SA4 — MOTOR DE PRECIOS DE PLUMAS, PAQUETES Y COMISIONES
 # ==============================================================================
 @router.get("/pricing")
 def get_pricing_and_token_packages(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA4: Obtiene todos los parámetros de precios en Tokens/USD/Comisiones y los paquetes de recarga."""
+    """SA4: Obtiene todos los parámetros de precios en Plumas/USD/Comisiones y los paquetes de recarga."""
     return {
         "pricing_configs": session.exec(
             select(PlatformPricingConfig).order_by(PlatformPricingConfig.id)
@@ -1148,7 +1148,7 @@ def update_pricing_configs(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA4: Actualiza en caliente los precios por Tokens (desbloqueo de capítulo, tomo digital, propina, tasa HNL, etc.)."""
+    """SA4: Actualiza en caliente los precios por Plumas (desbloqueo de capítulo, tomo digital, propina, tasa HNL, etc.)."""
     updated = []
     for item in payload.items:
         cfg = session.exec(
@@ -1157,13 +1157,13 @@ def update_pricing_configs(
             )
         ).first()
         if cfg:
-            # Validaciones: nada negativo, porcentajes de 0 a 100, precios en Tokens enteros y mayores que cero.
+            # Validaciones: nada negativo, porcentajes de 0 a 100, precios en Plumas enteros y mayores que cero.
             if item.numeric_value < 0:
                 raise HTTPException(status_code=400, detail=f"{item.config_key} no puede ser negativo.")
             if cfg.unit == "PCT" and item.numeric_value > 100:
                 raise HTTPException(status_code=400, detail=f"{item.config_key} es un porcentaje (0 a 100).")
             if cfg.unit == "TOKENS" and (item.numeric_value < 1 or item.numeric_value != int(item.numeric_value)):
-                raise HTTPException(status_code=400, detail=f"{item.config_key} debe ser un número entero de Tokens mayor que cero.")
+                raise HTTPException(status_code=400, detail=f"{item.config_key} debe ser un número entero de Plumas mayor que cero.")
             if item.config_key in ("EXCHANGE_RATE_HNL", "TOKEN_VALUE_USD") and item.numeric_value <= 0:
                 raise HTTPException(status_code=400, detail=f"{item.config_key} debe ser mayor que cero.")
             cfg.numeric_value = item.numeric_value
@@ -1192,7 +1192,7 @@ def update_pricing_configs(
             actor_user_id=admin.id,
             action="PRICING_UPDATED",
             severity="INFO",
-            details=f"SuperAdmin actualizó {len(updated)} parámetros económicos de Tokens y comisiones.",
+            details=f"SuperAdmin actualizó {len(updated)} parámetros económicos de Plumas y comisiones.",
         )
     )
     session.commit()
@@ -1206,14 +1206,14 @@ def update_token_package(
     admin: User = Depends(get_current_superadmin),
     session: Session = Depends(get_session),
 ):
-    """SA4: Modifica los Tokens base, Tokens de bono o el precio en USD de un paquete de recarga."""
+    """SA4: Modifica las Plumas base, Plumas de bono o el precio en USD de un paquete de recarga."""
     pkg = session.get(TokenPackage, package_id)
     if not pkg:
-        raise HTTPException(status_code=404, detail="Paquete de Tokens no encontrado.")
+        raise HTTPException(status_code=404, detail="Paquete de Plumas no encontrado.")
     if payload.base_tokens < 1 or payload.bonus_tokens < 0 or payload.price_usd <= 0 or not payload.name.strip():
         raise HTTPException(
             status_code=400,
-            detail="El paquete necesita nombre, al menos 1 Token base, bono de 0 o más y precio mayor que cero.",
+            detail="El paquete necesita nombre, al menos 1 Pluma base, bono de 0 o más y precio mayor que cero.",
         )
 
     session.add(
@@ -1221,8 +1221,8 @@ def update_token_package(
             actor_user_id=admin.id,
             action="TOKEN_PACKAGE_UPDATED",
             severity="INFO",
-            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a {finance.lempiras(session, pkg.price_usd)} -> "
-                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a {finance.lempiras(session, payload.price_usd)}.",
+            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Plumas a {finance.lempiras(session, pkg.price_usd)} -> "
+                    f"{payload.base_tokens}+{payload.bonus_tokens} Plumas a {finance.lempiras(session, payload.price_usd)}.",
         )
     )
     pkg.name = payload.name
@@ -1316,7 +1316,7 @@ def admin_create_user(
     if not session.get(Country, country_code):
         _bad("País no disponible. Elige uno de Centroamérica.")
     if not 0 <= payload.token_balance <= ADMIN_GRANT_MAX_TOKENS:
-        _bad(f"Los Tokens iniciales deben estar entre 0 y {ADMIN_GRANT_MAX_TOKENS}.")
+        _bad(f"Las Plumas iniciales deben estar entre 0 y {ADMIN_GRANT_MAX_TOKENS}.")
 
     existing = session.exec(
         select(User).where((func.lower(User.username) == username.lower()) | (func.lower(User.email) == email))
@@ -1344,12 +1344,12 @@ def admin_create_user(
         _bad("El usuario o correo electrónico ya existe.", status.HTTP_409_CONFLICT)
 
     if payload.token_balance > 0:
-        # Los Tokens tienen valor: quedan en el libro de Tokens como regalo del SuperAdmin.
+        # Las Plumas tienen valor: quedan en el libro de Plumas como regalo del SuperAdmin.
         finance.add_tokens(session, user, payload.token_balance, tx_type="ADMIN_GRANT",
-                           description=f"Tokens iniciales asignados por @{admin.username} desde Seguridad y Usuarios")
+                           description=f"Plumas iniciales asignadas por @{admin.username} desde Seguridad y Usuarios")
     _audit(session, admin, "USER_CREATED",
            f"SuperAdmin creó la cuenta @{user.username} con rol {user.role}"
-           + (f" y {payload.token_balance} Tokens iniciales." if payload.token_balance else "."),
+           + (f" y {payload.token_balance} Plumas iniciales." if payload.token_balance else "."),
            target_user_id=user.id, severity="CRITICAL" if role == "SUPERADMIN" else "INFO")
     session.commit()
     session.refresh(user)

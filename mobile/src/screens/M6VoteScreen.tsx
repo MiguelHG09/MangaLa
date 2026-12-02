@@ -106,9 +106,9 @@ export default function M6VoteScreen() {
           <Text style={ui.body}>
             {quarantined
               ? result.detail
-              : `Tu voto ya cuenta para ${data.work.title}${tip ? ` y le dejaste ${tip} tokens de propina a su autor` : ""}.`}
+              : `Tu voto ya cuenta para ${data.work.title}${tip ? ` y le dejaste ${tip} plumas de propina a su autor` : ""}.`}
           </Text>
-          {remaining !== null ? <Text style={ui.muted}>Te quedan {remaining} votos este mes · Saldo: {result.new_token_balance} tokens.</Text> : null}
+          {remaining !== null ? <Text style={ui.muted}>Te quedan {remaining} votos este mes · Saldo: {result.new_token_balance} plumas.</Text> : null}
         </View>
         <TouchableOpacity style={ui.btnAccent} onPress={() => router.replace("/tournament")}>
           <Text style={ui.btnAccentText}>Ver el ranking</Text>
@@ -166,7 +166,7 @@ export default function M6VoteScreen() {
 
       <View style={ui.card}>
         <Text style={ui.h2}>Propina para el autor</Text>
-        <Text style={ui.muted}>El 90 % le llega directo. Tienes {tokenBalance} tokens.</Text>
+        <Text style={ui.muted}>El 90 % le llega directo. Tienes {tokenBalance} plumas.</Text>
         <View style={ui.row}>
           {TIPS.map((value) => (
             <TouchableOpacity
@@ -175,7 +175,7 @@ export default function M6VoteScreen() {
               disabled={value > tokenBalance}
               onPress={() => setTip(value)}
             >
-              <Text style={[ui.chipText, tip === value && ui.chipTextActive]}>{value ? `${value} tokens` : "Sin propina"}</Text>
+              <Text style={[ui.chipText, tip === value && ui.chipTextActive]}>{value ? `${value} plumas` : "Sin propina"}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -193,7 +193,7 @@ export default function M6VoteScreen() {
       ) : null}
 
       <TouchableOpacity style={[ui.btnAccent, busy && ui.btnDisabled]} disabled={busy} onPress={() => void submit()}>
-        <Text style={ui.btnAccentText}>{busy ? "Enviando…" : tip ? `Votar y dar ${tip} tokens` : "Emitir mi voto"}</Text>
+        <Text style={ui.btnAccentText}>{busy ? "Enviando…" : tip ? `Votar y dar ${tip} plumas` : "Emitir mi voto"}</Text>
       </TouchableOpacity>
     </ScrollView>
   );

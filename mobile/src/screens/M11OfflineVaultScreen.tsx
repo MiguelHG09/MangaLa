@@ -21,7 +21,7 @@ export default function M11OfflineVaultScreen() {
 
       <View style={ui.card}>
         <Text style={ui.h2}>Tomo digital compilado #1 (Caps. 1–8 + bocetos)</Text>
-        <Text style={ui.muted}>120 Tokens · 70 % de regalía neta directa al Mangala</Text>
+        <Text style={ui.muted}>120 Plumas · 70 % de regalía neta directa al Mangala</Text>
         <TouchableOpacity style={ui.btnAccent} onPress={() => router.push("/wallet")}>
           <Text style={ui.btnAccentText}>Ver mi billetera</Text>
         </TouchableOpacity>

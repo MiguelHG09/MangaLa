@@ -1,6 +1,6 @@
 /**
  * M4 · Ficha de obra — HU-06, HU-07, HU-19 (GET /api/works/{id}).
- * Capítulos con su estado (gratis / desbloqueado / costo en Tokens), desbloqueo real con Tokens,
+ * Capítulos con su estado (gratis / desbloqueado / costo en Plumas), desbloqueo real con Plumas,
  * calificación con histograma y barra de preventa física (Balam Escrow).
  */
 import { router, useLocalSearchParams } from "expo-router";
@@ -100,7 +100,7 @@ export default function M4WorkDetailScreen() {
       if (e instanceof ApiError && e.status === 402) {
         Alert.alert("Saldo insuficiente", message, [
           { text: "Cancelar", style: "cancel" },
-          { text: "Recargar Tokens", onPress: () => router.push("/wallet") },
+          { text: "Recargar Plumas", onPress: () => router.push("/wallet") },
         ]);
       } else {
         Alert.alert("No se pudo desbloquear", message);
@@ -114,7 +114,7 @@ export default function M4WorkDetailScreen() {
     if (chapter.is_unlocked) return openChapter(chapter);
     Alert.alert(
       `Cap. ${chapter.chapter_number} · Estreno`,
-      `Desbloquéalo con ${chapter.token_cost} Tokens (tienes ${tokenBalance}). El 70 % va directo al autor.`,
+      `Desbloquéalo con ${chapter.token_cost} Plumas (tienes ${tokenBalance}). El 70 % va directo al autor.`,
       [
         { text: "Cancelar", style: "cancel" },
         { text: `Desbloquear (${chapter.token_cost})`, onPress: () => void doUnlock(chapter) },
@@ -293,7 +293,7 @@ export default function M4WorkDetailScreen() {
                   ? "GRATIS"
                   : chapter.is_unlocked
                     ? "DESBLOQUEADO"
-                    : `${chapter.token_cost} TOKENS`}
+                    : `${chapter.token_cost} PLUMAS`}
             </Text>
           </TouchableOpacity>
         ))}

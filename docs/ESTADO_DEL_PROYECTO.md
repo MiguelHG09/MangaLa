@@ -22,7 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/ejemplos-y-paleta-crema` | La App en crema con el manual de marca v2.1 (colores, fuentes, una sola acción ámbar por pantalla, sin códigos ni flechas) y las pantallas **Must** de la App terminadas: inicio con buscador, nuevos talentos y top del torneo (HU-18), votos que te quedan (HU-21), tienda en la ficha (HU-19), lector con lectura verificada, comentarios por página y ajustes (HU-20, HU-22) y voto real (HU-23). Trae también el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas) |
+| `feat/ejemplos-y-paleta-crema` | La App en crema con el manual de marca v2.1 (colores, fuentes, una sola acción ámbar por pantalla, sin códigos ni flechas) y las pantallas **Must** de la App terminadas: inicio con buscador, nuevos talentos y top del torneo (HU-18), votos que te quedan (HU-21), tienda en la ficha (HU-19), lector con lectura verificada, comentarios por página y ajustes (HU-20, HU-22) y voto real (HU-23). Trae también el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas). La moneda ahora se llama **Plumas** (con ícono de pluma) en la App, la web y los mensajes del servidor; la migración `0007_plumas` renombra los paquetes y textos guardados. Las capturas del guion del pitch están actualizadas |
 
 ---
 
@@ -48,7 +48,7 @@ contraseña y llave, cómo verlas y cómo cambiarlas: [`ACCESOS_Y_CREDENCIALES.m
 | Usuario | Para qué sirve |
 | :--- | :--- |
 | `admin` | SuperAdmin: consola `SA1` a `SA5` |
-| `prueba` | Autor Mangala **y** lector: obra *El Último León de Montaña*, 250 Tokens, Pase MangaLa activo, KYC verificado |
+| `prueba` | Autor Mangala **y** lector: obra *El Último León de Montaña*, 250 Plumas, Pase MangaLa activo, KYC verificado |
 | `lili` | Autora de la novela ligera *No llegues tarde* (KYC verificado) |
 | `carlos_hn` · `elena_gt` | Autores sin obras visibles: sus obras de ejemplo anteriores están ocultas (ver 3.6) |
 | `sofia_sv` | Autora con KYC **pendiente** sin teléfono confirmado (en `SA5` solo se puede rechazar) |
@@ -71,7 +71,7 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 
 **B. Como autor nuevo (flujo completo, el mejor para probar)**
 1. En la landing toca **Soy autor · Ir al Mangala Web Studio** (o abre `/studio`) → **Crear cuenta nueva**. Llena el formulario
-   (13 años o más y 3 #Tags). Recibes 120 Tokens de bienvenida.
+   (13 años o más y 3 #Tags). Recibes 120 Plumas de bienvenida.
 2. **Activa tu Estudio Mangala:** escribe un teléfono de Centroamérica → **Enviar código**. Como aún no hay SMS,
    el código aparece en pantalla (modo demo). Verifícalo, completa pseudónimo, banco (solo últimos 4 dígitos) y
    la declaración jurada.
@@ -100,7 +100,7 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
    **Certificar ganador** abre su preventa en 0 copias; si el torneo aún no cierra, pide confirmar el cierre anticipado.
    Al certificar se marca el Top 3 y se entregan las insignias "Cazatalentos Oficial de [Obra]".
    **Votos en cuarentena → Revisar:** acepta (cuenta) o rechaza (no cuenta y su reseña se oculta), con motivo.
-4. **SA4:** precios en Tokens, comisiones, paquetes y tasa de cambio.
+4. **SA4:** precios en Plumas, comisiones, paquetes y tasa de cambio.
 5. **SA5:**
    - **Cola KYC:** aprueba al autor que creaste en B (tiene teléfono, banco y declaración). A `sofia_sv` solo se le
      puede rechazar; el motivo le aparece en su perfil y en W6.
@@ -141,7 +141,7 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
    - **M2:** buscador, etiquetas, "Seguir leyendo" con el botón ámbar "Continuar cap. N", el carrusel "Nuevos
      talentos · 48 h" y el top del torneo.
    - **M3:** ranking del torneo por liga y cuántos votos te quedan este mes.
-   - **M4:** abre una obra: portada, capítulos 1–3 gratis y los de estreno (4 en adelante) se desbloquean con Tokens.
+   - **M4:** abre una obra: portada, capítulos 1–3 gratis y los de estreno (4 en adelante) se desbloquean con Plumas.
      Abajo está la **tienda oficial** (camiseta, póster, peluche…) con compra simulada. *Cenizas de Copán* muestra
      la preventa cuando la historia del pitch está en la fase `preventa` (3.5).
    - **Lector (M5):** las páginas del manga (*El Último León de Montaña*, *Cenizas de Copán*) o el texto de la novela
@@ -151,7 +151,7 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
      ocultarlos.
    - **Voto (M6):** "Terminar capítulo · Votar": estrellas con medias, reseña con marca de spoiler y propina. Con
      `marco_lector` vota *Cenizas de Copán* (en las otras dos ya votó y verás el aviso).
-   - **M10 (pestaña Tokens):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
+   - **M10 (pestaña Plumas):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
    - Con `joven_lector` comprueba que las obras `+16` no aparecen.
    - La App ya abre en **crema** (la paleta de Sofía) con las fuentes del manual de marca. La paleta verde
      ("jade") sigue en `mobile/src/theme/palettes.ts` por si se quiere volver (una línea: `ACTIVE_PALETTE`).
@@ -212,12 +212,12 @@ Se puede repetir sin duplicar nada.
 
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-01 | M1, W2 | **Listo** | Registro nativo en web y app: usuario, correo, contraseña segura, 13+ años, país de Centroamérica, 3 #Tags; bono de 120 Tokens en el libro | — |
+| HU-01 | M1, W2 | **Listo** | Registro nativo en web y app: usuario, correo, contraseña segura, 13+ años, país de Centroamérica, 3 #Tags; bono de 120 Plumas en el libro | — |
 | HU-02 | M1 | **Listo** | Candado `+16` calculado desde la fecha de nacimiento (inmutable en la base); las obras `PLUS_16` se ocultan | — |
 | HU-03 | W2, W2P, M1, M8 | **Listo** | Login único (`admin` → SA1, autores → Studio), JWT de 7 días, bloqueo de 15 min tras 5 intentos fallidos, cuentas suspendidas quedan fuera al instante. Cambiar la contraseña con sesión (cierra las demás sesiones), recuperarla con código de 6 dígitos y contraseña temporal desde SA5 que obliga a cambiarla | Enviar el código por correo o SMS (hoy queda en el log del servidor; ver 3.2 E) |
 | HU-04 | W2, W2P | **Listo** | Activación Mangala con código por teléfono (1 teléfono = 1 cuenta), banco (últimos 4), declaración jurada; editar perfil; subir avatar y banner | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
-| HU-05 | M10 | **Listo** | Billetera, paquetes de Tokens, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Tokens si se compra en la web, recibos con folio | Pasarela de pago real |
-| HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Tokens (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
+| HU-05 | M10 | **Listo** | Billetera, paquetes de Plumas, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Plumas si se compra en la web, recibos con folio | Pasarela de pago real |
+| HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Plumas (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
 | HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no. El SuperAdmin también puede cerrarla en SA1 al llegar a la meta | — |
 | HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass y desglose del puntaje del torneo (40/35/15/10, posición en la liga, mínimo de lectores); la retención que se muestra es la ajustada que entra al puntaje | — |
 | HU-09 | W6 | **Listo** | Retiro a banco local: KYC verificado, mínimo $25, no más que el saldo | — |
@@ -268,7 +268,7 @@ Se puede repetir sin duplicar nada.
 - Sus HU de MVP están completas. Antes de un lanzamiento real: proveedor de SMS (HU-04) y de correo/SMS para el
   código de recuperación (HU-03), pasarela de pago y cobro recurrente (HU-05, HU-11) y enlaces a las tiendas (HU-10).
 - **Respaldos** diarios de PostgreSQL y del volumen de imágenes en el Raspberry Pi. Es el riesgo más grande hoy.
-- Decisiones del pitch (Plumas vs. Tokens, comisión de preventa, paquete de $1, transferencia, votos del Pase):
+- Decisiones del pitch (comisión de preventa, paquete de $1, transferencia, votos del Pase):
   [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.
 - Infraestructura: borrar el token viejo de GitHub, retirar el túnel viejo, activar la protección de `main`
   (GitHub Pro) y borrar en GitHub las ramas ya fusionadas.
@@ -326,5 +326,5 @@ También: revisar el PR `feat/ejemplos-y-paleta-crema`.
 - **La App Móvil no está publicada en las tiendas:** se prueba con Expo Go (3.3).
 - **La calificación de M4 cuenta solo reseñas escritas:** una obra puede tener muchos votos en el torneo y pocas
   reseñas (en la historia del pitch, *Cenizas* muestra "5.0 ★ (1 lector)").
-- **Diferencias entre el guion del pitch y la app** (Plumas vs. Tokens, comisión de preventa, Pase y votos…): ver
+- **Diferencias entre el guion del pitch y la app** (comisión de preventa, Pase y votos…): ver
   [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.

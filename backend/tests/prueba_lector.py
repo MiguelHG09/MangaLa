@@ -141,7 +141,7 @@ with cliente() as c:
         r = voto(M, tip_tokens=0)
         check(r.status_code == 200 and r.json()["status"] == "vote_recorded", "voto: válido con lectura certificada")
         check(q1("select verified_votes_count from works where id=:w", w=wk_libre) == antes + 1, "voto: suma un voto verificado a la obra")
-        check(q1("select token_balance from users where id=:u", u=uid_marco) == saldo, "voto sin propina no mueve Tokens")
+        check(q1("select token_balance from users where id=:u", u=uid_marco) == saldo, "voto sin propina no mueve Plumas")
         check(voto(M).status_code == 409, "voto: repetido en el mismo capítulo → 409")
         check(q1("select verified_votes_count from works where id=:w", w=wk_libre) == antes + 1, "voto repetido no suma otro voto")
 terminar()

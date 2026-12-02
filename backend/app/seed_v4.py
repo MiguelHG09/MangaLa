@@ -52,7 +52,7 @@ from .models import (
     Tag,
 )
 
-TOKEN_VALUE_USD = 0.025  # 1 Token ≈ $0.025 (Paquete Popular: 200 Tokens por $4.99)
+TOKEN_VALUE_USD = 0.025  # 1 Pluma ≈ $0.025 (Paquete Popular: 200 Plumas por $4.99)
 APP_STORE_FEE_PCT = 15.0
 WEB_GATEWAY_FEE_PCT = 3.5
 
@@ -492,10 +492,10 @@ def seed_v4(session: Session, hash_password, demo_password: str) -> None:
     reparto = [(split.primary_author_id, split.primary_share_pct), (split.collaborator_author_id, split.collaborator_share_pct)]
     presale = session.exec(select(PresaleCampaign).where(PresaleCampaign.work_id == nahual.id)).first()
     for profile_id, pct in reparto:
-        # Capítulo de estreno (15 Tokens, compra en app): 15 % tienda, 30 % plataforma, 70 % autor
+        # Capítulo de estreno (15 Plumas, compra en app): 15 % tienda, 30 % plataforma, 70 % autor
         _earning(session, profile_id, "CHAPTER_UNLOCK", 15 * TOKEN_VALUE_USD, APP_STORE_FEE_PCT, 30, 70, pct,
                  work_id=nahual.id, chapter_id=estreno.id, available_at=now - timedelta(days=1))
-        # Propina (20 Tokens): 90 % autor / 10 % plataforma
+        # Propina (20 Plumas): 90 % autor / 10 % plataforma
         _earning(session, profile_id, "TIP", 20 * TOKEN_VALUE_USD, APP_STORE_FEE_PCT, 10, 90, pct,
                  work_id=nahual.id, chapter_id=estreno.id, available_at=now - timedelta(days=1))
         # Preventa física ($12, web): retenida en Balam Escrow hasta el cierre de la campaña
@@ -512,10 +512,10 @@ def seed_v4(session: Session, hash_password, demo_password: str) -> None:
     # 7. Configuración económica nueva (SA4) y bitácora
     # --------------------------------------------------------------------------
     for key, value, unit, description in [
-        ("TOKEN_VALUE_USD", TOKEN_VALUE_USD, "USD", "Valor de referencia de 1 Token para calcular regalías."),
+        ("TOKEN_VALUE_USD", TOKEN_VALUE_USD, "USD", "Valor de referencia de 1 Pluma para calcular regalías."),
         ("APP_STORE_FEE_PCT", APP_STORE_FEE_PCT, "PCT", "Comisión de App Store / Google Play (Small Business Program)."),
         ("WEB_GATEWAY_FEE_PCT", WEB_GATEWAY_FEE_PCT, "PCT", "Comisión aproximada de la pasarela de pago web."),
-        ("WEB_TOPUP_BONUS_PCT", 10, "PCT", "Bonificación extra de Tokens al recargar desde la web."),
+        ("WEB_TOPUP_BONUS_PCT", 10, "PCT", "Bonificación extra de Plumas al recargar desde la web."),
         ("MIN_PAYOUT_USD", 25, "USD", "Saldo neto mínimo para que el Mangala solicite un retiro."),
         ("VOTES_PER_MONTH", 10, "VOTES", "Votos verificados que cada lector puede emitir al mes."),
         ("PASS_EXTRA_VOTES", 3, "VOTES", "Votos extra al mes con el Pase MangaLa."),

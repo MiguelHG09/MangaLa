@@ -179,7 +179,7 @@ def record_reading_telemetry(
             )
         ).first()
         if not unlocked:
-            bad("Desbloquea el capítulo con Tokens para leerlo.", status.HTTP_403_FORBIDDEN)
+            bad("Desbloquea el capítulo con Plumas para leerlo.", status.HTTP_403_FORBIDDEN)
 
     telemetry = session.exec(
         select(ReadingTelemetry)
@@ -267,7 +267,7 @@ def cast_verified_vote(
         if not unlocked:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Debes desbloquear el capítulo con Tokens antes de votar en el Torneo.",
+                detail="Debes desbloquear el capítulo con Plumas antes de votar en el Torneo.",
             )
 
     telemetry = session.exec(
@@ -347,7 +347,7 @@ def cast_verified_vote(
             session, locked_user, tip_tokens, tx_type="AUTHOR_TIP", work=work,
             chapter_id=chapter.id, earning_source="TIP", platform_pct=tip_platform_pct,
             creator_share_pct=int(100 - tip_platform_pct),
-            description=f"Propina al autor ({tip_tokens} Tokens)",
+            description=f"Propina al autor ({tip_tokens} Plumas)",
         )
 
     # Contador con bloqueo de fila: dos votos simultáneos no se pisan. Un voto en cuarentena no suma

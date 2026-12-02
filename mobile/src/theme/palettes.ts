@@ -37,7 +37,7 @@ export interface Palette {
   primaryBright: string;
   onPrimary: string;
   primarySoft: string;
-  /** Acento dorado/ámbar: preventas, Tokens, avisos destacados. */
+  /** Acento dorado/ámbar: preventas, Plumas, avisos destacados. */
   accent: string;
   /** Texto en color de acento sobre el fondo (con buen contraste). */
   accentText: string;

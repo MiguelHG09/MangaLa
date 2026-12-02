@@ -30,7 +30,7 @@ Se entra con el **usuario o el correo** y la contraseña de la columna "Contrase
 | Usuario | Contraseña | Dónde se usa | Para qué |
 | :--- | :--- | :--- | :--- |
 | `admin` | `SEED_ADMIN_PASSWORD` | Web → `/studio` | SuperAdmin: consola SA1–SA5 |
-| `prueba` | `SEED_DEMO_PASSWORD` | Web y App | Autor (*El Último León de Montaña*) y lector con Pase y Tokens |
+| `prueba` | `SEED_DEMO_PASSWORD` | Web y App | Autor (*El Último León de Montaña*) y lector con Pase y Plumas |
 | `lili` | `SEED_DEMO_PASSWORD` | Web | Autora de la novela de ejemplo *No llegues tarde* |
 | `carlos_hn` | `SEED_DEMO_PASSWORD` | Web | Autor (sus obras de ejemplo anteriores están ocultas) |
 | `elena_gt` | `SEED_DEMO_PASSWORD` | Web | Autora (sus obras de ejemplo anteriores están ocultas) |

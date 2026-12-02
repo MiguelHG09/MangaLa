@@ -5,7 +5,7 @@ Crea las cuentas y los datos que el guion necesita para mostrarse en la app, sin
 
 - @laura   Laura Mejía, 19 años, Tegucigalpa. Ilustradora (Mangala con KYC verificado), autora de
            *Cenizas de Copán*, su primera historia, que compite en la Liga Novatos.
-- @rebeca  Rebeca Ortiz, 18 años, Tegucigalpa. Lectora con Pase MangaLa, tema OLED y Tokens.
+- @rebeca  Rebeca Ortiz, 18 años, Tegucigalpa. Lectora con Pase MangaLa, tema OLED y Plumas.
            Descubrió *Cenizas de Copán* cuando tenía 12 lecturas, votó y le dejó propina a Laura.
 - @diego   Diego Paz, guionista. Forma dupla con Laura (Smart Split 60/40).
 
@@ -292,7 +292,7 @@ def _rebeca_history(session: Session, rebeca: User, work: Work, chapters: Dict[i
         fee = finance.config(session, "PLATFORM_TIP_FEE_PCT")
         finance.spend_tokens(session, locked, tip, tx_type="AUTHOR_TIP", work=work, chapter_id=chapters[1].id,
                              earning_source="TIP", platform_pct=fee, creator_share_pct=int(100 - fee),
-                             description=f"Propina a Laura ({tip} Tokens)")
+                             description=f"Propina a Laura ({tip} Plumas)")
         session.add(TournamentVote(user_id=rebeca.id, work_id=work.id, chapter_id=chapters[1].id,
                                    tournament_id=tournament.id, stars=5.0, tip_tokens=tip, views_at_vote=12,
                                    review_text="La encontré cuando tenía 12 lecturas. El final del capítulo 1 me dejó "

@@ -52,7 +52,7 @@ export default function M8PassportScreen() {
           @{user?.username} [{user?.country_code}]
         </Text>
         <Text style={ui.muted}>
-          {user?.full_name} · {ROLE_LABEL[user?.role ?? "READER"]} · {tokenBalance} Tokens
+          {user?.full_name} · {ROLE_LABEL[user?.role ?? "READER"]} · {tokenBalance} Plumas
           {user?.has_mangala_pass ? " · MangaLa Pass activo" : ""}
         </Text>
       </View>

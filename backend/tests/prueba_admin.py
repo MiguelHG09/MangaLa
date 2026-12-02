@@ -52,14 +52,14 @@ with TestClient(app) as c:
     check(crear(role="DIOS").status_code == 400, "SA5 alta: rol inexistente → 400")
     check(crear(role="SUPERADMIN", username="admin_joven", email="joven@correo.hn", birth_date=str(years_ago(16))).status_code == 400,
           "SA5 alta: SUPERADMIN menor de edad → 400")
-    check(crear(token_balance=5000).status_code == 400, "SA5 alta: más de 1000 Tokens iniciales → 400")
+    check(crear(token_balance=5000).status_code == 400, "SA5 alta: más de 1000 Plumas iniciales → 400")
     check(crear(country_code="MX").status_code == 400, "SA5 alta: país fuera de Centroamérica → 400")
     check(crear(username="con espacio").status_code == 400, "SA5 alta: usuario con espacios → 400")
     r = crear(); lector = r.json().get("user", {})
     check(r.status_code == 200 and lector["role"] == "READER" and lector["token_balance"] == 50 and "password_hash" not in lector,
-          "SA5 alta: lector creado con 50 Tokens y sin exponer el hash")
+          "SA5 alta: lector creado con 50 Plumas y sin exponer el hash")
     check(q1("select count(*) from token_ledger where user_id=:u and tx_type='ADMIN_GRANT' and tokens_delta=50", u=lector["id"]) == 1,
-          "SA5 alta: los Tokens iniciales quedan en token_ledger (ADMIN_GRANT)")
+          "SA5 alta: las Plumas iniciales quedan en token_ledger (ADMIN_GRANT)")
     check(q1("select count(*) from security_audit_logs where action='USER_CREATED' and target_user_id=:u", u=lector["id"]) == 1,
           "SA5 alta: queda en la bitácora")
     check(crear(username="LECTOR_SA5", email="otro@correo.hn").status_code == 409, "SA5 alta: usuario repetido (sin importar mayúsculas) → 409")

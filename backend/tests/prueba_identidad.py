@@ -47,7 +47,7 @@ with TestClient(app) as c:
     check(reg(birth_date=str(date.today() + timedelta(days=1))).status_code == 400, "registro: fecha futura → 400")
     check(reg(birth_date=str(years_ago(10))).status_code == 400, "registro: menor de 13 años → 400")
     r = reg(); d = r.json()
-    check(r.status_code == 200 and d["is_over_16"] is True and d["user"]["token_balance"] == 120, "registro: adulto creado con bono de 120 Tokens")
+    check(r.status_code == 200 and d["is_over_16"] is True and d["user"]["token_balance"] == 120, "registro: adulto creado con bono de 120 Plumas")
     check("password_hash" not in d["user"], "registro: no expone el hash de la contraseña")
     uid = d["user"]["id"]
     check(q1("select count(*) from token_ledger where user_id=:u and tx_type='WELCOME_BONUS' and tokens_delta=120", u=uid) == 1, "registro: bono asentado en token_ledger")

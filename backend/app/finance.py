@@ -220,8 +220,8 @@ def record_earnings(
 
 def token_spend_fee_pct(session: Session, user: User) -> float:
     """
-    Comisión que se descuenta cuando el lector GASTA Tokens: la del canal donde compró su última recarga
-    (los Tokens comprados en la app ya pagaron el 15 % a la tienda). Sin recargas previas se usa la de app.
+    Comisión que se descuenta cuando el lector GASTA Plumas: la del canal donde compró su última recarga
+    (las Plumas compradas en la app ya pagaron el 15 % a la tienda). Sin recargas previas se usa la de app.
     """
     last_topup = session.exec(
         select(CommerceOrder)
@@ -246,15 +246,15 @@ def spend_tokens(
     creator_share_pct: int = 0,
 ) -> TokenLedger:
     """
-    Descuenta Tokens a un lector YA BLOQUEADO con lock_user(), deja el asiento en token_ledger y,
+    Descuenta Plumas a un lector YA BLOQUEADO con lock_user(), deja el asiento en token_ledger y,
     si hay obra, acredita al autor (o a la dupla) su parte en creator_earnings. No hace commit.
     """
     if tokens <= 0:
-        raise HTTPException(status_code=400, detail="La cantidad de Tokens debe ser mayor que cero.")
+        raise HTTPException(status_code=400, detail="La cantidad de Plumas debe ser mayor que cero.")
     if user.token_balance < tokens:
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=f"Saldo insuficiente: necesitas {tokens} Tokens y tienes {user.token_balance}. Recarga en la Billetera (M10).",
+            detail=f"Saldo insuficiente: necesitas {tokens} Plumas y tienes {user.token_balance}. Recarga en la Billetera (M10).",
         )
     user.token_balance -= tokens
     session.add(user)
@@ -285,7 +285,7 @@ def spend_tokens(
 
 
 def add_tokens(session: Session, user: User, tokens: int, *, tx_type: str, description: str) -> TokenLedger:
-    """Suma Tokens a un lector YA BLOQUEADO y deja el asiento en token_ledger. No hace commit."""
+    """Suma Plumas a un lector YA BLOQUEADO y deja el asiento en token_ledger. No hace commit."""
     user.token_balance += tokens
     session.add(user)
     ledger = TokenLedger(

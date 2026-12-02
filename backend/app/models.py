@@ -214,7 +214,7 @@ class WorkTag(SQLModel, table=True):
 
 
 class Chapter(SQLModel, table=True):
-    """W5A / M4 / M5A: Capítulo con sello SHA-256. Cap 1-3 gratis; estrenos cuestan Tokens."""
+    """W5A / M4 / M5A: Capítulo con sello SHA-256. Cap 1-3 gratis; estrenos cuestan Plumas."""
 
     __tablename__ = "chapters"
     __table_args__ = (UniqueConstraint("work_id", "chapter_number", name="uq_work_chapter_number"),)
@@ -301,7 +301,7 @@ class EditorialModerationLog(SQLModel, table=True):
 
 
 # ==============================================================================
-# MÓDULO 4 — MOTOR FINANCIERO: TOKENS, PREVENTA Y MERCH (M10, M4, M11, W6, SA1, SA4)
+# MÓDULO 4 — MOTOR FINANCIERO: PLUMAS, PREVENTA Y MERCH (M10, M4, M11, W6, SA1, SA4)
 # ==============================================================================
 class PlatformPricingConfig(SQLModel, table=True):
     """SA4: Parámetros económicos editables por el SuperAdmin (clave-valor tipado)."""
@@ -318,7 +318,7 @@ class PlatformPricingConfig(SQLModel, table=True):
 
 
 class TokenPackage(SQLModel, table=True):
-    """M10 / SA4: Paquetes de recarga de Tokens."""
+    """M10 / SA4: Paquetes de recarga de Plumas."""
 
     __tablename__ = "token_packages"
 
@@ -333,7 +333,7 @@ class TokenPackage(SQLModel, table=True):
 
 
 class TokenLedger(SQLModel, table=True):
-    """Libro mayor APPEND-ONLY de Tokens (trigger impide UPDATE/DELETE)."""
+    """Libro mayor APPEND-ONLY de Plumas (trigger impide UPDATE/DELETE)."""
 
     __tablename__ = "token_ledger"
 
@@ -351,7 +351,7 @@ class TokenLedger(SQLModel, table=True):
 
 
 class ChapterUnlock(SQLModel, table=True):
-    """M4: Capítulos desbloqueados con Tokens (requisito para votar)."""
+    """M4: Capítulos desbloqueados con Plumas (requisito para votar)."""
 
     __tablename__ = "chapter_unlocks"
     __table_args__ = (UniqueConstraint("user_id", "chapter_id", name="uq_user_chapter_unlock"),)
