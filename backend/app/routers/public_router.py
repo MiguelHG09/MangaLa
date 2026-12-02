@@ -18,6 +18,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlmodel import Session, select
 
+from .. import finance
 from ..database import get_session
 from ..models import (
     Chapter,
@@ -152,7 +153,7 @@ def open_presales(response: Response, session: Session = Depends(get_session)):
         )
     result.sort(key=lambda c: (c["escrow_status"] != "COLLECTING_IN_ESCROW", -c["progress_pct"]))
     _cache(response, 60)
-    return {"server_time": now, "presales": result}
+    return {"server_time": now, "presales": result, "hnl_rate": finance.hnl_rate(session)}
 
 
 def _paragraphs(markdown: str, count: int) -> List[str]:

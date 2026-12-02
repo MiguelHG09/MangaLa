@@ -11,6 +11,7 @@
  */
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { hnlRate, lempiras, rememberHnlRate, usdFromLempiras } from "../components/money";
 import type { SessionUser, SuperAdminTab } from "../admin/SuperAdmin";
 import {
   ApiError,
@@ -23,7 +24,8 @@ import {
   uploadChapter,
   type StudioWorkEntry,
   type UploadChapterResult,
-  fetchWorks,
+  fetchAuthOptions,
+  uploadWorkCover,
   requestWithdrawal,
   setFastPass,
   type StudioFinance,
@@ -33,6 +35,11 @@ import {
   type WorkFormat,
 } from "../api/client";
 import { TournamentScoreCard } from "./TournamentScore";
+import { ReviewsPanel } from "./studio/ReviewsPanel";
+import { ReaderComments } from "./studio/ReaderComments";
+import { NovelEditor, NovelPreview } from "./studio/NovelEditor";
+import { MyWorks } from "./studio/MyWorks";
+import { GlossaryEditor } from "./studio/GlossaryEditor";
 
 /** W2P = "Mi perfil Mangala" (HU-04: editar los campos editables del autor). */
 export type WebView = "W1" | "W2" | "W2P" | "W3" | "W4" | "W5A" | "W6" | "W7" | SuperAdminTab;
@@ -115,7 +122,7 @@ export function StudioSidebar({
       <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: "8px" }}>
         {isAdmin && (
           <button className="back-web" onClick={() => go("SA1")}>
-            <Icon name="shield" size={14} /> Consola SuperAdmin (SA1)
+            <Icon name="shield" size={14} /> Consola SuperAdmin
           </button>
         )}
         <button className="back-web" onClick={() => go("W1")}>
@@ -232,7 +239,7 @@ function W2({ go }: { go: (v: WebView) => void }) {
             </label>
             <Field
               label="Cuenta local para regalías"
-              value="Banco Atlántida / BAC Honduras — HNL / USD"
+              value="Banco Atlántida / BAC Honduras — Lempiras (HNL)"
             />
             <label className="oath">
               <input type="checkbox" defaultChecked />
@@ -266,6 +273,7 @@ const FORMAT_OPTIONS: { value: WorkFormat; label: string }[] = [
   { value: "MANGA_COMIC", label: "Manga / Cómic" },
   { value: "WEBTOON_VERTICAL", label: "Webtoon Vertical" },
   { value: "NOVELA_LIGERA", label: "Novela Ligera" },
+  { value: "ONE_SHOT", label: "One-shot" },
 ];
 
 const DIRECTION_OPTIONS: { value: ReadingDirection; label: string }[] = [
@@ -279,8 +287,11 @@ const RATING_OPTIONS: { value: AgeRating; label: string }[] = [
   { value: "PLUS_16", label: "+16 Seinen" },
 ];
 
-// Categorías y #Tags sembrados en backend/app/database.py. Se completan con los
-// que lleguen de GET /api/works por si el SuperAdmin creó nuevos en SA2.
+/** W4 → W5A: obra elegida en «Mis obras» para abrir directo su subida de capítulo. */
+const PICKED_WORK_KEY = "mangala.studio.pickedWork";
+
+// Respaldo si GET /api/auth/options no responde: categorías y #Tags sembrados en backend/app/database.py.
+// Con conexión se usan los activos del catálogo (los que el SuperAdmin mantiene en SA2).
 const DEFAULT_CATEGORIES = [
   { slug: "fantasia-mesoamericana", name: "Fantasía Mesoamericana / Acción" },
   { slug: "fantasia-historica", name: "Fantasía Histórica / Misterio" },
@@ -341,7 +352,6 @@ interface WorkDraft {
   ageRating: AgeRating;
   categorySlug: string;
   tags: string[];
-  enrollTournament: boolean;
 }
 
 type DraftErrors = Partial<Record<"title" | "synopsis" | "tags" | "categorySlug", string>>;
@@ -354,7 +364,6 @@ const EMPTY_DRAFT: WorkDraft = {
   ageRating: "ATP",
   categorySlug: DEFAULT_CATEGORIES[0].slug,
   tags: [],
-  enrollTournament: true,
 };
 
 function validateDraft(draft: WorkDraft): DraftErrors {
@@ -375,7 +384,7 @@ function validateDraft(draft: WorkDraft): DraftErrors {
 function describeApiError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status >= 500)
       return `El servidor no pudo crear la obra (HTTP ${error.status}). Si ya tienes una obra con este mismo título, prueba con uno distinto.`;
     return error.message;
@@ -409,11 +418,11 @@ function WorkForm({
 }) {
   const [newTag, setNewTag] = useState("");
   const [tagNotice, setTagNotice] = useState("");
-  const isManga = draft.format === "MANGA_COMIC";
+  const isManga = draft.format === "MANGA_COMIC" || draft.format === "ONE_SHOT";
 
   const setFormat = (format: WorkFormat) =>
     // El backend guarda Webtoon y Novela Ligera siempre en LTR (works_router.py).
-    update({ format, readingDir: format === "MANGA_COMIC" ? draft.readingDir : "LTR" });
+    update({ format, readingDir: format === "MANGA_COMIC" || format === "ONE_SHOT" ? draft.readingDir : "LTR" });
 
   const toggleTag = (tag: string) => {
     setTagNotice("");
@@ -607,17 +616,6 @@ function WorkForm({
         <FieldError message={errors.synopsis} />
       </label>
 
-      <label className={`tournament-switch ${draft.enrollTournament ? "" : "off"}`}>
-        <input
-          type="checkbox"
-          checked={draft.enrollTournament}
-          onChange={(e) => update({ enrollTournament: e.target.checked })}
-        />
-        <i />
-        <span>
-          <b>Inscribir obra automáticamente en el Torneo Mensual</b>Liga Novatos · al ser publicada
-        </span>
-      </label>
     </fieldset>
   );
 }
@@ -630,7 +628,9 @@ function W4({ go }: { go: (v: WebView) => void }) {
   const [created, setCreated] = useState<{ work: CreatedWork; savedAt: string } | null>(null);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [tagOptions, setTagOptions] = useState(DEFAULT_TAGS);
-  const [cover, setCover] = useState<{ url: string; name: string } | null>(null);
+  const [cover, setCover] = useState<{ url: string; name: string; file: File } | null>(null);
+  const [coverUploadNote, setCoverUploadNote] = useState("");
+  const mine = useMyWorks();
   const [coverError, setCoverError] = useState("");
   const alertRef = useRef<HTMLDivElement>(null);
 
@@ -639,29 +639,19 @@ function W4({ go }: { go: (v: WebView) => void }) {
     if (apiError || created) alertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [apiError, created]);
 
-  // Completa categorías y #Tags con los que existan en el catálogo real.
+  // Categorías y #Tags activos del catálogo (GET /api/auth/options); sin conexión quedan los sembrados.
   useEffect(() => {
     let cancelled = false;
-    fetchWorks("ALL")
-      .then((entries) => {
-        if (cancelled || !Array.isArray(entries)) return;
-        setCategories((current) => {
-          const merged = [...current];
-          entries.forEach(({ category }) => {
-            if (category?.slug && !merged.some((c) => c.slug === category.slug))
-              merged.push({ slug: category.slug, name: category.name });
-          });
-          return merged;
-        });
-        setTagOptions((current) => {
-          const merged = [...current];
-          entries.forEach(({ tags }) =>
-            (tags || []).forEach((tag) => {
-              if (tag && !merged.some((t) => sameTag(t, tag))) merged.push(tag);
-            }),
-          );
-          return merged;
-        });
+    fetchAuthOptions()
+      .then((options) => {
+        if (cancelled) return;
+        if (options.categories?.length) {
+          const list = options.categories;
+          setCategories(list);
+          setDraft((d) => (list.some((c) => c.slug === d.categorySlug) ? d : { ...d, categorySlug: list[0].slug }));
+        }
+        const themeTags = options.tags.filter((t) => t.tag_type !== "REGION").map((t) => t.slug);
+        if (themeTags.length) setTagOptions(themeTags.slice(0, 18));
       })
       .catch(() => {
         // Sin conexión: se usan las categorías y #Tags sembrados.
@@ -711,7 +701,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
       setCoverError("La imagen está dañada o no se puede leer. Prueba con otro archivo.");
       return;
     }
-    setCover({ url, name: file.name });
+    setCover({ url, name: file.name, file });
   };
 
   const submit = async (toReview: boolean) => {
@@ -738,10 +728,22 @@ function W4({ go }: { go: (v: WebView) => void }) {
         tags: draft.tags,
         submit_to_review: toReview,
       });
+      // HU-12/13: la portada se sube después de crear la ficha (necesita el id de la obra).
+      let coverNote = "";
+      if (cover) {
+        try {
+          await uploadWorkCover(response.work.id, cover.file);
+          coverNote = "Portada guardada (WebP de 1200 px).";
+        } catch (coverErr) {
+          coverNote = `La obra se creó, pero la portada no se subió: ${describeApiError(coverErr)} Puedes subirla desde «Mis obras».`;
+        }
+      }
+      setCoverUploadNote(coverNote);
       setCreated({
         work: response.work,
         savedAt: new Date().toLocaleTimeString("es-HN", { hour: "2-digit", minute: "2-digit" }),
       });
+      void mine.reload();
     } catch (error) {
       setApiError(describeApiError(error));
     } finally {
@@ -756,6 +758,12 @@ function W4({ go }: { go: (v: WebView) => void }) {
     setApiError("");
     setCover(null);
     setCoverError("");
+    setCoverUploadNote("");
+  };
+
+  const openUpload = (workId: number) => {
+    sessionStorage.setItem(PICKED_WORK_KEY, String(workId));
+    go("W5A");
   };
 
   const inReview = created?.work.moderation_status === "IN_REVIEW";
@@ -767,16 +775,22 @@ function W4({ go }: { go: (v: WebView) => void }) {
         <header className="workspace-head">
           <div>
             <button onClick={() => go("W2")}>← Volver a Perfil Mangala</button>
-            <h1>Crear Ficha de Obra Original</h1>
+            <h1>Mis obras y nueva ficha</h1>
             <Badge>Propiedad Intelectual 100% del Mangala</Badge>
           </div>
-          <div className="head-actions">
-            <Button disabled={!created} onClick={() => go("W5A")}>
-              + Nuevo Capítulo
-            </Button>
-            {!created && <small>Guarda la ficha para añadir capítulos</small>}
-          </div>
         </header>
+
+        <MyWorks
+          works={mine.works}
+          state={mine.state}
+          onChanged={() => void mine.reload()}
+          onUpload={openUpload}
+        />
+
+        <div className="studio-section-heading">
+          <small>NUEVA OBRA</small>
+          <h2>Crear ficha de obra original</h2>
+        </div>
 
         <div ref={alertRef} aria-live="polite">
         {created && (
@@ -788,8 +802,9 @@ function W4({ go }: { go: (v: WebView) => void }) {
               </b>
               <span>
                 {inReview
-                  ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la publicará desde SA2; mientras tanto ya puedes subir tu primer capítulo."
+                  ? "Estado: En Revisión (IN_REVIEW). El equipo editorial la revisará y la publicará; mientras tanto ya puedes subir tu primer capítulo."
                   : "Estado: Borrador (DRAFT). Solo tú la ves hasta que la envíes a revisión."}
+                {coverUploadNote ? ` ${coverUploadNote}` : ""}
               </span>
             </div>
           </div>
@@ -857,7 +872,7 @@ function W4({ go }: { go: (v: WebView) => void }) {
           {created ? (
             <>
               <Button onClick={startAnother}>Crear otra obra</Button>
-              <Button primary onClick={() => go("W5A")}>
+              <Button primary onClick={() => openUpload(created.work.id)}>
                 Subir Capítulo →
               </Button>
             </>
@@ -912,7 +927,7 @@ function describeUploadError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 0) return error.message;
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status === 400) return `El servidor rechazó el capítulo: ${error.message}`;
     if (error.status >= 500)
       return `El servidor no pudo procesar el capítulo (HTTP ${error.status}). Si ya existe un capítulo con ese número, usa otro.`;
@@ -959,7 +974,9 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
         if (cancelled) return;
         setWorks(list);
         setWorksState("ready");
-        pickWork(list[0]);
+        const wanted = Number(sessionStorage.getItem(PICKED_WORK_KEY));
+        sessionStorage.removeItem(PICKED_WORK_KEY);
+        pickWork(list.find((w) => w.work.id === wanted) ?? list[0]);
       })
       .catch((error) => {
         if (cancelled) return;
@@ -1108,11 +1125,11 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
           </div>
         )}
         {worksState === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea la ficha de tu obra en W4 y después sube su primer capítulo aquí.</span>
+              <span>Crea la ficha de tu obra en Mis Obras y después sube su primer capítulo aquí.</span>
             </div>
             <button type="button" className="sync-retry" onClick={() => go("W4")}>
               Crear obra
@@ -1176,17 +1193,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             </label>
 
             {isNovel ? (
-              <div className="novel-editor">
-                <div className="editor-tools">Markdown: # Título · **negrita** · *cursiva* · &gt; cita</div>
-                <textarea
-                  value={novelText}
-                  onChange={(e) => setNovelText(e.target.value)}
-                  placeholder="La noche había caído sobre Copán, pero las piedras no dormían…"
-                />
-                <small>
-                  {words} palabras · {Math.max(1, Math.round(words / 200))} min de lectura estimada
-                </small>
-              </div>
+              <NovelEditor workId={selected?.work.id ?? null} value={novelText} onChange={setNovelText} />
             ) : (
               <>
                 <div
@@ -1296,7 +1303,11 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 <div className="preview-novel">
                   <small>CAPÍTULO {chapterNumber}</small>
                   <h3>{title.trim() || "Título del capítulo"}</h3>
-                  <p>{novelText.trim().slice(0, 220) || "Tu texto aparecerá aquí mientras escribes…"}</p>
+                  {novelText.trim() ? (
+                    <NovelPreview markdown={novelText} />
+                  ) : (
+                    <p>Tu texto aparecerá aquí mientras escribes…</p>
+                  )}
                 </div>
               ) : cover ? (
                 <div className={`preview-art preview-real${guide ? " with-guide" : ""}`}>
@@ -1368,6 +1379,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             </div>
           </div>
         )}
+        {selected && <ReaderComments workId={selected.work.id} workTitle={selected.work.title} />}
       </main>
     </div>
   );
@@ -1438,9 +1450,9 @@ const fmtInt = new Intl.NumberFormat("es-HN");
 
 function W3({ go }: { go: (v: WebView) => void }) {
   const { user, works, state, error, selected, setWorkId } = useMyWorks();
-  const [featured, setFeatured] = useState(false);
   const [funnel, setFunnel] = useState<RetentionPage[]>([]);
   const [funnelChapter, setFunnelChapter] = useState<number | null>(null);
+  const [funnelSource, setFunnelSource] = useState<{ source?: string; readers?: number; min?: number }>({});
   const [funnelState, setFunnelState] = useState<"idle" | "loading" | "ready" | "error">("idle");
 
   useEffect(() => {
@@ -1452,6 +1464,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
         if (cancelled) return;
         setFunnel([...res.pages_funnel].sort((a, b) => a.page_number - b.page_number));
         setFunnelChapter(res.chapter_number ?? null);
+        setFunnelSource({ source: res.source, readers: res.readers_count, min: res.min_readers_for_telemetry });
         setFunnelState("ready");
       })
       .catch(() => {
@@ -1506,7 +1519,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
       "Pre-orden Ganador",
       presale ? `${presale.reserved_copies} / ${presale.goal_copies}` : "Sin preventa",
       presale
-        ? `$${moneyUsd.format(presale.reserved_copies * presale.unit_price_usd)} USD en Balam Escrow`
+        ? `${lempiras(presale.reserved_copies * presale.unit_price_usd)} en Balam Escrow`
         : "Se abre al ganar el Torneo Mensual",
       "package",
     ],
@@ -1540,11 +1553,11 @@ function W3({ go }: { go: (v: WebView) => void }) {
           </div>
         )}
         {state === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea tu primera ficha en W4 para empezar a medir lecturas y retención.</span>
+              <span>Crea tu primera ficha en Mis Obras para empezar a medir lecturas y retención.</span>
             </div>
             <button type="button" className="sync-retry" onClick={() => go("W4")}>
               Crear obra
@@ -1567,7 +1580,11 @@ function W3({ go }: { go: (v: WebView) => void }) {
             <div className="panel-title">
               <div>
                 <small>
-                  {funnelChapter ? `CAPÍTULO ${funnelChapter} · PÁGINAS 01–${lastPage}` : "ÚLTIMO CAPÍTULO"}
+                  {funnelChapter
+                    ? funnel.length
+                      ? `CAPÍTULO ${funnelChapter} · PÁGINAS 01–${lastPage}`
+                      : `CAPÍTULO ${funnelChapter} · SIN PÁGINAS`
+                    : "ÚLTIMO CAPÍTULO"}
                 </small>
                 <h2>Embudo de Retención Página por Página</h2>
               </div>
@@ -1579,7 +1596,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
             )}
             {funnelState === "ready" && funnel.length === 0 && (
               <p className="block-muted">
-                Esta obra aún no tiene páginas publicadas. Sube un capítulo en W5A para ver su retención.
+                Esta obra aún no tiene páginas publicadas. Sube un capítulo para ver su retención.
               </p>
             )}
             {funnel.length > 0 && funnelState === "ready" && (
@@ -1599,6 +1616,14 @@ function W3({ go }: { go: (v: WebView) => void }) {
                 </div>
               </div>
             )}
+            {funnelState === "ready" && funnel.length > 0 && (
+              <p className="funnel-source">
+                <Icon name={funnelSource.source === "telemetry" ? "check" : "clock"} size={14} />
+                {funnelSource.source === "telemetry"
+                  ? `Calculado con ${fmtInt.format(funnelSource.readers ?? 0)} lectores reales del capítulo (telemetría de la App).`
+                  : `Datos de referencia: el embudo se calcula con lectores reales a partir de ${funnelSource.min ?? 10} lecturas (hoy ${fmtInt.format(funnelSource.readers ?? 0)}).`}
+              </p>
+            )}
             {dropPage ? (
               <div className="drop-alert">
                 <Icon name="alert-triangle" />
@@ -1612,43 +1637,7 @@ function W3({ go }: { go: (v: WebView) => void }) {
               </div>
             ) : null}
           </section>
-          <section className="card reader-reviews">
-            <div className="panel-title">
-              <div>
-                <small>FEEDBACK CERTIFICADO</small>
-                <h2>Reseñas de Lectores</h2>
-              </div>
-              <Icon name="lock" />
-            </div>
-            <article>
-              <div>
-                <span className="avatar">MH</span>
-                <b>@marco_hn [HN]</b>
-                <strong>5.0 ★</strong>
-              </div>
-              <p>
-                La secuencia del templo tiene un ritmo increíble. Se siente una historia nuestra.
-              </p>
-              <small>
-                <Icon name="check" size={13} /> Inmutable · lectura 100%
-              </small>
-              <Button gold={featured} onClick={() => setFeatured(true)}>
-                <Icon name="heart" />
-                {featured ? "Destacada por el Mangala" : "Destacar como Mangala"}
-              </Button>
-            </article>
-            <article>
-              <div>
-                <span className="avatar">EG</span>
-                <b>@elena_gt [GT]</b>
-                <strong>4.5 ★</strong>
-              </div>
-              <p>Gran atmósfera y uso del folklore regional.</p>
-              <small>
-                <Icon name="check" size={13} /> Inmutable · lectura 100%
-              </small>
-            </article>
-          </section>
+          <ReviewsPanel workId={selected?.work.id ?? null} />
         </div>
         <div className="workspace-actions">
           <span>
@@ -1664,10 +1653,6 @@ function W3({ go }: { go: (v: WebView) => void }) {
   );
 }
 
-const HNL_RATE = 24.75;
-const moneyUsd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const moneyHnl = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtUsd = (n: number) => `$${moneyUsd.format(n)} USD`;
 const fmtDay = (iso?: string | null) => {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -1675,10 +1660,10 @@ const fmtDay = (iso?: string | null) => {
     ? iso
     : d.toLocaleDateString("es-HN", { day: "2-digit", month: "short", year: "numeric" });
 };
-const WITHDRAW_STATUS: Record<string, { label: string; tone: "jade" | "gold" | "danger" | "dark" }> = {
-  PENDING_REVIEW: { label: "En revisión", tone: "gold" },
+const WITHDRAW_STATUS: Record<string, { label: string; tone: "jade" | "gold" | "danger" | "dark" | "success" }> = {
+  PENDING_REVIEW: { label: "En revisión", tone: "jade" },
   APPROVED: { label: "Aprobado", tone: "jade" },
-  PAID: { label: "Pagado", tone: "jade" },
+  PAID: { label: "Pagado", tone: "success" },
   REJECTED: { label: "Rechazado", tone: "danger" },
 };
 
@@ -1695,7 +1680,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const load = async () => {
     setLoadState("loading");
     try {
-      setFinance(await fetchStudioFinance());
+      const data = await fetchStudioFinance();
+      rememberHnlRate(data.hnl_rate ?? (data.currency?.code === "HNL" ? data.currency.rate : undefined));
+      setFinance(data);
       setLoadState("ready");
     } catch (error) {
       setLoadError(describeFinanceError(error));
@@ -1708,9 +1695,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
   }, []);
 
   const profile = finance?.profile ?? null;
-  // La tasa viene del backend (países / SA4); 24.75 solo si el servidor no la envía.
-  const rate = finance?.currency?.rate ?? HNL_RATE;
-  const fmtLocal = (usd: number) => `L ${moneyHnl.format(usd * rate)} HNL`;
+  // Todo se muestra en Lempiras con la tasa oficial de SA4 (el backend guarda dólares).
+  const rate = finance?.hnl_rate ?? hnlRate();
+  const fmtL = (usd: number) => lempiras(usd, rate);
   const minPayout = finance?.min_payout_usd ?? 25;
   const blockedReason = finance?.withdraw_blocked_reason ?? "";
   const breakdown = finance?.breakdown ?? [];
@@ -1727,16 +1714,19 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const history = finance?.withdrawal_history ?? [];
   const pendingCount = history.filter((w) => w.status === "PENDING_REVIEW").length;
 
+  // La persona escribe Lempiras; al backend se manda el equivalente en dólares.
   const parsedAmount = Number(amount);
+  const availableL = Math.round(available * rate * 100) / 100;
+  const minPayoutL = Math.round(minPayout * rate * 100) / 100;
   const amountError =
     amount.trim() === ""
       ? "Escribe el monto a retirar."
       : !Number.isFinite(parsedAmount) || parsedAmount <= 0
         ? "El monto debe ser mayor que cero."
-        : parsedAmount < minPayout
-          ? `El retiro mínimo es ${fmtUsd(minPayout)}.`
-          : parsedAmount > available
-            ? `No puedes retirar más de tu saldo disponible (${fmtUsd(available)}).`
+        : parsedAmount < minPayoutL
+          ? `El retiro mínimo es ${fmtL(minPayout)}.`
+          : parsedAmount > availableL
+            ? `No puedes retirar más de tu saldo disponible (${fmtL(available)}).`
             : "";
 
   const toggleFastPass = async (chapterId: number, enabled: boolean) => {
@@ -1754,7 +1744,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
   };
 
   const openWithdraw = () => {
-    setAmount(available > 0 ? available.toFixed(2) : "");
+    setAmount(available > 0 ? availableL.toFixed(2) : "");
     setWithdrawError("");
     setWithdrawOpen(true);
   };
@@ -1764,7 +1754,8 @@ function W6({ go }: { go: (v: WebView) => void }) {
     setSubmitting(true);
     setWithdrawError("");
     try {
-      const res = await requestWithdrawal(Math.round(parsedAmount * 100) / 100, bankName);
+      const amountUsd = Math.min(usdFromLempiras(parsedAmount, rate), available);
+      const res = await requestWithdrawal(amountUsd, bankName);
       if (!res.record) {
         // El backend devuelve folio aunque no haya perfil Mangala; sin registro no hay retiro real.
         setWithdrawError("El servidor no registró la solicitud: tu cuenta no tiene un perfil Mangala activo.");
@@ -1783,21 +1774,25 @@ function W6({ go }: { go: (v: WebView) => void }) {
   const kpis: [string, string, string, string][] = [
     [
       "Saldo Disponible para Retiro",
-      loadState === "ready" ? fmtUsd(available) : "—",
+      loadState === "ready" ? fmtL(available) : "—",
       loadState === "ready"
-        ? `${fmtLocal(available)}${finance?.pending_usd ? ` · ${fmtUsd(finance.pending_usd)} por liberar` : ""}`
+        ? finance?.pending_usd
+          ? `${fmtL(finance.pending_usd)} por liberar`
+          : available > 0
+            ? "Listo para retirar a tu banco local"
+            : "Aún no tienes saldo para retirar"
         : "Cargando saldo…",
       "wallet",
     ],
     [
       "Ingresos por Tokens (70% neto)",
-      split ? fmtUsd(split.chapter_tokens_70pct_usd) : "—",
+      split ? fmtL(split.chapter_tokens_70pct_usd) : "—",
       "15 Tokens por capítulo de estreno · Habilita voto del lector",
       "coins",
     ],
     [
       "Pre-orden Ganador en Balam Escrow",
-      loadState === "ready" ? fmtUsd(escrowUsd) : "—",
+      loadState === "ready" ? fmtL(escrowUsd) : "—",
       mainCampaign
         ? `${mainCampaign.reserved_copies}/${mainCampaign.goal_copies} copias · 90% neto al alcanzar la meta`
         : "Sin campañas de preventa activas",
@@ -1813,7 +1808,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
           <div>
             <button>Centro financiero</button>
             <h1>Tokens, Merch y Billetera</h1>
-            <Badge tone="gold">Liquidación local · 1 USD = L {rate} HNL</Badge>
+            <Badge tone="gold">Liquidación local en Lempiras (HNL)</Badge>
           </div>
           <Button onClick={() => void load()} disabled={loadState === "loading"}>
             <Icon name="refresh" /> {loadState === "loading" ? "Actualizando…" : "Actualizar saldo"}
@@ -1858,11 +1853,11 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   <span>
                     <b>{row.label}</b>
                     <small>
-                      Bruto {fmtUsd(row.gross_usd)} · tienda {fmtUsd(row.store_fee_usd)} · plataforma{" "}
-                      {fmtUsd(row.platform_fee_usd)}
+                      Bruto {fmtL(row.gross_usd)} · tienda {fmtL(row.store_fee_usd)} · plataforma{" "}
+                      {fmtL(row.platform_fee_usd)}
                     </small>
                   </span>
-                  <b>{fmtUsd(row.net_usd)}</b>
+                  <b>{fmtL(row.net_usd)}</b>
                 </div>
               ))
             ) : split ? (
@@ -1876,7 +1871,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                     <b>{title}</b>
                     <small>{note}</small>
                   </span>
-                  <b>{fmtUsd(Number(value))}</b>
+                  <b>{fmtL(Number(value))}</b>
                 </div>
               ))
             ) : (
@@ -1893,8 +1888,8 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   <div key={c.id}>
                     <span>{c.edition_title}</span>
                     <b>
-                      {c.reserved_copies}/{c.goal_copies} copias · {fmtUsd(c.reserved_copies * c.unit_price_usd)}
-                      {c.your_expected_net_usd != null ? ` · tu parte: ${fmtUsd(c.your_expected_net_usd)}` : ""}
+                      {c.reserved_copies}/{c.goal_copies} copias · {fmtL(c.reserved_copies * c.unit_price_usd)}
+                      {c.your_expected_net_usd != null ? ` · tu parte: ${fmtL(c.your_expected_net_usd)}` : ""}
                     </b>
                   </div>
                 ))}
@@ -1915,7 +1910,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <p>
                 {profile
                   ? `A nombre de ${profile.display_name} (${profile.pen_name}) · ${profile.bank_currency || "HNL"}`
-                  : "Activa tu perfil Mangala en W2 para registrar una cuenta bancaria."}
+                  : "Activa tu perfil Mangala para registrar una cuenta bancaria."}
               </p>
               {profile && (
                 <Badge
@@ -1937,9 +1932,9 @@ function W6({ go }: { go: (v: WebView) => void }) {
             </div>
             <div className="withdraw-summary">
               <span>Disponible ahora</span>
-              <strong>{loadState === "ready" ? fmtUsd(available) : "—"}</strong>
+              <strong>{loadState === "ready" ? fmtL(available) : "—"}</strong>
               <small>
-                {loadState === "ready" ? `${fmtLocal(available)} · Retiro mínimo ${fmtUsd(minPayout)}` : "Cargando…"}
+                {loadState === "ready" ? `Retiro mínimo ${fmtL(minPayout)}` : "Cargando…"}
               </small>
             </div>
             <div className="merch-sales withdraw-history">
@@ -1960,7 +1955,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                         <b className="mono">{w.withdrawal_folio}</b> · {fmtDay(w.requested_at)}
                       </span>
                       <b>
-                        {fmtUsd(w.amount_usd)} <Badge tone={st.tone}>{st.label}</Badge>
+                        {fmtL(w.amount_usd)} <Badge tone={st.tone}>{st.label}</Badge>
                       </b>
                     </div>
                   );
@@ -2020,7 +2015,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
             <Icon name="shield" />{" "}
             {blockedReason && profile
               ? blockedReason
-              : "Cada retiro queda pendiente de aprobación en la Consola SuperAdmin (SA1)"}
+              : "Cada retiro queda pendiente de aprobación del equipo de MangaLa"}
           </span>
           <Button onClick={() => go("W7")}>Configurar Split Pay de Dupla Creativa</Button>
           <Button
@@ -2039,16 +2034,16 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <h2 id="withdraw-title">¿Cuánto quieres retirar?</h2>
               <p>
                 Destino: {bankName}
-                {bankAccount}. Saldo disponible: <b>{fmtUsd(available)}</b>.
+                {bankAccount}. Saldo disponible: <b>{fmtL(available)}</b>.
               </p>
               <label className="web-field">
-                <span>Monto en USD</span>
+                <span>Monto en Lempiras (L)</span>
                 <input
                   type="number"
                   inputMode="decimal"
                   min="0.01"
                   step="0.01"
-                  max={available}
+                  max={availableL}
                   value={amount}
                   autoFocus
                   aria-invalid={Boolean(amountError)}
@@ -2060,7 +2055,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
                   }}
                 />
                 <small id="withdraw-help">
-                  {amountError || `Equivale a ${fmtLocal(parsedAmount)}. Llega en 1–2 días hábiles tras la aprobación.`}
+                  {amountError || "Llega en 1–2 días hábiles tras la aprobación."}
                 </small>
               </label>
               {withdrawError && (
@@ -2093,8 +2088,8 @@ function W6({ go }: { go: (v: WebView) => void }) {
               <Badge>SOLICITUD REGISTRADA</Badge>
               <h2 id="receipt-title">Retiro enviado a revisión</h2>
               <p>
-                Folio <b className="mono">{receipt.folio}</b> · {fmtUsd(receipt.amountUsd)} a {receipt.bank}.
-                Aparecerá en la Consola SuperAdmin (SA1) para su aprobación.
+                Folio <b className="mono">{receipt.folio}</b> · {fmtL(receipt.amountUsd)} a {receipt.bank}.
+                El equipo de MangaLa lo revisará para aprobarlo.
               </p>
               <Button className="full" onClick={() => setReceipt(null)}>
                 Cerrar comprobante
@@ -2110,7 +2105,7 @@ function W6({ go }: { go: (v: WebView) => void }) {
 function describeFinanceError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403)
-      return "Tu sesión expiró o no tiene permisos. Inicia sesión de nuevo en W2.";
+      return "Tu sesión expiró o no tiene permisos. Vuelve a iniciar sesión.";
     if (error.status === 0) return error.message;
     return error.message || `Error HTTP ${error.status}`;
   }
@@ -2118,7 +2113,8 @@ function describeFinanceError(error: unknown) {
 }
 
 function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }) {
-  const { user, works, all, state, error, selected, setWorkId } = useMyWorks();
+  const { user, works, all, state, error, selected, setWorkId, reload } = useMyWorks();
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [split, setSplit] = useState<"50" | "60">("50");
   const [partner, setPartner] = useState("");
   const [hiatus, setHiatus] = useState(false);
@@ -2145,7 +2141,8 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
     const c = selected.smart_split_contract;
     setSplit(c && c.primary_share_pct === 60 ? "60" : "50");
     const current = c ? authors.find((a) => a.id === c.collaborator_author_id) : undefined;
-    setPartner(current?.pen_name ?? partnerOptions[0]?.pen_name ?? "");
+    setPartner(current?.pen_name ?? "");
+    setConfirmEnd(false);
     setHiatus(Boolean(selected.work.hiatus_active));
     setReturnNote(selected.work.hiatus_return_note ?? "");
     setSaveError("");
@@ -2156,25 +2153,36 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
   const primaryPct = split === "60" ? 60 : 50;
   const returnError = hiatus && !returnNote.trim() ? "Indica la fecha de regreso que verán tus lectores." : "";
 
-  const save = async () => {
-    if (!selected || saving || returnError) return;
+  const partnerName = partner.trim();
+  const partnerIsSelf = Boolean(
+    owner && partnerName.replace(/^@/, "").toLowerCase() === owner.pen_name.replace(/^@/, "").toLowerCase(),
+  );
+
+  const save = async (endContract = false) => {
+    if (!selected || saving || returnError || partnerIsSelf) return;
     setSaving(true);
     setSaveError("");
     setSavedMsg("");
     try {
       const res = await saveCollab(selected.work.id, {
-        partner_pen_name: partner,
+        partner_pen_name: endContract ? null : partnerName || null,
         primary_share_pct: primaryPct,
         collaborator_share_pct: 100 - primaryPct,
         hiatus_active: hiatus,
         hiatus_return_note: hiatus ? returnNote.trim() : returnNote.trim() || null,
+        end_contract: endContract,
       });
       setSavedMsg(
-        res.smart_split_contract
-          ? "Contrato Smart Split y estado de la obra guardados."
-          : "Estado de la obra guardado. Esta obra aún no tiene contrato de dupla: el servidor solo actualiza contratos existentes.",
+        endContract
+          ? "Contrato terminado. Las ganancias ya registradas no cambian."
+          : res.smart_split_contract
+            ? "Contrato Smart Split y estado de la obra guardados."
+            : "Estado de la obra guardado.",
       );
+      setConfirmEnd(false);
+      if (endContract) setPartner("");
       setTimeout(() => setSavedMsg(""), 5000);
+      await reload();
     } catch (e) {
       setSaveError(describeUploadError(e));
     } finally {
@@ -2219,11 +2227,11 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
           </div>
         )}
         {state === "ready" && works.length === 0 && (
-          <div className="form-alert form-alert-error" role="status">
+          <div className="form-alert form-alert-info" role="status">
             <Icon name="book" size={18} />
             <div>
               <b>Aún no tienes obras</b>
-              <span>Crea una ficha en W4 para configurar duplas, glosario y pausas.</span>
+              <span>Crea una ficha en Mis Obras para configurar duplas, glosario y pausas.</span>
             </div>
           </div>
         )}
@@ -2274,62 +2282,68 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               <span className="author-avatar-small guest">{initialsOf(partner)}</span>
               <div>
                 <b>Co-Autor/a</b>
-                <select
+                <input
                   className="partner-select"
-                  aria-label="Co-autor de la dupla"
+                  aria-label="Pseudónimo del co-autor"
+                  name="partner-pen-name"
+                  list="partner-options"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Pseudónimo del Mangala…"
                   value={partner}
+                  aria-invalid={partnerIsSelf}
                   onChange={(e) => setPartner(e.target.value)}
-                  disabled={partnerOptions.length === 0}
-                >
-                  {partnerOptions.length === 0 && <option value="">Sin otros autores registrados</option>}
+                />
+                <datalist id="partner-options">
                   {partnerOptions.map((a) => (
                     <option key={a.id} value={a.pen_name}>
-                      {a.pen_name}
-                      {a.display_name ? ` · ${a.display_name}` : ""}
+                      {a.display_name ?? ""}
                     </option>
                   ))}
-                </select>
+                </datalist>
               </div>
               <strong>{100 - primaryPct}%</strong>
             </div>
-            <div className="contract-status">
-              <Icon name={contract ? "check" : "alert-triangle"} />
-              <span>
-                <b>{contract ? "Contrato activo" : "Sin contrato registrado"}</b>
-                {contract
-                  ? `Dupla actual: ${authors.find((a) => a.id === contract.collaborator_author_id)?.pen_name ?? "co-autor"} · ${contract.primary_share_pct}% / ${contract.collaborator_share_pct}%`
-                  : "El servidor aún no permite crear un contrato nuevo desde aquí; solo actualizar uno existente."}
-              </span>
-            </div>
-          </section>
-          <section className="card lore-panel">
-            <div className="panel-title">
-              <div>
-                <small>VINCULADO AL LECTOR MÓVIL</small>
-                <h2>Glosario Oficial sin Spoilers</h2>
-              </div>
-              <Icon name="book" />
-            </div>
-            {(selected?.glossary_terms ?? []).length === 0 ? (
-              <p className="block-muted">Esta obra aún no tiene términos en su glosario.</p>
-            ) : (
-              [...(selected?.glossary_terms ?? [])]
-                .sort((a, b) => a.min_chapter_number - b.min_chapter_number)
-                .map((t) => (
-                  <article key={t.id}>
-                    <span>{initialsOf(t.term)}</span>
-                    <div>
-                      <h3>{t.term}</h3>
-                      <p>{t.definition}</p>
-                      <small>Visible desde el Cap. {t.min_chapter_number}</small>
-                    </div>
-                  </article>
-                ))
+            {partnerIsSelf && (
+              <small className="field-error" role="alert">
+                <Icon name="alert-triangle" size={11} /> El co-autor debe ser otra persona.
+              </small>
             )}
-            <small className="block-muted">
-              El lector solo ve cada término a partir del capítulo indicado, para evitar spoilers.
-            </small>
+            <div className={`contract-status ${contract ? "is-active" : ""}`}>
+              <Icon name={contract ? "check" : "users"} />
+              <span>
+                <b>{contract ? "Contrato activo" : "Sin dupla"}</b>
+                {contract
+                  ? `Con ${authors.find((a) => a.id === contract.collaborator_author_id)?.pen_name ?? "tu co-autor"} · ${contract.primary_share_pct}% / ${contract.collaborator_share_pct}%`
+                  : "Escribe el pseudónimo de otro Mangala y guarda para crear el contrato."}
+              </span>
+              {contract && !confirmEnd && (
+                <button type="button" className="chip-btn ghost danger" onClick={() => setConfirmEnd(true)}>
+                  Terminar
+                </button>
+              )}
+            </div>
+            {contract && confirmEnd && (
+              <div className="confirm-inline" role="alertdialog" aria-labelledby="end-contract-title">
+                <p id="end-contract-title">
+                  ¿Terminar el contrato? Los ingresos nuevos irán 100% al autor principal; lo ya repartido no cambia.
+                </p>
+                <div>
+                  <button type="button" className="chip-btn ghost" onClick={() => setConfirmEnd(false)} disabled={saving}>
+                    Cancelar
+                  </button>
+                  <button type="button" className="chip-btn danger" onClick={() => void save(true)} disabled={saving}>
+                    {saving ? "Terminando…" : "Terminar contrato"}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
+          <GlossaryEditor
+            workId={selected?.work.id ?? null}
+            terms={selected?.glossary_terms ?? []}
+            chapterCount={selected?.chapters.length ?? 0}
+          />
           <section className="card hiatus-panel">
             <div className="panel-title">
               <div>
@@ -2394,7 +2408,7 @@ function W7({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             <Icon name="shield" /> Acuerdos auditables en smart_split_contracts
           </span>
           <Button onClick={goMobile}>Previsualizar Perfil Público del Mangala</Button>
-          <Button primary disabled={!selected || saving || Boolean(returnError)} onClick={() => void save()}>
+          <Button primary disabled={!selected || saving || Boolean(returnError) || partnerIsSelf} onClick={() => void save()}>
             {saving ? "Guardando…" : "Guardar Dupla y Estado de Obra →"}
           </Button>
         </div>

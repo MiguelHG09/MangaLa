@@ -1021,7 +1021,7 @@ def init_db_and_seed():
                     bank_name="Banco Atlántida / BAC Honduras",
                     bank_account_masked="****-7710",
                     status="PENDING_REVIEW",
-                    review_note="Pendiente de autorización del SuperAdmin en SA1.",
+                    review_note="Pendiente de autorización del SuperAdmin.",
                 ),
             ]
         )

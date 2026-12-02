@@ -54,7 +54,8 @@ mobile/
 │   ├── theme/palettes.ts             # Paletas "jade" (actual) y "crema" (propuesta) — cambiar ACTIVE_PALETTE
 │   ├── theme/styles.ts               # Estilos compartidos (ui.card, ui.h1, ui.btnPrimary…)
 │   └── components/                   # BrandLogo, TokenPill, LoadingView/ErrorView, useAsync
-└── assets/brand/                     # Logo de Balam en crema (paleta "crema")
+├── assets/icon.png, adaptive-icon.png  # Ícono de la App (cara de Balam)
+└── assets/brand/balam-mark.png      # Logo junto al nombre (scripts/generar_marca.py)
 ```
 
 ## Estado de las pantallas

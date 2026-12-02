@@ -336,6 +336,8 @@ El avance real de cada HU está en [`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO
 ## 7. Comandos Rápidos de Desarrollo Local y Despliegue
 
 ### En tu PC (Windows / macOS / Linux)
+Guía completa, paso a paso (Docker, `.env`, web, App Móvil y pruebas): [`docs/LEVANTAR_LA_PLATAFORMA.md`](./docs/LEVANTAR_LA_PLATAFORMA.md).
+
 ```bash
 # 1. Instalar dependencias de frontend (solo la primera vez)
 pnpm install

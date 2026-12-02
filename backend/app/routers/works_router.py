@@ -31,7 +31,7 @@ from ..models import (
     WorkTag,
 )
 from ..media import delete_uploaded, read_upload, save_image
-from ..validation import audit, bad, check_rate, clean_text, int_range, optional_text, page_params
+from ..validation import audit, bad, check_rate, choice, clean_text, int_range, optional_text, page_params
 from ..visibility import (
     is_age_blocked,
     is_author_or_admin,
@@ -68,6 +68,26 @@ def exigir_autoria(work: Work, user: User, session: Session) -> None:
         )
 
 
+def _es_dupla(work: Work, user: Optional[User], session: Session) -> bool:
+    """True si el usuario es SUPERADMIN, el autor o el co-autor (Smart Split) de la obra."""
+    if is_author_or_admin(work, user, session):
+        return True
+    if user is None:
+        return False
+    profile = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == user.id)).first()
+    contract = session.exec(select(SmartSplitContract).where(SmartSplitContract.work_id == work.id)).first()
+    return bool(profile and contract and profile.id == contract.collaborator_author_id)
+
+
+# W4 (HU-12 / HU-13): reglas de la ficha de obra.
+WORK_FORMATS = ("MANGA_COMIC", "WEBTOON_VERTICAL", "NOVELA_LIGERA", "ONE_SHOT")
+WORK_AGE_RATINGS = ("ATP", "PLUS_13", "PLUS_16")
+WORK_TITLE_MIN, WORK_TITLE_MAX = 3, 120
+WORK_SYNOPSIS_MIN, WORK_SYNOPSIS_MAX = 20, 1000
+WORK_MAX_TAGS = 10
+TAG_RE = re.compile(r"^#[^\W_]{2,30}$")
+
+
 class CreateWorkRequest(BaseModel):
     title: str
     format: str = "MANGA_COMIC"  # MANGA_COMIC | WEBTOON_VERTICAL | NOVELA_LIGERA
@@ -79,12 +99,32 @@ class CreateWorkRequest(BaseModel):
     submit_to_review: bool = True
 
 
+# W7 (HU-26): repartos permitidos del Smart Split (autor principal / co-autor).
+SPLITS_PERMITIDOS = ((50, 50), (60, 40))
+MAX_HIATUS_NOTE = 80
+
+
 class CollabSettingsRequest(BaseModel):
-    partner_pen_name: str = "@elena_gt"
+    # Sin pseudónimo (None o "") no se toca el contrato: solo se guarda la pausa.
+    partner_pen_name: Optional[str] = None
     primary_share_pct: int = 50
     collaborator_share_pct: int = 50
     hiatus_active: bool = False
-    hiatus_return_note: Optional[str] = "15 de Noviembre · Cap. 6"
+    hiatus_return_note: Optional[str] = None
+    # True termina el contrato de dupla vigente (las ganancias ya repartidas no cambian).
+    end_contract: bool = False
+
+
+# W7 (HU-26): glosario oficial sin spoilers.
+MAX_GLOSSARY_TERMS = 200
+MAX_GLOSSARY_TERM = 80
+MAX_GLOSSARY_DEFINITION = 600
+
+
+class GlossaryTermRequest(BaseModel):
+    term: str
+    definition: str
+    min_chapter_number: int = 1
 
 
 @router.get("")
@@ -134,9 +174,12 @@ def list_works_normalized(
         merch = session.exec(
             select(MerchItem).where(MerchItem.work_id == w.id)
         ).all()
-        glossary = session.exec(
-            select(GlossaryTerm).where(GlossaryTerm.work_id == w.id)
-        ).all()
+        # Glosario sin spoilers: el catálogo solo trae los términos del capítulo 1; el autor, su dupla
+        # y el SuperAdmin ven todos (los necesitan en W7). La ficha M4 filtra según el avance del lector.
+        glossary_query = select(GlossaryTerm).where(GlossaryTerm.work_id == w.id)
+        if not _es_dupla(w, current_user, session):
+            glossary_query = glossary_query.where(GlossaryTerm.min_chapter_number <= 1)
+        glossary = session.exec(glossary_query.order_by(GlossaryTerm.min_chapter_number, GlossaryTerm.id)).all()
         smart_split = session.exec(
             select(SmartSplitContract).where(SmartSplitContract.work_id == w.id)
         ).first()
@@ -167,38 +210,72 @@ def create_work_normalized(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W4: Crea una obra en 3FN (entra en IN_REVIEW para moderación de SuperAdmin en SA2) e inserta sus relaciones en work_tags."""
-    if payload.age_rating == "PLUS_18":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Contenido +18 / NSFW está prohibido en MangaLa.",
-        )
+    """
+    W4 (HU-12 / HU-13): crea una obra en 3FN (IN_REVIEW para moderación en SA2, o DRAFT) con sus #Tags.
+    Valida título (3–120), sinopsis (20–1000), formato, clasificación (sin +18), categoría activa y de 1 a 10
+    #Tags. Un #Tag nuevo se crea en el catálogo; uno desactivado por el SuperAdmin en SA2 no se puede usar.
+    """
+    if (payload.age_rating or "").strip().upper() in ("PLUS_18", "+18", "NSFW"):
+        bad("Contenido +18 / NSFW está prohibido en MangaLa.")
 
     profile = session.exec(
         select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)
     ).first()
     if not profile:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Primero debes activar tu perfil Mangala en W2.",
-        )
+        bad("Primero debes activar tu perfil Mangala en el Web Studio.")
+
+    title = clean_text(payload.title, "El título de la obra", WORK_TITLE_MAX, WORK_TITLE_MIN)
+    synopsis = clean_text(payload.synopsis, "La sinopsis", WORK_SYNOPSIS_MAX, WORK_SYNOPSIS_MIN)
+    work_format = choice(payload.format, WORK_FORMATS, "Formato")
+    age_rating = choice(payload.age_rating, WORK_AGE_RATINGS, "Clasificación de edad")
+    reading_dir = choice(payload.reading_dir, ("RTL", "LTR"), "Sentido de lectura")
 
     category = session.exec(
-        select(Category).where(Category.slug == payload.category_slug)
+        select(Category).where(Category.slug == (payload.category_slug or "").strip())
     ).first()
-    if not category:
-        category = session.exec(select(Category)).first()
+    if not category or not category.is_active:
+        bad("Elige una categoría oficial activa.")
 
-    base_slug = re.sub(r"[^a-z0-9]+", "-", payload.title.lower()).strip("-")
+    tag_slugs: List[str] = []
+    for raw_tag in payload.tags or []:
+        slug = "#" + (raw_tag or "").strip().lstrip("#")
+        if not TAG_RE.match(slug):
+            bad(f"#Tag no válido: «{raw_tag}». Usa de 2 a 30 letras o números, sin espacios.")
+        if slug.lower() not in (s.lower() for s in tag_slugs):
+            tag_slugs.append(slug)
+    if not tag_slugs:
+        bad("Elige al menos un #Tag para que los lectores encuentren tu obra.")
+    if len(tag_slugs) > WORK_MAX_TAGS:
+        bad(f"Máximo {WORK_MAX_TAGS} #Tags por obra.")
+
+    tag_objs = []
+    for slug in tag_slugs:
+        tag_obj = session.exec(select(Tag).where(func.lower(Tag.slug) == slug.lower())).first()
+        if tag_obj and not tag_obj.is_active:
+            bad(f"El #Tag {tag_obj.slug} fue desactivado por el equipo editorial. Elige otro.")
+        if not tag_obj:
+            tag_obj = Tag(slug=slug, display_name=slug.lstrip("#"), tag_type="THEME")
+            session.add(tag_obj)
+            session.flush()
+        tag_objs.append(tag_obj)
+
+    # Slug único aunque el autor repita el título (antes chocaba con la regla UNIQUE y respondía 500).
+    base_slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "obra"
+    slug = f"{base_slug}-{profile.id}"
+    suffix = 2
+    while session.exec(select(Work.id).where(Work.slug == slug)).first():
+        slug = f"{base_slug}-{profile.id}-{suffix}"
+        suffix += 1
+
     work = Work(
         author_profile_id=profile.id,
-        category_id=category.id if category else 1,
-        title=payload.title,
-        slug=f"{base_slug}-{profile.id}",
-        format=payload.format,
-        reading_dir="LTR" if payload.format != "MANGA_COMIC" else payload.reading_dir,
-        age_rating=payload.age_rating,
-        synopsis=payload.synopsis,
+        category_id=category.id,
+        title=title,
+        slug=slug,
+        format=work_format,
+        reading_dir=reading_dir if work_format == "MANGA_COMIC" else "LTR",
+        age_rating=age_rating,
+        synopsis=synopsis,
         moderation_status="IN_REVIEW" if payload.submit_to_review else "DRAFT",
         verified_votes_count=0,
         verified_readers_count=1,
@@ -206,21 +283,15 @@ def create_work_normalized(
         boost_48h_active=True,
     )
     session.add(work)
+    session.flush()
+    for tag_obj in tag_objs:
+        session.add(WorkTag(work_id=work.id, tag_id=tag_obj.id))
+    audit(session, current_user.id, "WORK_CREATED",
+          f"Obra '{title}' (id {work.id}) creada como {work.moderation_status}.")
     session.commit()
     session.refresh(work)
 
-    for raw_tag in payload.tags:
-        slug = raw_tag if raw_tag.startswith("#") else f"#{raw_tag}"
-        tag_obj = session.exec(select(Tag).where(Tag.slug == slug)).first()
-        if not tag_obj:
-            tag_obj = Tag(slug=slug, display_name=slug.lstrip("#"), tag_type="THEME")
-            session.add(tag_obj)
-            session.commit()
-            session.refresh(tag_obj)
-        session.add(WorkTag(work_id=work.id, tag_id=tag_obj.id))
-    session.commit()
-
-    return {"status": "created", "work": work, "tags": payload.tags}
+    return {"status": "created", "work": work, "tags": [t.slug for t in tag_objs]}
 
 
 @router.post("/{work_id}/cover")
@@ -373,34 +444,151 @@ def update_collab_and_hiatus(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """W7: Actualiza contrato Smart Split en smart_split_contracts (3FN) y Modo Pausa Ética."""
+    """
+    W7 (HU-26): Modo Pausa Ética (Hiatus) y contrato Smart Split de la obra.
+    - Pausa: al activarla hay que anunciar la fecha de regreso (máx. 80 caracteres).
+    - Dupla: con `partner_pen_name` crea el contrato si no existe o lo actualiza. Solo 50/50 o 60/40 (suma 100),
+      el co-autor debe ser otro Mangala registrado. `end_contract: true` termina el contrato vigente.
+      Las ganancias ya registradas no cambian (creator_earnings es solo de inserción).
+    """
     if payload.primary_share_pct + payload.collaborator_share_pct != 100:
-        raise HTTPException(
-            status_code=400, detail="La suma del Smart Split debe ser exactamente 100%."
-        )
+        bad("La suma del Smart Split debe ser exactamente 100%.")
     work = session.get(Work, work_id)
     if not work:
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
     exigir_autoria(work, current_user, session)
 
+    note = optional_text(payload.hiatus_return_note, "La fecha de regreso", MAX_HIATUS_NOTE)
+    if payload.hiatus_active and not note:
+        bad("Indica la fecha de regreso que verán tus lectores.")
     work.hiatus_active = payload.hiatus_active
-    work.hiatus_return_note = payload.hiatus_return_note
+    work.hiatus_return_note = note or None
     session.add(work)
 
-    partner = session.exec(
-        select(MangalaProfile).where(MangalaProfile.pen_name == payload.partner_pen_name)
-    ).first()
     contract = session.exec(
         select(SmartSplitContract).where(SmartSplitContract.work_id == work_id)
     ).first()
-    if contract and partner:
+    partner_name = (payload.partner_pen_name or "").strip()
+    if payload.end_contract:
+        if contract:
+            audit(session, current_user.id, "SMART_SPLIT_ENDED",
+                  f"Contrato Smart Split de la obra '{work.title}' (id {work.id}) terminado.")
+            session.delete(contract)
+            contract = None
+    elif partner_name:
+        split = (payload.primary_share_pct, payload.collaborator_share_pct)
+        if split not in SPLITS_PERMITIDOS:
+            bad("El Smart Split solo admite 50% / 50% o 60% / 40%.")
+        # El pseudónimo se acepta con o sin "@" (en la base se guarda como "@autor").
+        partner = session.exec(
+            select(MangalaProfile).where(
+                func.lower(func.ltrim(MangalaProfile.pen_name, "@")) == partner_name.lstrip("@").lower()
+            )
+        ).first()
+        if not partner:
+            bad("No encontramos a un Mangala con ese pseudónimo.", status.HTTP_404_NOT_FOUND)
+        if partner.id == work.author_profile_id:
+            bad("El co-autor debe ser otra persona: no puedes hacer dupla contigo.")
+        if contract is None:
+            contract = SmartSplitContract(work_id=work.id, primary_author_id=work.author_profile_id,
+                                          collaborator_author_id=partner.id)
+            accion = "SMART_SPLIT_CREATED"
+        else:
+            accion = "SMART_SPLIT_UPDATED"
         contract.collaborator_author_id = partner.id
-        contract.primary_share_pct = payload.primary_share_pct
-        contract.collaborator_share_pct = payload.collaborator_share_pct
+        contract.primary_share_pct, contract.collaborator_share_pct = split
+        contract.active = True
         session.add(contract)
+        audit(session, current_user.id, accion,
+              f"Obra '{work.title}' (id {work.id}): dupla con {partner.pen_name} {split[0]}% / {split[1]}%.")
 
     session.commit()
+    session.refresh(work)
+    if contract is not None:
+        session.refresh(contract)
     return {"status": "updated", "work": work, "smart_split_contract": contract}
+
+
+def _obra_del_glosario(work_id: int, user: User, session: Session) -> Work:
+    work = session.get(Work, work_id)
+    if not work:
+        bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
+    if not _es_dupla(work, user, session):
+        bad("Solo el autor de la obra o su dupla pueden editar el glosario.", status.HTTP_403_FORBIDDEN)
+    return work
+
+
+def _datos_del_termino(payload: GlossaryTermRequest, work: Work, session: Session, term_id: Optional[int] = None):
+    term = clean_text(payload.term, "El término", MAX_GLOSSARY_TERM)
+    definition = clean_text(payload.definition, "La definición", MAX_GLOSSARY_DEFINITION)
+    min_chapter = int_range(payload.min_chapter_number, "El capítulo desde el que se ve", 1, 10_000)
+    repetido = session.exec(
+        select(GlossaryTerm.id).where(
+            GlossaryTerm.work_id == work.id,
+            func.lower(GlossaryTerm.term) == term.lower(),
+            GlossaryTerm.id != (term_id or 0),
+        )
+    ).first()
+    if repetido:
+        bad(f"«{term}» ya está en el glosario de esta obra.", status.HTTP_409_CONFLICT)
+    return term, definition, min_chapter
+
+
+@router.post("/{work_id}/glossary", status_code=status.HTTP_201_CREATED)
+def create_glossary_term(
+    work_id: int,
+    payload: GlossaryTermRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """W7 (HU-26): agrega un término al glosario sin spoilers (el lector lo ve desde `min_chapter_number`)."""
+    work = _obra_del_glosario(work_id, current_user, session)
+    total = session.exec(select(func.count(GlossaryTerm.id)).where(GlossaryTerm.work_id == work.id)).one()
+    if total >= MAX_GLOSSARY_TERMS:
+        bad(f"El glosario admite hasta {MAX_GLOSSARY_TERMS} términos por obra.")
+    term, definition, min_chapter = _datos_del_termino(payload, work, session)
+    item = GlossaryTerm(work_id=work.id, term=term, definition=definition, min_chapter_number=min_chapter)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return {"status": "created", "term": item}
+
+
+@router.put("/{work_id}/glossary/{term_id}")
+def update_glossary_term(
+    work_id: int,
+    term_id: int,
+    payload: GlossaryTermRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """W7 (HU-26): edita un término del glosario."""
+    work = _obra_del_glosario(work_id, current_user, session)
+    item = session.get(GlossaryTerm, term_id)
+    if not item or item.work_id != work.id:
+        bad("Término no encontrado.", status.HTTP_404_NOT_FOUND)
+    item.term, item.definition, item.min_chapter_number = _datos_del_termino(payload, work, session, term_id)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return {"status": "updated", "term": item}
+
+
+@router.delete("/{work_id}/glossary/{term_id}")
+def delete_glossary_term(
+    work_id: int,
+    term_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """W7 (HU-26): borra un término del glosario."""
+    work = _obra_del_glosario(work_id, current_user, session)
+    item = session.get(GlossaryTerm, term_id)
+    if not item or item.work_id != work.id:
+        bad("Término no encontrado.", status.HTTP_404_NOT_FOUND)
+    session.delete(item)
+    session.commit()
+    return {"status": "deleted", "term_id": term_id}
 
 
 # ==============================================================================
@@ -812,7 +1000,8 @@ def get_work_reviews(
             TournamentVote.is_quarantined == False,  # noqa: E712  (HU-36: se ve cuando el SuperAdmin lo acepta)
             TournamentVote.review_text != "",
         )
-        .order_by(TournamentVote.created_at.desc())
+        # HU-24: las reseñas que destacó el autor van primero.
+        .order_by(TournamentVote.featured_by_author_at.is_(None), TournamentVote.created_at.desc())
         .limit(max(1, min(limit, 100)))
     ).all()
     reviews = []
@@ -827,9 +1016,56 @@ def get_work_reviews(
                 "likes_count": v.likes_count,
                 "created_at": v.created_at,
                 "author_username": reviewer.username if reviewer else None,
+                "reviewer_country": reviewer.country_code if reviewer else None,
+                "is_featured": v.featured_by_author_at is not None,
             }
         )
     return {"rating": rating_summary(session, work.id), "reviews": reviews}
+
+
+MAX_FEATURED_REVIEWS = 3
+
+
+class FeatureReviewRequest(BaseModel):
+    featured: bool = True
+
+
+@router.put("/{work_id}/reviews/{review_id}/feature")
+def feature_work_review(
+    work_id: int,
+    review_id: int,
+    payload: FeatureReviewRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W3 (HU-24): el autor (o su dupla) destaca una reseña visible de su obra, o le quita el destacado.
+    Máximo 3 destacadas por obra; M4 y M7 las muestran primero. El texto de la reseña nunca se edita.
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
+    if not _es_dupla(work, current_user, session):
+        bad("Solo el autor de la obra o su dupla pueden destacar reseñas.", status.HTTP_403_FORBIDDEN)
+    vote = session.get(TournamentVote, review_id)
+    if (not vote or vote.work_id != work.id or vote.is_hidden_by_admin or vote.is_quarantined
+            or not (vote.review_text or "").strip()):
+        bad("Reseña no encontrada.", status.HTTP_404_NOT_FOUND)
+    if payload.featured and vote.featured_by_author_at is None:
+        total = session.exec(
+            select(func.count(TournamentVote.id)).where(
+                TournamentVote.work_id == work.id, TournamentVote.featured_by_author_at.is_not(None)
+            )
+        ).one()
+        if total >= MAX_FEATURED_REVIEWS:
+            bad(f"Puedes destacar hasta {MAX_FEATURED_REVIEWS} reseñas. Quita una antes de destacar otra.",
+                status.HTTP_409_CONFLICT)
+        vote.featured_by_author_at = datetime.utcnow()
+    elif not payload.featured:
+        vote.featured_by_author_at = None
+    session.add(vote)
+    session.commit()
+    return {"status": "updated", "review_id": vote.id, "is_featured": vote.featured_by_author_at is not None}
 
 
 class EnrollWorkRequest(BaseModel):
@@ -855,6 +1091,89 @@ def _cumple_liga_novatos(session: Session, work: Work) -> bool:
     return obras_anteriores == 0
 
 
+def _motivo_no_inscribible(session: Session, work: Work, tournament: Optional[TournamentEdition], now: datetime):
+    """(mensaje, código HTTP) si la obra no puede inscribirse en ese torneo; None si sí puede (HU-21)."""
+    if work.moderation_status != "PUBLISHED":
+        return ("Solo las obras publicadas pueden inscribirse en el Torneo.", status.HTTP_400_BAD_REQUEST)
+    if tournament is None:
+        return ("Torneo no encontrado.", status.HTTP_404_NOT_FOUND)
+    if tournament.status not in ("ACTIVE", "SCHEDULED"):
+        return (f"El torneo no está abierto para inscripciones (estado: {tournament.status}).", status.HTTP_400_BAD_REQUEST)
+    if now >= tournament.genre_freeze_at:
+        return ("El periodo de inscripciones ha concluido (congelación de catálogo activa).", status.HTTP_400_BAD_REQUEST)
+    if tournament.format != "ALL" and work.format != tournament.format:
+        return (f"Esta edición del torneo es exclusiva para formato {tournament.format} (la obra es {work.format}).",
+                status.HTTP_400_BAD_REQUEST)
+    # Reglas de liga (HU-07.1, DoD-2)
+    if work.is_tournament_winner:
+        return ("Esta obra ya ganó un Torneo Mensual: no puede volver a inscribirse.", status.HTTP_400_BAD_REQUEST)
+    if tournament.league == "NOVATOS":
+        if not _cumple_liga_novatos(session, work):
+            return ("La Liga Novatos es para la primera obra del autor o sus primeros 3 meses como Mangala.",
+                    status.HTTP_400_BAD_REQUEST)
+    elif tournament.league == "SERIALIZADOS":
+        ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
+        if ch_count < 2 and work.format != "ONE_SHOT":
+            return ("Para competir en Liga Serializados la obra debe contar con al menos 2 capítulos.",
+                    status.HTTP_400_BAD_REQUEST)
+    existing = session.exec(
+        select(TournamentEnrollment.id).where(
+            TournamentEnrollment.tournament_id == tournament.id,
+            TournamentEnrollment.work_id == work.id,
+        )
+    ).first()
+    if existing:
+        return ("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
+    return None
+
+
+@router.get("/{work_id}/tournaments")
+def list_enrollment_options(
+    work_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W4 (HU-21): torneos abiertos (ACTIVE o SCHEDULED antes de la congelación) y dónde ya compite la obra.
+    Cada torneo dice si la obra puede inscribirse y, si no, por qué; así el autor no adivina las reglas de liga.
+    """
+    work = session.get(Work, work_id)
+    if not work:
+        bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
+    exigir_autoria(work, current_user, session)
+    now = datetime.utcnow()
+    enrolled_ids = {
+        e.tournament_id: e
+        for e in session.exec(select(TournamentEnrollment).where(TournamentEnrollment.work_id == work.id)).all()
+    }
+    editions = session.exec(
+        select(TournamentEdition)
+        .where(TournamentEdition.status.in_(("ACTIVE", "SCHEDULED")))
+        .order_by(TournamentEdition.starts_at)
+    ).all()
+    options = []
+    for t in editions:
+        enrollment = enrolled_ids.get(t.id)
+        problema = None if enrollment else _motivo_no_inscribible(session, work, t, now)
+        if enrollment is None and now >= t.genre_freeze_at:
+            continue  # ya cerró inscripciones y la obra no está: no hace falta listarlo
+        options.append({
+            "id": t.id,
+            "name": t.name,
+            "league": t.league,
+            "format": t.format,
+            "status": t.status,
+            "starts_at": t.starts_at,
+            "ends_at": t.ends_at,
+            "genre_freeze_at": t.genre_freeze_at,
+            "enrolled": enrollment is not None,
+            "is_disqualified": bool(enrollment and enrollment.is_disqualified),
+            "can_enroll": enrollment is None and problema is None,
+            "reason": problema[0] if problema else None,
+        })
+    return {"work_id": work.id, "moderation_status": work.moderation_status, "tournaments": options}
+
+
 @router.post("/{work_id}/enroll", status_code=status.HTTP_201_CREATED)
 def enroll_work_in_tournament(
     work_id: int,
@@ -871,45 +1190,14 @@ def enroll_work_in_tournament(
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
     exigir_autoria(work, current_user, session)
 
-    if work.moderation_status != "PUBLISHED":
-        bad("Solo las obras publicadas pueden inscribirse en el Torneo.", status.HTTP_400_BAD_REQUEST)
-
     tournament = session.get(TournamentEdition, payload.tournament_id)
-    if not tournament:
+    if work.moderation_status == "PUBLISHED" and not tournament:
         bad("Torneo no encontrado.", status.HTTP_404_NOT_FOUND)
 
     now = datetime.utcnow()
-    if tournament.status not in ("ACTIVE", "SCHEDULED"):
-        bad(f"El torneo no está abierto para inscripciones (estado: {tournament.status}).", status.HTTP_400_BAD_REQUEST)
-
-    if now >= tournament.genre_freeze_at:
-        bad("El periodo de inscripciones ha concluido (congelación de catálogo activa).", status.HTTP_400_BAD_REQUEST)
-
-    # Validar formato
-    if tournament.format != "ALL" and work.format != tournament.format:
-        bad(f"Esta edición del torneo es exclusiva para formato {tournament.format} (la obra es {work.format}).", status.HTTP_400_BAD_REQUEST)
-
-    # Validar reglas de liga (HU-07.1, DoD-2)
-    if work.is_tournament_winner:
-        bad("Esta obra ya ganó un Torneo Mensual: no puede volver a inscribirse.", status.HTTP_400_BAD_REQUEST)
-    if tournament.league == "NOVATOS":
-        if not _cumple_liga_novatos(session, work):
-            bad("La Liga Novatos es para la primera obra del autor o sus primeros 3 meses como Mangala.",
-                status.HTTP_400_BAD_REQUEST)
-    elif tournament.league == "SERIALIZADOS":
-        ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
-        if ch_count < 2 and work.format != "ONE_SHOT":
-            bad("Para competir en Liga Serializados la obra debe contar con al menos 2 capítulos.", status.HTTP_400_BAD_REQUEST)
-
-    # Validar que no esté ya inscrita
-    existing = session.exec(
-        select(TournamentEnrollment).where(
-            TournamentEnrollment.tournament_id == tournament.id,
-            TournamentEnrollment.work_id == work.id,
-        )
-    ).first()
-    if existing:
-        bad("La obra ya está inscrita en este torneo.", status.HTTP_409_CONFLICT)
+    problema = _motivo_no_inscribible(session, work, tournament, now)
+    if problema:
+        bad(problema[0], problema[1])
 
     enrollment = TournamentEnrollment(
         tournament_id=tournament.id,

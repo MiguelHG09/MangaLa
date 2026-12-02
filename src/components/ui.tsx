@@ -257,6 +257,19 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
         <path d="m3 13 9 5 9-5" />
       </>
     ),
+    flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+    "message-square": <path d="M4 5h16v11H9l-5 4V5Z" />,
+    bold: <path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" />,
+    italic: <path d="M10 5h8M6 19h8M14 5l-4 14" />,
+    heading: <path d="M6 5v14M18 5v14M6 12h12" />,
+    quote: <path d="M5 17c0-4 1-7 5-9M14 17c0-4 1-7 5-9M5 17h4v-4H5M14 17h4v-4h-4" />,
+    minus: <path d="M5 12h14" />,
+    image: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="m3 16 5-5 5 5 3-3 5 5" />
+      </>
+    ),
   };
   return (
     <svg
@@ -276,30 +289,35 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   );
 }
 
-export function Balam({ size = 44 }: { size?: number }) {
+/**
+ * Balam, la cara del jaguar de MangaLa (imagen oficial en public/brand/).
+ * Es decorativo cuando va junto al logotipo; si va solo, pasa `label`.
+ */
+export function Balam({ size = 44, label }: { size?: number; label?: string }) {
   return (
-    <svg
+    <img
       className="balam"
+      src="/brand/balam.webp"
       width={size}
       height={size}
-      viewBox="0 0 64 64"
-      aria-label="Balam, jaguar de MangaLa"
-    >
-      <path fill="#0A1F1C" d="M8 22 14 7l11 9h14L50 7l6 15-4 27-20 10L12 49Z" />
-      <path fill="#F6EBD3" d="m15 19 9 2 8 12 8-12 9-2-4 25-13 8-13-8Z" />
-      <path fill="#E8561E" d="m13 12 10 7-8-1Zm38 0-10 7 8-1ZM25 36l7-5 7 5-7 9Z" />
-      <path fill="#5CC4A4" d="m20 27 8 2-5 4Zm24 0-8 2 5 4Z" />
-      <circle cx="23" cy="29" r="1.6" fill="#0A1F1C" />
-      <circle cx="41" cy="29" r="1.6" fill="#0A1F1C" />
-    </svg>
+      alt={label ?? ""}
+      aria-hidden={label ? undefined : true}
+      decoding="async"
+    />
   );
 }
 
-export function Logo({ compact = false }: { compact?: boolean }) {
+/** Logotipo oficial «MangaLa». `tone="cream"` para fondos oscuros. */
+export function Logo({ compact = false, tone = "ink" }: { compact?: boolean; tone?: "ink" | "cream" }) {
   return (
-    <span className={`logo ${compact ? "logo-compact" : ""}`}>
-      <b>M</b>anga<b>L</b>a
-    </span>
+    <img
+      className={`logo ${compact ? "logo-compact" : ""}`}
+      src={tone === "cream" ? "/brand/mangala-logo-crema.webp" : "/brand/mangala-logo.webp"}
+      alt="MangaLa"
+      width={compact ? 100 : 125}
+      height={compact ? 24 : 30}
+      decoding="async"
+    />
   );
 }
 
@@ -337,7 +355,7 @@ export function Badge({
   tone = "jade",
 }: {
   children: ReactNode;
-  tone?: "jade" | "gold" | "dark" | "danger";
+  tone?: "jade" | "gold" | "dark" | "danger" | "success" | "muted";
 }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }

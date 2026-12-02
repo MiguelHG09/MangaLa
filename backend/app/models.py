@@ -568,6 +568,8 @@ class TournamentVote(SQLModel, table=True):
     views_at_vote: int = Field(default=0)  # Lecturas verificadas de la obra al votar (medalla Cazatalentos < 100)
     is_quarantined: bool = Field(default=False)  # Ráfaga sospechosa: no cuenta hasta revisión
     quarantine_reason: Optional[str] = Field(default=None)  # Por qué quedó en cuarentena (lo ve SA3)
+    # W3 (HU-24): el autor destaca la reseña; M4/M7 la muestran primero. None = no destacada.
+    featured_by_author_at: Optional[datetime] = Field(default=None)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 

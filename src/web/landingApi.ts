@@ -76,7 +76,7 @@ export function fetchTournamentTop() {
 
 /** HU-01.2 / HU-07: preventas físicas abiertas en Balam Escrow. */
 export function fetchPublicPresales() {
-  return apiRequest<{ server_time: string; presales: PublicPresale[] }>("/api/public/presales");
+  return apiRequest<{ server_time: string; presales: PublicPresale[]; hnl_rate?: number }>("/api/public/presales");
 }
 
 /** HU-01.2 DoD-3: primeras páginas o párrafos gratis de una obra. */

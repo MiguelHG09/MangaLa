@@ -14,7 +14,7 @@ export function QRCode({ value, size = 148, label }: { value: string; size?: num
       type: "svg",
       margin: 1,
       errorCorrectionLevel: "M",
-      color: { dark: "#0a1f1c", light: "#f6ebd3" },
+      color: { dark: "#2c1d16", light: "#fbf4e8" },
     })
       .then((markup) => {
         if (!cancelled) setSvg(markup);

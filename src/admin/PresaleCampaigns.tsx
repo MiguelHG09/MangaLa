@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { Badge, Button, Icon } from "../components/ui";
+import { lempiras } from "../components/money";
 import { type EscrowCampaign, formatDate, settlePresale } from "./adminApi";
 
 const STATUS: Record<string, { text: string; tone: "jade" | "gold" | "dark" | "danger" }> = {
@@ -15,7 +16,6 @@ const STATUS: Record<string, { text: string; tone: "jade" | "gold" | "dark" | "d
   REFUNDED: { text: "Reembolsada", tone: "dark" },
 };
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
 
 function isExpired(closesAt: string | null) {
   return closesAt !== null && new Date(`${closesAt.replace(/Z$/, "")}Z`) <= new Date();
@@ -54,7 +54,7 @@ export function PresaleCampaigns({
       notify(
         res.status === "IN_PRINTING"
           ? `Preventa "${c.title}" cerrada: orden enviada a la imprenta (${res.orders_affected} pedidos).`
-          : `Preventa "${c.title}" cerrada sin meta: se reembolsaron ${usd(res.refunded_usd)}.`,
+          : `Preventa "${c.title}" cerrada sin meta: se reembolsaron ${lempiras(res.refunded_usd)}.`,
         "PRESALE_SETTLED",
         c.title,
       );
@@ -67,7 +67,7 @@ export function PresaleCampaigns({
   };
 
   if (ordered.length === 0) {
-    return <p className="mod-empty">Todavía no hay preventas. Se abren al certificar un ganador en SA3.</p>;
+    return <p className="mod-empty">Todavía no hay preventas. Se abren al certificar un ganador en Concursos y Torneos.</p>;
   }
 
   return (
@@ -94,7 +94,7 @@ export function PresaleCampaigns({
               <span style={{ width: `${Math.min(100, progress(c) * 100)}%` }} />
             </div>
             <small className="mod-meta">
-              {c.reservedCopies} / {c.goalCopies} copias · {usd(c.unitPriceUsd)} c/u · {usd(c.reservedCopies * c.unitPriceUsd)} en escrow
+              {c.reservedCopies} / {c.goalCopies} copias · {lempiras(c.unitPriceUsd)} c/u · {lempiras(c.reservedCopies * c.unitPriceUsd)} en escrow
               {c.closesAt ? ` · cierra el ${formatDate(c.closesAt)}` : ""} · {c.partner}
             </small>
             {open && (

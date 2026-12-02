@@ -42,6 +42,7 @@ from ..auth import (
 )
 from ..database import get_session
 from ..models import (
+    Category,
     Country,
     CuratedList,
     MangalaProfile,
@@ -312,7 +313,12 @@ def get_registration_options(session: Session = Depends(get_session)):
     """Países, #Tags activos y reglas de validación para los formularios de registro y activación."""
     countries = session.exec(select(Country).order_by(Country.name)).all()
     tags = session.exec(select(Tag).where(Tag.is_active == True).order_by(Tag.tag_type, Tag.display_name)).all()  # noqa: E712
+    # W4 (HU-13): categorías oficiales activas (las crea el SuperAdmin en SA2) para la ficha de obra.
+    categories = session.exec(
+        select(Category).where(Category.is_active == True).order_by(Category.sort_order, Category.name)  # noqa: E712
+    ).all()
     return {
+        "categories": [{"slug": c.slug, "name": c.name} for c in categories],
         "countries": [
             {"code": c.code, "name": c.name, "currency_code": c.currency_code, "phone_prefix": PHONE_PREFIX.get(c.code)}
             for c in countries
@@ -731,7 +737,7 @@ async def upload_my_media(
     if target == "mangala":
         owner = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == current_user.id)).first()
         if not owner:
-            _bad("Primero activa tu perfil Mangala en W2.", status.HTTP_404_NOT_FOUND)
+            _bad("Primero activa tu perfil Mangala en el Web Studio.", status.HTTP_404_NOT_FOUND)
 
     raw = await read_upload(file, kind)
     saved = save_image(raw, kind)
@@ -890,7 +896,7 @@ def activate_mangala_profile(
         current_user.role = "MANGALA"
         session.add(current_user)
     _audit(session, "MANGALA_ACTIVATED", current_user.id,
-           f"@{current_user.username} activó su perfil {pen_name} (KYC pendiente de revisión en SA5).")
+           f"@{current_user.username} activó su perfil {pen_name} (KYC pendiente de revisión).")
     try:
         session.commit()
     except IntegrityError:

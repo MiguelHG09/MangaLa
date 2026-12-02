@@ -1,4 +1,4 @@
-/** Logo de MangaLa: texto en la paleta "jade"; imagen de Balam en la paleta "crema". */
+/** Logo de MangaLa: cara de Balam (imagen oficial) + nombre en la paleta activa. */
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { colors } from "../theme/palettes";

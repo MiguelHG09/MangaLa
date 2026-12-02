@@ -4,6 +4,7 @@
     "slug": "mangala-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#061816",
     "primaryColor": "#2E9E7B",
@@ -14,7 +15,8 @@
     "android": {
       "package": "lat.mangala.reader",
       "adaptiveIcon": {
-        "backgroundColor": "#061816"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#332019"
       }
     },
     "plugins": [
@@ -22,6 +24,9 @@
       "expo-secure-store",
       "expo-font"
     ],
-    "scheme": "mangala"
+    "scheme": "mangala",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

@@ -172,7 +172,7 @@ export function fetchTournamentScore() {
 // Catálogo editorial (works_router.py)
 // ---------------------------------------------------------------------------
 
-export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA";
+export type WorkFormat = "MANGA_COMIC" | "WEBTOON_VERTICAL" | "NOVELA_LIGERA" | "ONE_SHOT";
 export type ReadingDirection = "RTL" | "LTR";
 export type AgeRating = "ATP" | "PLUS_13" | "PLUS_16";
 
@@ -272,6 +272,8 @@ export interface StudioFinance {
   /** Por qué no puedes retirar todavía (KYC pendiente, saldo menor al mínimo…). */
   withdraw_blocked_reason?: string;
   currency?: { code: string; rate: number };
+  /** Lempiras por dólar (SA4). La web muestra todos los montos en Lempiras. */
+  hnl_rate?: number;
 }
 
 export interface FinanceBreakdownRow {
@@ -413,6 +415,8 @@ export function fetchMyProfile() {
 export interface AuthOptions {
   countries: { code: string; name: string; currency_code: string; phone_prefix: string | null }[];
   tags: { slug: string; display_name: string; tag_type: "THEME" | "REGION" | "MOOD" }[];
+  /** Categorías activas del catálogo (W4 · HU-12). */
+  categories?: { slug: string; name: string }[];
   creator_roles: CreatorRole[];
   collab_statuses: CollabStatus[];
   social_keys: string[];
@@ -478,7 +482,11 @@ export interface StudioWorkEntry {
     hiatus_active?: boolean;
     hiatus_return_note?: string | null;
     is_tournament_winner?: boolean;
+    cover_url?: string;
+    synopsis?: string;
+    age_rating?: AgeRating;
   };
+  category?: { slug: string; name: string } | null;
   author: { id: number; pen_name: string; display_name?: string; creator_role?: string } | null;
   chapters: { id: number; chapter_number: number; title: string; requires_tokens?: boolean }[];
   tags?: string[];
@@ -496,7 +504,13 @@ export interface StudioWorkEntry {
     collaborator_author_id: number;
     active: boolean;
   } | null;
-  tournament_enrollments?: { verified_votes: number; verified_readers: number; final_rank: number | null }[];
+  tournament_enrollments?: {
+    tournament_id?: number;
+    verified_votes: number;
+    verified_readers: number;
+    final_rank: number | null;
+    is_disqualified?: boolean;
+  }[];
 }
 
 /**
@@ -598,18 +612,31 @@ export interface RetentionPage {
 }
 
 /** HU-24 / HU-25 · W3: GET /api/reader/retention/{work_id} (último capítulo, página por página). */
+export interface RetentionResponse {
+  work_id: number;
+  chapter_id?: number;
+  chapter_number?: number;
+  /** Lectores con telemetría en el capítulo. */
+  readers_count?: number;
+  min_readers_for_telemetry?: number;
+  /** "telemetry" = calculado con lectores reales; "stored" = datos guardados (pocos lectores aún). */
+  source?: "telemetry" | "stored";
+  pages_funnel: RetentionPage[];
+}
+
 export function fetchRetention(workId: number) {
-  return apiRequest<{ work_id: number; chapter_number?: number; pages_funnel: RetentionPage[] }>(
-    `/api/reader/retention/${workId}`,
-  );
+  return apiRequest<RetentionResponse>(`/api/reader/retention/${workId}`);
 }
 
 export interface CollabPayload {
-  partner_pen_name: string;
+  /** Pseudónimo del co-autor: crea o actualiza el Smart Split. Vacío = no tocar el contrato. */
+  partner_pen_name?: string | null;
   primary_share_pct: number;
   collaborator_share_pct: number;
   hiatus_active: boolean;
   hiatus_return_note: string | null;
+  /** true termina el contrato Smart Split vigente. */
+  end_contract?: boolean;
 }
 
 /** HU-26 · W7: PUT /api/works/{work_id}/collab (Smart Split + Pausa Ética). */
@@ -618,4 +645,124 @@ export function saveCollab(workId: number, payload: CollabPayload) {
     `/api/works/${workId}/collab`,
     { method: "PUT", body: JSON.stringify(payload) },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Glosario sin spoilers (W7 · HU-26)
+// ---------------------------------------------------------------------------
+
+export interface GlossaryTerm {
+  id: number;
+  term: string;
+  definition: string;
+  min_chapter_number: number;
+}
+
+export interface GlossaryPayload {
+  term: string;
+  definition: string;
+  min_chapter_number: number;
+}
+
+export function createGlossaryTerm(workId: number, payload: GlossaryPayload) {
+  return apiRequest<{ status: string; term: GlossaryTerm }>(`/api/works/${workId}/glossary`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateGlossaryTerm(workId: number, termId: number, payload: GlossaryPayload) {
+  return apiRequest<{ status: string; term: GlossaryTerm }>(`/api/works/${workId}/glossary/${termId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteGlossaryTerm(workId: number, termId: number) {
+  return apiRequest<{ status: string; term_id: number }>(`/api/works/${workId}/glossary/${termId}`, {
+    method: "DELETE",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Torneo: inscripción de la obra (W4 · HU-21)
+// ---------------------------------------------------------------------------
+
+export interface EnrollmentOption {
+  id: number;
+  name: string;
+  league: string;
+  format: string;
+  status: "ACTIVE" | "SCHEDULED" | string;
+  starts_at: string;
+  ends_at: string;
+  genre_freeze_at: string;
+  enrolled: boolean;
+  is_disqualified: boolean;
+  can_enroll: boolean;
+  /** Por qué no se puede inscribir (null si se puede o ya está inscrita). */
+  reason: string | null;
+}
+
+export function fetchEnrollmentOptions(workId: number) {
+  return apiRequest<{ work_id: number; moderation_status: string; tournaments: EnrollmentOption[] }>(
+    `/api/works/${workId}/tournaments`,
+  );
+}
+
+export function enrollWork(workId: number, tournamentId: number) {
+  return apiRequest<{ status: string }>(`/api/works/${workId}/enroll`, {
+    method: "POST",
+    body: JSON.stringify({ tournament_id: tournamentId }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Reseñas de la obra y reportes (W3 · HU-24, W5 · HU-20)
+// ---------------------------------------------------------------------------
+
+export interface WorkReview {
+  id: number;
+  stars: number;
+  review_text: string;
+  has_spoilers: boolean;
+  likes_count: number;
+  created_at: string;
+  author_username: string | null;
+  reviewer_country: string | null;
+  is_featured: boolean;
+}
+
+export interface RatingSummary {
+  average?: number | null;
+  count?: number;
+  [key: string]: unknown;
+}
+
+export function fetchWorkReviews(workId: number, limit = 30) {
+  return apiRequest<{ rating: RatingSummary; reviews: WorkReview[] }>(
+    `/api/works/${workId}/reviews?limit=${limit}`,
+  );
+}
+
+/** Destaca (máx. 3) o quita el destacado de una reseña. */
+export function featureReview(workId: number, reviewId: number, featured: boolean) {
+  return apiRequest<{ status: string }>(`/api/works/${workId}/reviews/${reviewId}/feature`, {
+    method: "PUT",
+    body: JSON.stringify({ featured }),
+  });
+}
+
+export type ReportReason = "SPOILER_SIN_MARCAR" | "ACOSO" | "PLAGIO" | "CONTENIDO_PROHIBIDO" | "OTRO";
+
+export function reportContent(
+  targetType: "REVIEW" | "PAGE_COMMENT" | "WORK" | "CURATED_LIST",
+  targetId: number,
+  reason: ReportReason,
+  details = "",
+) {
+  return apiRequest<{ status: string }>("/api/reports", {
+    method: "POST",
+    body: JSON.stringify({ target_type: targetType, target_id: targetId, reason, details }),
+  });
 }

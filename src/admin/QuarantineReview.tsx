@@ -91,7 +91,7 @@ export function QuarantineReview({
             <p className="mod-meta">Cargando…</p>
           ) : votes.length === 0 ? (
             <p className="mod-meta">
-              Ningún voto de este torneo está en cuarentena. La detección antifraude (HU-23) los marca solos cuando hay
+              Ningún voto de este torneo está en cuarentena. La detección antifraude los marca solos cuando hay
               ráfagas desde una misma IP o el mismo dispositivo.
             </p>
           ) : (

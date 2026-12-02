@@ -8,6 +8,7 @@
  */
 import { useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { lempiras } from "../components/money";
 import { QR } from "../web/StudioViews";
 
 /** Campo de solo lectura (vista previa del checkout simulado). */
@@ -444,7 +445,7 @@ function M4({
           <div className="progress gold">
             <i style={{ width: "86%" }} />
           </div>
-          <small>Faltan 14 copias · 12 días · $12.00 USD / L. 295 HNL</small>
+          <small>Faltan 14 copias · 12 días · {lempiras(12)}</small>
           <div className="guarantee">
             <Icon name="shield" size={20} />
             <span>
@@ -453,7 +454,7 @@ function M4({
             </span>
           </div>
           <Button gold className="full" onClick={() => onCheckout("presale")}>
-            <Icon name="package" /> Pre-ordenar Tomo Físico del Ganador ($12.00) →
+            <Icon name="package" /> Pre-ordenar Tomo Físico del Ganador ({lempiras(12)}) →
           </Button>
         </section>
         <section className="card merch-card">
@@ -465,9 +466,9 @@ function M4({
             </div>
           </div>
           {[
-            ["Camiseta Oficial Balam Nahual", "Algodón Premium · $18.00 USD (L. 445 HNL)"],
-            ["Póster Coleccionable A3", "Ruinas de Copán · $8.00 USD (L. 198 HNL)"],
-            ["Pack Stickers Holográficos", "Separador Jade · $5.00 USD (L. 124 HNL)"],
+            ["Camiseta Oficial Balam Nahual", `Algodón Premium · ${lempiras(18)}`],
+            ["Póster Coleccionable A3", `Ruinas de Copán · ${lempiras(8)}`],
+            ["Pack Stickers Holográficos", `Separador Jade · ${lempiras(5)}`],
           ].map(([name, price]) => (
             <div className="merch-item" key={name}>
               <span>
@@ -842,24 +843,21 @@ function M10({
       name: "Paquete Lector",
       tokens: 60,
       bonus: "",
-      usd: "1.99",
-      hnl: "49",
+      usd: 1.99,
       note: "Desbloquea 4 capítulos",
     },
     {
       name: "Paquete Cazatalentos",
       tokens: 200,
       bonus: "+20 Bonus",
-      usd: "4.99",
-      hnl: "123",
+      usd: 4.99,
       note: "Más Popular",
     },
     {
       name: "Paquete Mecenas",
       tokens: 500,
       bonus: "+75 Bonus",
-      usd: "9.99",
-      hnl: "247",
+      usd: 9.99,
       note: "Apoyo de alto impacto",
     },
   ];
@@ -868,33 +866,27 @@ function M10({
       name: "Pre-orden Tomo Físico Impreso #1",
       note: "86/100 en Balam Escrow",
       usd: 12,
-      hnl: 295,
       icon: "package",
     },
     {
       name: "Camiseta Oficial Balam Nahual",
       note: "Talla M/L",
       usd: 18,
-      hnl: 445,
       icon: "shopping-bag",
     },
     {
       name: "Póster Coleccionable A3 Copán",
       note: "Incluye Separador Jade",
       usd: 8,
-      hnl: 198,
       icon: "shopping-bag",
     },
   ];
-  const total =
+  const totalUsd =
     category === "tokens"
-      ? { usd: packs[tokenPack].usd, hnl: packs[tokenPack].hnl }
+      ? packs[tokenPack].usd
       : category === "pass"
-        ? { usd: "2.99", hnl: "74" }
-        : {
-            usd: cart.reduce((sum, i) => sum + products[i].usd, 0).toFixed(2),
-            hnl: String(cart.reduce((sum, i) => sum + products[i].hnl, 0)),
-          };
+        ? 2.99
+        : cart.reduce((sum, i) => sum + products[i].usd, 0);
   const confirm = () => {
     if (category === "tokens")
       setTokens(
@@ -908,7 +900,7 @@ function M10({
       <header className="detail-header payment-header">
         <button onClick={() => go("M4")}>← Volver</button>
         <strong>Pasarela de Pago y Tokens</strong>
-        <Badge tone="dark">[HN] HNL / USD</Badge>
+        <Badge tone="dark">[HN] Lempiras</Badge>
       </header>
       <main className="mobile-content">
         <section className="card balance-card">
@@ -919,7 +911,7 @@ function M10({
             <small>SALDO MANGALA</small>
             <h1>{tokens} Tokens disponibles</h1>
             <span>
-              Equiv. L. {Math.round(tokens * 0.617)} HNL / ${(tokens * 0.025).toFixed(2)} USD
+              Equiv. {lempiras(tokens * 0.025)}
             </span>
           </div>
           <p>
@@ -944,7 +936,7 @@ function M10({
             className={category === "pass" ? "active" : ""}
             onClick={() => setCategory("pass")}
           >
-            Pase $2.99
+            Pase {lempiras(2.99)}
           </button>
         </div>
         {category === "tokens" && (
@@ -965,8 +957,7 @@ function M10({
                   </small>
                 </span>
                 <strong>
-                  ${pack.usd}
-                  <small> L. {pack.hnl}</small>
+                  {lempiras(pack.usd)}
                 </strong>
               </button>
             ))}
@@ -996,8 +987,7 @@ function M10({
                   <small>{product.note}</small>
                 </span>
                 <strong>
-                  ${product.usd.toFixed(2)}
-                  <small> L. {product.hnl}</small>
+                  {lempiras(product.usd)}
                 </strong>
               </button>
             ))}
@@ -1012,7 +1002,7 @@ function M10({
             <Icon name="sparkles" size={30} />
             <div>
               <Badge tone="gold">PASE MENSUAL</Badge>
-              <h2>MangaLa Pass · $2.99</h2>
+              <h2>MangaLa Pass · {lempiras(2.99)}</h2>
               <p>
                 Sin anuncios · +80 Tokens mensuales · Lectura offline cifrada · 10% de descuento en
                 Pre-órdenes y Merch Oficial.
@@ -1065,7 +1055,7 @@ function M10({
             </span>
           </div>
           <Button primary className="full" onClick={confirm}>
-            Confirmar Pago Seguro (${total.usd} USD / L. {total.hnl} HNL) →
+            Confirmar Pago Seguro ({lempiras(totalUsd)}) →
           </Button>
         </section>
       </main>
@@ -1078,7 +1068,7 @@ function M10({
             </div>
             <Badge>COMPROBANTE DIGITAL VERIFICADO</Badge>
             <h2>Pago Aprobado</h2>
-            <p>Recibo #ML-84920 · ${total.usd} USD</p>
+            <p>Recibo #ML-84920 · {lempiras(totalUsd)}</p>
             <div className="receipt-line">
               <span>Nuevo saldo</span>
               <b>{tokens} Tokens</b>
@@ -1382,7 +1372,7 @@ function M9({ go }: { go: (v: MobileView) => void }) {
               <b>Tomo Físico #1</b>
               <small>86/100 en Balam Escrow</small>
             </span>
-            <strong>$12.00</strong>
+            <strong>{lempiras(12)}</strong>
           </button>
           <button onClick={() => go("M10")}>
             <Icon name="shopping-bag" />
@@ -1390,7 +1380,7 @@ function M9({ go }: { go: (v: MobileView) => void }) {
               <b>Camiseta Balam Nahual</b>
               <small>Algodón Premium</small>
             </span>
-            <strong>$18.00</strong>
+            <strong>{lempiras(18)}</strong>
           </button>
         </section>
         <Button primary className="full" onClick={() => go("M10")}>
@@ -1487,7 +1477,7 @@ function M11({
             <Icon name={purchased ? "check" : "download"} />{" "}
             {purchased
               ? "Tomo Digital adquirido"
-              : "Adquirir Tomo Digital ($2.99 USD o 120 Tokens) →"}
+              : `Adquirir Tomo Digital (${lempiras(2.99)} o 120 Tokens) →`}
           </Button>
           <small className="balance-caption">Saldo disponible: {tokens} Tokens</small>
         </section>

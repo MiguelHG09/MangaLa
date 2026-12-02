@@ -43,7 +43,10 @@ function Entry({ e, weights }: { e: TournamentScoreEntry; weights: Record<string
         <div>
           <b>{e.work.title}</b> {status}
           <small className="block-muted">
-            {e.tournament.name} · {LEAGUE[e.tournament.league] ?? e.tournament.league}
+            {e.tournament.name}
+            {e.tournament.name.includes(LEAGUE[e.tournament.league] ?? e.tournament.league)
+              ? ""
+              : ` · ${LEAGUE[e.tournament.league] ?? e.tournament.league}`}
           </small>
         </div>
         <span className="score-total">{e.final_score.toFixed(1)} / 100</span>
@@ -96,7 +99,7 @@ export function TournamentScoreCard() {
     <section className="card token-config">
       <div className="panel-title">
         <div>
-          <small>TORNEO MENSUAL · PUNTAJE OFICIAL (HU-08)</small>
+          <small>TORNEO MENSUAL · PUNTAJE OFICIAL</small>
           <h2>Tu puntaje en el Torneo</h2>
         </div>
         <Icon name="trophy" />

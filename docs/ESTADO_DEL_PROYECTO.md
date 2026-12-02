@@ -210,10 +210,10 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
-| HU-12 / HU-13 | W4 | **Parcial** | Crear obra con formato, clasificación (sin `+18`), categoría y #Tags; entra **En Revisión**. Backend de la portada: `POST /api/works/{id}/cover` (8 MB, WebP de 1200 px, borra la anterior, queda en la bitácora) | Web: enviar la portada con `uploadWorkCover` (hoy solo se ve en el navegador) |
-| HU-14 / HU-15 / HU-16 | W5A | **Listo** | Subida de 1 a 60 páginas por `media.py` (15 MB por página, solo JPG/PNG/WebP, sin metadatos, PDF rechazado), WebP, sello SHA-256, aviso de doble página, simulador móvil. Las páginas de webtoon se limitan por ancho (1600 px). Si una página falla no quedan archivos sueltos; número de capítulo repetido → 409. Ilustraciones para novela: `POST /api/works/{id}/illustrations` devuelve el Markdown | Editor de novela ligera (W5B) con ilustraciones (`uploadNovelIllustration`) |
-| HU-24 / HU-25 | W3 | **Parcial** | Embudo de retención página por página del último capítulo con alerta de caída; solo lo ven el autor, el co-autor y el SuperAdmin | Los porcentajes vienen de la semilla: calcularlos con la telemetría real de la App |
-| HU-26 | W7 | **Parcial** | *Smart Split* 50/50 o 60/40 y pausa ética (*Hiatus*) | Crear y editar términos del glosario (hoy solo se leen) |
+| HU-12 / HU-13 | W4 | **Listo** | Crear obra con formato (manga, webtoon, novela ligera o one-shot), clasificación (sin `+18`), categoría y #Tags que salen de `GET /api/auth/options`; entra **En Revisión**. La portada se sube con `uploadWorkCover` al crear la obra (8 MB, WebP de 1200 px) y se puede cambiar después desde "Mis obras" | — |
+| HU-14 / HU-15 / HU-16 | W5A, W5B | **Listo** | Subida de 1 a 60 páginas por `media.py` (15 MB por página, solo JPG/PNG/WebP, sin metadatos, PDF rechazado), WebP, sello SHA-256, aviso de doble página, simulador móvil. Las páginas de webtoon se limitan por ancho (1600 px). Si una página falla no quedan archivos sueltos; número de capítulo repetido → 409. Editor de novela ligera (W5B) con subtítulos, negrita, cursiva, citas, separadores e ilustraciones (`uploadNovelIllustration` pega su Markdown donde está el cursor) y vista previa segura | — |
+| HU-24 / HU-25 | W3 | **Listo** | Embudo de retención del último capítulo calculado con la telemetría real (`reading_telemetry`) cuando hay 10 lectores o más, con alerta de caída de 10 puntos; con menos lectores muestra lo guardado y lo dice (`source`). Reseñas reales con promedio, *spoiler-blur*, reportar y hasta 3 destacadas por el autor (`PUT /api/works/{id}/reviews/{review_id}/feature`). Solo lo ven el autor, el co-autor y el SuperAdmin | — |
+| HU-26 | W7 | **Listo** | *Smart Split* 50/50 o 60/40 con cualquier autor activo (con o sin `@`), terminar el contrato, pausa ética (*Hiatus*) y glosario editable: crear, editar y borrar términos con el capítulo desde el que el lector los ve (`POST/PUT/DELETE /api/works/{id}/glossary`) | — |
 
 ### 4.3 App del lector — backend Abraham · pantallas Sofía
 
@@ -222,8 +222,8 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 | HU-17 | M2 | **Listo** | "Seguir leyendo" desde la telemetría y obras publicadas | — |
 | HU-18 | M2 | **Parcial** | Insignia *Boost 48h* en las tarjetas | Carrusel de nuevos talentos y top del torneo en el inicio |
 | HU-19 | M4 | **Parcial** | Ficha con capítulos, desbloqueo, rating con histograma, preventa y advertencia `+16` | Tienda de merch en la ficha (la compra `MERCH` ya existe en el backend) |
-| HU-20 | M5A | **Parcial** | Backend: contenido del capítulo y telemetría (con upsert, validaciones estrictas y candado +16). Comentarios por página: leer con contador por página, escribir (500 caracteres, 20 cada 10 min, mismos candados que leer), borrar el propio, reportar y vista del autor | Pantalla del lector con datos reales (hoy es demo) y los comentarios (`getPageComments`, `postPageComment`, `deletePageComment`); en W5, reportar comentarios (Hugo) |
-| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra | Botón de inscripción en W4 (Hugo); cupo restante en la pantalla M3 (Sofía) |
+| HU-20 | M5A | **Parcial** | Backend: contenido del capítulo y telemetría (con upsert, validaciones estrictas y candado +16). Comentarios por página: leer con contador por página, escribir (500 caracteres, 20 cada 10 min, mismos candados que leer), borrar el propio, reportar y vista del autor | Pantalla del lector con datos reales (hoy es demo) y los comentarios (`getPageComments`, `postPageComment`, `deletePageComment`). En W5 el autor ya ve y reporta los comentarios |
+| HU-21 | M3 | **Parcial** | Backend: ranking por liga y fase, inscripción de obras (`POST /api/works/{id}/enroll`) con formato, congelación y reglas de liga (Novatos: primera obra o primeros 3 meses; una obra ganadora no vuelve a inscribirse), cupo mensual en `GET /api/reader/tournament`. Puntaje oficial 40/35/15/10 con retención bayesiana (umbral de 30 lectores): tarea `puntajes_torneo` cada 10 min y al instante con cada voto, evaluación editorial y cierre; M3 ordena por puntaje y lo muestra | Cupo restante en la pantalla M3 (Sofía). En W4, "Mis obras" ya inscribe las obras publicadas con los torneos abiertos que admiten su formato y explica por qué no se puede cuando aplica (`GET /api/works/{id}/tournaments`) |
 | HU-22 | M5A/M5B | **Parcial** | Backend: tema, letra, tipografía e interlineado se guardan con `updateMe`; glosario sin spoilers en el capítulo | Pantalla de ajustes y aplicar las preferencias en el lector |
 | HU-23 | M6 | **Parcial** | Backend: voto con *Proof-of-Read* (75 % y 45 s), cupo mensual (`VOTES_PER_MONTH` + `PASS_EXTRA_VOTES` de SA4), vinculación a la edición activa (1 voto por obra por edición), registro de IP real y huella del dispositivo, lecturas verificadas al votar, insignia "Cazatalentos Oficial de [Obra]" al cierre para el Top 3, propina 90/10 y contador atómico. Antifraude: 1 voto por obra al mes por dispositivo (409), cuarentena con motivo para ráfagas (5.º voto a la misma obra desde una IP en 10 min) y para cuentas de menos de 24 h sin teléfono verificado; en cuarentena no suma hasta que SA3 lo acepte. `castVerifiedVote` manda la huella del teléfono | Pantalla de voto real en la App (hoy demo), con el mensaje de `vote_quarantined` |
 | HU-27 | M7 | **Parcial** | Backend: búsqueda por #Tag y formato (`listWorks`) | Pantalla del buscador |
@@ -251,28 +251,24 @@ Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
   (GitHub Pro) y borrar en GitHub las ramas ya fusionadas.
 
 ### Abraham (Dev 2, backend) — en orden
-Sus **Must** (HU-12/13, HU-14/15/16, HU-20, HU-21 y HU-23) quedaron hechos en la rama `feat/dev2-must-backend`
+Sus **Must** (HU-12/13, HU-14/15/16, HU-20, HU-21 y HU-23) quedaron hechos en la rama `feat/dev2-must-backend`.
+La retención real (HU-24/25) y el glosario editable (HU-26) los cubrió Hugo para cerrar sus pantallas (rama `claude/project-thread-fidhu9`)
 (sección 4). Falta:
 
 | HU | Vista | Prioridad | Qué falta |
 | :--- | :--- | :--- | :--- |
-| HU-24/25 | W3 | Should | Calcular la retención con la telemetría real |
 | HU-28, 29, 31 | M7, M8 | Should | "Me gusta" a reseñas, listas curadas, elegir el Top 4 y estanterías (`community_router.py`) |
 | HU-32 | M9 | Could | Perfil público del autor y seguir autores |
-| HU-26 | W7 | Could | Glosario editable |
 | HU-30 | M5A | Could | *Panel Clip* 9:16 con QR (`media.py`, tipo `panel_clip`) |
 | HU-33 | M11 | Could | Registro de descargas offline cifradas |
 
 Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](../backend/README.md).
 
 ### Hugo (frontend web)
-| HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |
-| :--- | :--- | :--- | :--- | :--- |
-| HU-21 | W4 | Must | Botón para inscribir una obra publicada en un torneo (`POST /api/works/{id}/enroll`). El interruptor "Inscribir en torneo" de W4 hoy no hace nada | Ya |
-| HU-14/15/16 | W5B | Must | Editor de novela ligera con formato e ilustraciones (hoy W5A tiene un cuadro de texto simple). La ilustración se sube con `uploadNovelIllustration` y se pega su `markdown` en el texto | Ya |
-| HU-12/13 | W4 | Must | Enviar la portada con `uploadWorkCover` después de crear la obra | Ya |
-| HU-20 | W5 | Must | Comentarios de los lectores en sus obras (`fetchAuthorWorkComments`) con botón para reportarlos (`POST /api/reports`, `target_type: PAGE_COMMENT`) | Ya |
-| HU-26 | W7 | Could | Formulario del glosario | Cuando exista el endpoint |
+Sus pantallas (W1–W7 y SA1–SA5) quedaron completas con datos reales y con la paleta del manual de marca v2.1
+(rama `claude/project-thread-fidhu9`). Para cerrarlas cubrió en el backend, de forma mínima: glosario editable,
+lista de torneos por obra, reseñas destacadas, retención con telemetría real, categorías en `/api/auth/options` y
+crear o terminar el *Smart Split*. Pendiente opcional: dividir el paquete de la web en partes (hoy pesa 525 kB).
 
 ### Sofía (frontend móvil)
 | HU | Vista | Prioridad | Qué falta | ¿Puede empezar? |

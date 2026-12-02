@@ -140,7 +140,7 @@ export function KycQueue({
         {!loading && rows.length === 0 && !error && (
           <p className="mod-empty">
             {filter === "PENDING"
-              ? "No hay Mangalas esperando verificación. Aparecen aquí al activar su Estudio en W2."
+              ? "No hay Mangalas esperando verificación. Aparecen aquí cuando activan su Estudio."
               : "No hay perfiles en este estado."}
           </p>
         )}

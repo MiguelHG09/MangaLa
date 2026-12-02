@@ -319,7 +319,7 @@ def review_creator_payout(
     if decision in ("APPROVED", "PAID") and (not profile or profile.verification_status != "VERIFIED"):
         raise HTTPException(
             status_code=409,
-            detail="El KYC de este autor no está verificado: apruébalo en SA5 o rechaza el retiro.",
+            detail="El KYC de este autor no está verificado: apruébalo en Seguridad y Usuarios o rechaza el retiro.",
         )
 
     previous = withdrawal.status
@@ -334,7 +334,7 @@ def review_creator_payout(
             action="PAYOUT_REVIEWED",
             target_user_id=profile.user_id if profile else None,
             severity="WARN" if decision == "REJECTED" else "INFO",
-            details=f"Retiro {withdrawal.withdrawal_folio} (${withdrawal.amount_usd:.2f} USD): {previous} -> {decision}.",
+            details=f"Retiro {withdrawal.withdrawal_folio} ({finance.lempiras(session, withdrawal.amount_usd)}): {previous} -> {decision}.",
         )
     )
     session.flush()
@@ -499,7 +499,7 @@ def create_official_category(
         is_active=True,
     )
     session.add(category)
-    _audit(session, admin, "CATEGORY_CREATED", f"Categoría oficial '{name}' creada en SA2.")
+    _audit(session, admin, "CATEGORY_CREATED", f"Categoría oficial '{name}' creada desde Moderación.")
     session.commit()
     session.refresh(category)
     return {"status": "created", "category": category}
@@ -536,7 +536,7 @@ def create_official_tag(
         is_active=True,
     )
     session.add(tag)
-    _audit(session, admin, "TAG_CREATED", f"#Tag oficial {slug} ({tag_type}) creado en SA2.")
+    _audit(session, admin, "TAG_CREATED", f"#Tag oficial {slug} ({tag_type}) creado desde Moderación.")
     session.commit()
     session.refresh(tag)
     return {"status": "created", "tag": tag}
@@ -1028,7 +1028,7 @@ def declare_tournament_winner_and_open_presale(
     edition_title = _text(payload.edition_title, "El título de la edición física", 150)
     unit_price = payload.unit_price_usd if payload.unit_price_usd is not None else finance.config(session, "PRESALE_UNIT_USD")
     if not 1 <= unit_price <= 200:
-        _bad("El precio por copia debe estar entre $1 y $200 USD.")
+        _bad(f"El precio por copia debe estar entre {finance.lempiras(session, 1)} y {finance.lempiras(session, 200)}.")
 
     tournament.winner_work_id = work.id
     tournament.status = "CLOSED"
@@ -1221,8 +1221,8 @@ def update_token_package(
             actor_user_id=admin.id,
             action="TOKEN_PACKAGE_UPDATED",
             severity="INFO",
-            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a ${pkg.price_usd} -> "
-                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a ${payload.price_usd}.",
+            details=f"Paquete {pkg.code}: {pkg.base_tokens}+{pkg.bonus_tokens} Tokens a {finance.lempiras(session, pkg.price_usd)} -> "
+                    f"{payload.base_tokens}+{payload.bonus_tokens} Tokens a {finance.lempiras(session, payload.price_usd)}.",
         )
     )
     pkg.name = payload.name
@@ -1296,7 +1296,7 @@ def admin_create_user(
     full_name = _text(payload.full_name, "El nombre completo", 80)
     role = (payload.role or "").strip().upper()
     if role == "MANGALA":
-        _bad("Las cuentas Mangala se activan desde W2 por la propia persona (teléfono con código y cuenta "
+        _bad("Las cuentas Mangala se activan desde el Web Studio por la propia persona (teléfono con código y cuenta "
              "bancaria). Créala como lector y pídele que active su Estudio.")
     role = _choice(role, ("READER", "SUPERADMIN"), "Rol")
 
@@ -1346,7 +1346,7 @@ def admin_create_user(
     if payload.token_balance > 0:
         # Los Tokens tienen valor: quedan en el libro de Tokens como regalo del SuperAdmin.
         finance.add_tokens(session, user, payload.token_balance, tx_type="ADMIN_GRANT",
-                           description=f"Tokens iniciales asignados por @{admin.username} (SA5)")
+                           description=f"Tokens iniciales asignados por @{admin.username} desde Seguridad y Usuarios")
     _audit(session, admin, "USER_CREATED",
            f"SuperAdmin creó la cuenta @{user.username} con rol {user.role}"
            + (f" y {payload.token_balance} Tokens iniciales." if payload.token_balance else "."),
@@ -1379,7 +1379,7 @@ def admin_update_user_security_status(
     if payload.role is not None and payload.role.strip().upper() != user.role:
         new_role = _choice(payload.role, ("READER", "MANGALA", "SUPERADMIN"), "Rol")
         if new_role == "MANGALA" and not profile:
-            _bad("Esta cuenta no tiene perfil Mangala: la persona debe activarlo desde W2.")
+            _bad("Esta cuenta no tiene perfil Mangala: la persona debe activarlo desde el Web Studio.")
         if new_role == "READER" and profile:
             _bad("Esta cuenta tiene perfil Mangala (obras y ganancias): suspéndela en lugar de quitarle el rol.")
 

@@ -14,7 +14,14 @@ import {
   type MangalaProfileData,
 } from "../api/client";
 import { Badge, Button, Icon } from "../components/ui";
-import { BANKS_BY_COUNTRY, COLLAB_OPTIONS, LOCAL_CURRENCY, PHONE_PREFIX, ROLES } from "./MangalaActivation";
+import {
+  BANKS_BY_COUNTRY,
+  COLLAB_OPTIONS,
+  CURRENCY_LABEL,
+  PHONE_PREFIX,
+  ROLES,
+  SETTLEMENT_CURRENCY,
+} from "./MangalaActivation";
 import { ImageUploadField } from "./ImageUploadField";
 import { ChangePasswordForm } from "./PasswordForms";
 import { PhoneOtp } from "./PhoneOtp";
@@ -168,7 +175,7 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
                 <span>01</span>
                 <div>
                   <h2>Así te ven los lectores</h2>
-                  <p>App móvil (M9) y Torneo</p>
+                  <p>App móvil y Torneo</p>
                 </div>
               </div>
               <label className="web-field">
@@ -260,8 +267,11 @@ export function W2P({ go }: { go: (v: WebView) => void }) {
                 <label className="web-field">
                   <span>Moneda</span>
                   <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                    {Array.from(new Set([LOCAL_CURRENCY[country], "USD", currency])).map((c) => (
-                      <option key={c}>{c}</option>
+                    {/* Solo Lempiras; una cuenta antigua en otra moneda se sigue mostrando hasta cambiarla. */}
+                    {Array.from(new Set([SETTLEMENT_CURRENCY, currency])).map((c) => (
+                      <option key={c} value={c}>
+                        {CURRENCY_LABEL[c] ?? c}
+                      </option>
                     ))}
                   </select>
                 </label>

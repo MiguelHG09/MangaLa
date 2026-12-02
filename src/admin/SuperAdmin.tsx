@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Balam, Button, Cover, Icon, Logo, Toast } from "../components/ui";
+import { LempiraInput, lempiras, rememberHnlRate } from "../components/money";
 import { MangalaActivation } from "../web/MangalaActivation";
 import { ChangePasswordForm, PasswordRecovery } from "../web/PasswordForms";
 import { WebRegister } from "../web/WebRegister";
@@ -212,7 +213,7 @@ export function WebLogin({
           <Logo compact />
           <span>Acceso Unificado Web · Studio & SuperAdmin</span>
         </div>
-        <Badge tone="gold">Autenticación Nativa · PostgreSQL 16 (3FN)</Badge>
+        <Badge>Autenticación Nativa · PostgreSQL 16 (3FN)</Badge>
       </header>
       <main className="login-main">
         <div className="login-heading">
@@ -227,7 +228,7 @@ export function WebLogin({
             ) : (
               <>
                 Si ingresas con credenciales de <b>SuperAdmin</b>, accederás directamente al{" "}
-                <b>Dashboard de Ingresos de Plataforma (SA1)</b>. Si ingresas como <b>Mangala</b>,
+                <b>Dashboard de Ingresos de Plataforma</b>. Si ingresas como <b>Mangala</b>,
                 abrirás tu Estudio Creativo.
               </>
             )}
@@ -266,17 +267,17 @@ export function WebLogin({
             alignItems: "center",
             justifyContent: "space-between",
             gap: "12px",
-            borderColor: "#d99b26",
-            background: "rgba(217, 155, 38, 0.08)",
+            borderColor: "var(--amber)",
+            background: "var(--amber-soft)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <Icon name="shield" size={22} />
             <div>
-              <strong style={{ display: "block", color: "#f4fbf7" }}>
+              <strong style={{ display: "block", color: "var(--ink)" }}>
                 Cuentas Semilla Activas en PostgreSQL 16 (Raspberry Pi)
               </strong>
-              <small style={{ color: "#a7c4bc" }}>
+              <small style={{ color: "var(--ink-2)" }}>
                 Elige un perfil para autocompletar el usuario, escribe la
                 contraseña que te compartió tu equipo y pulsa Entrar.
               </small>
@@ -413,7 +414,7 @@ export function WebLogin({
               {loading
                 ? "Verificando…"
                 : identifier.trim().toLowerCase() === "admin"
-                  ? "Iniciar Sesión en Dashboard de Ingresos (SA1) →"
+                  ? "Iniciar Sesión en el Dashboard de Ingresos →"
                   : "Entrar al Mangala Web Studio →"}
             </Button>
             <button
@@ -458,8 +459,8 @@ export function WebLogin({
               </li>
             </ol>
             <p className="block-muted">
-              Si tu cuenta ya es Mangala, entrarás directo a tu Estudio (W3). Las cuentas SuperAdmin
-              abren la Consola (SA1).
+              Si tu cuenta ya es Mangala, entrarás directo a tu Estudio. Las cuentas SuperAdmin
+              abren la Consola.
             </p>
           </div>
         </section>
@@ -469,10 +470,6 @@ export function WebLogin({
   );
 }
 
-const usdFmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const hnlFmt = new Intl.NumberFormat("es-HN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usd = (amount: number) => `$${usdFmt.format(amount)} USD`;
-const hnl = (amountUsd: number, rate: number) => `L ${hnlFmt.format(amountUsd * rate)} HNL`;
 const PAYOUT_LABEL: Record<string, string> = {
   PENDING_REVIEW: "En revisión",
   APPROVED: "Aprobado",
@@ -915,7 +912,7 @@ export function SuperAdminConsole({
       actor: "@admin",
       target: "@admin",
       severity: "INFO",
-      details: "Ingreso a Consola SuperAdmin (SA1 Dashboard de Ingresos).",
+      details: "Ingreso a la Consola SuperAdmin (Dashboard de Ingresos).",
       timestamp: "Hace 1 min",
     },
     {
@@ -924,7 +921,7 @@ export function SuperAdminConsole({
       actor: "@carlos_hn",
       target: "La Leyenda del Cadejo Negro",
       severity: "INFO",
-      details: "Obra enviada a cola de moderación editorial (SA2).",
+      details: "Obra enviada a la cola de moderación editorial.",
       timestamp: "Hace 18 min",
     },
     {
@@ -933,7 +930,7 @@ export function SuperAdminConsole({
       actor: "@carlos_hn",
       target: "#ML-HN-51904",
       severity: "INFO",
-      details: "Solicitud de retiro ACH por $320.00 USD (L 7,920.00 HNL) pendiente en SA1.",
+      details: "Solicitud de retiro ACH por L 7,920.00 pendiente de aprobación.",
       timestamp: "Hace 42 min",
     },
     {
@@ -1007,7 +1004,10 @@ export function SuperAdminConsole({
       if (v.PLATFORM_TIP_FEE_PCT != null) setPlatformTipFeePct(v.PLATFORM_TIP_FEE_PCT);
       if (v.MANGALA_PASS_USD != null) setMangalaPassUsd(v.MANGALA_PASS_USD);
       if (v.PRESALE_UNIT_USD != null) setPresaleUnitUsd(v.PRESALE_UNIT_USD);
-      if (v.EXCHANGE_RATE_HNL != null) setExchangeRateHnl(v.EXCHANGE_RATE_HNL);
+      if (v.EXCHANGE_RATE_HNL != null) {
+        setExchangeRateHnl(v.EXCHANGE_RATE_HNL);
+        rememberHnlRate(v.EXCHANGE_RATE_HNL);
+      }
       if (packages.length) setTokenPacks(packages);
     },
     users: async () => {
@@ -1054,7 +1054,7 @@ export function SuperAdminConsole({
       prev.map((p) => (p.id === id ? { ...p, status: decision } : p)),
     );
     try {
-      await reviewPayout(id, decision, `Procesado desde SA1 por @${sessionUser.username}`);
+      await reviewPayout(id, decision, `Procesado desde el Dashboard de Ingresos por @${sessionUser.username}`);
       notify(
         decision === "PAID"
           ? `Retiro bancario ${folio} aprobado y marcado como pagado.`
@@ -1086,7 +1086,7 @@ export function SuperAdminConsole({
     try {
       await updateWorkModeration(workId, {
         moderation_status: newStatus,
-        reason: `Cambio de estado editorial en SA2 a ${newStatus}`,
+        reason: `Cambio de estado editorial a ${newStatus} desde Moderación`,
       });
       const statusLabel =
         newStatus === "IN_REVIEW"
@@ -1124,7 +1124,7 @@ export function SuperAdminConsole({
         title,
         category_id: category?.id,
         age_rating: editRating,
-        reason: "Edición de ficha editorial desde SA2.",
+        reason: "Edición de ficha editorial desde Moderación.",
       });
       setWorks((prev) =>
         prev.map((w) =>
@@ -1428,7 +1428,7 @@ export function SuperAdminConsole({
           >
             <Icon name="bar-chart" />
             <span>
-              SA1 · Dashboard de Ingresos{" "}
+              Dashboard de Ingresos{" "}
               <br />y Balam Escrow
             </span>
           </button>
@@ -1438,7 +1438,7 @@ export function SuperAdminConsole({
           >
             <Icon name="layers" />
             <span>
-              SA2 · Obras por Autor,{" "}
+              Obras por Autor,{" "}
               <br />
               Revisión, #Tags y Categorías
             </span>
@@ -1449,7 +1449,7 @@ export function SuperAdminConsole({
           >
             <Icon name="trophy" />
             <span>
-              SA3 · Crear Concursos{" "}
+              Crear Concursos{" "}
               <br />y Torneos Mensuales
             </span>
           </button>
@@ -1459,7 +1459,7 @@ export function SuperAdminConsole({
           >
             <Icon name="coins" />
             <span>
-              SA4 · Precios de Tokens,{" "}
+              Precios de Tokens,{" "}
               <br />
               Paquetes y Comisiones
             </span>
@@ -1470,7 +1470,7 @@ export function SuperAdminConsole({
           >
             <Icon name="shield" />
             <span>
-              SA5 · Seguridad, Usuarios{" "}
+              Seguridad, Usuarios{" "}
               <br />y Bitácora Auditada
             </span>
           </button>
@@ -1485,7 +1485,7 @@ export function SuperAdminConsole({
           }}
         >
           <button className="back-web" onClick={onOpenStudio}>
-            <Icon name="book" size={15} /> Ir a Vista Mangala Studio (W3)
+            <Icon name="book" size={15} /> Ir al Mangala Web Studio
           </button>
           <button className="back-web" onClick={onLogout}>
             <Icon name="log-out" size={15} /> Cerrar Sesión SuperAdmin
@@ -1539,15 +1539,15 @@ export function SuperAdminConsole({
           <>
             <header className="workspace-head">
               <div>
-                <button>CONSOLA CENTRAL SUPERADMIN · VISTA INICIAL (SA1)</button>
+                <button>CONSOLA CENTRAL SUPERADMIN</button>
                 <h1>Dashboard Financiero de Ingresos, Comisiones y Balam Escrow</h1>
-                <Badge tone="gold">
-                  Tasa oficial 1 USD = L {exchangeRateHnl} HNL · PostgreSQL 16 (3FN)
+                <Badge>
+                  Montos en Lempiras (HNL) · PostgreSQL 16 (3FN)
                 </Badge>
               </div>
               <div style={{ display: "flex", gap: "10px" }}>
                 <Button onClick={() => setActiveTab("SA4")}>
-                  <Icon name="settings" size={16} /> Configurar Precios de Tokens (SA4)
+                  <Icon name="settings" size={16} /> Configurar Precios de Tokens
                 </Button>
                 <Button primary onClick={() => setActiveTab("SA2")}>
                   Obras en Revisión ({worksInReviewCount}) →
@@ -1559,20 +1559,20 @@ export function SuperAdminConsole({
               <article className="card kpi-card kpi-0">
                 <Icon name="coins" />
                 <small>Volumen Bruto Transaccionado (GMV)</small>
-                <strong>{usd(kpis.gmvUsd)}</strong>
-                <span>{hnl(kpis.gmvUsd, exchangeRateHnl)} · Tokens + Preventas + Pass</span>
+                <strong>{lempiras(kpis.gmvUsd, exchangeRateHnl)}</strong>
+                <span>Tokens + Preventas + Pass</span>
               </article>
               <article className="card kpi-card kpi-1">
                 <Icon name="wallet" />
                 <small>Ingreso Neto Plataforma (Comisiones {platformChapterFeePct}% / {platformTipFeePct}%)</small>
-                <strong>{usd(kpis.netRevenueUsd)}</strong>
-                <span>{hnl(kpis.netRevenueUsd, exchangeRateHnl)} · Margen operativo MangaLa</span>
+                <strong>{lempiras(kpis.netRevenueUsd, exchangeRateHnl)}</strong>
+                <span>Margen operativo MangaLa</span>
               </article>
               <article className="card kpi-card kpi-2">
                 <Icon name="lock" />
                 <small>Balam Escrow Retenido (Meta {escrowGoal} Copias)</small>
-                <strong>{usd(kpis.escrowHeldUsd)}</strong>
-                <span>{escrowCopies} / {escrowGoal} copias reservadas · {hnl(kpis.escrowHeldUsd, exchangeRateHnl)}</span>
+                <strong>{lempiras(kpis.escrowHeldUsd, exchangeRateHnl)}</strong>
+                <span>{escrowCopies} / {escrowGoal} copias reservadas</span>
               </article>
               <article className="card kpi-card kpi-3">
                 <Icon name="layers" />
@@ -1599,7 +1599,7 @@ export function SuperAdminConsole({
                     <thead>
                       <tr>
                         <th>Línea de Ingreso</th>
-                        <th>Bruto (USD / HNL)</th>
+                        <th>Bruto (L)</th>
                         <th>Comisión MangaLa</th>
                         <th>Neto Creadores / Imprenta</th>
                       </tr>
@@ -1612,13 +1612,12 @@ export function SuperAdminConsole({
                             {row.rule && <small className="block-muted">{row.rule}</small>}
                           </td>
                           <td>
-                            <b>{usd(row.grossUsd)}</b>
-                            <small className="block-muted">{hnl(row.grossUsd, exchangeRateHnl)}</small>
+                            <b>{lempiras(row.grossUsd, exchangeRateHnl)}</b>
                           </td>
-                          <td style={{ color: "#5cc4a4", fontWeight: 700 }}>
-                            {usd(row.platformFeeUsd)}
+                          <td style={{ color: "var(--leaf-ink)", fontWeight: 700 }}>
+                            {lempiras(row.platformFeeUsd, exchangeRateHnl)}
                           </td>
-                          <td>{usd(row.creatorNetUsd)}</td>
+                          <td>{lempiras(row.creatorNetUsd, exchangeRateHnl)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1626,7 +1625,7 @@ export function SuperAdminConsole({
                 </div>
 
                 <div style={{ marginTop: "18px" }}>
-                  <Badge tone="gold">FIDEICOMISO BALAM ESCROW · PREVENTAS FÍSICAS</Badge>
+                  <Badge>FIDEICOMISO BALAM ESCROW · PREVENTAS FÍSICAS</Badge>
                   <PresaleCampaigns
                     campaigns={campaigns}
                     notify={notify}
@@ -1639,7 +1638,7 @@ export function SuperAdminConsole({
               <section className="card">
                 <div className="panel-title">
                   <div>
-                    <small>LIQUIDACIONES A BANCOS LOCALES (W6 → SA1)</small>
+                    <small>LIQUIDACIONES A BANCOS LOCALES</small>
                     <h2>Solicitudes de Retiro de Autores</h2>
                   </div>
                   <Icon name="wallet" />
@@ -1652,8 +1651,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "14px",
                         borderRadius: "12px",
-                        background: "rgba(10, 31, 28, 0.75)",
-                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -1680,9 +1679,9 @@ export function SuperAdminConsole({
                         </Badge>
                       </div>
                       <p style={{ margin: "4px 0", fontSize: "14px" }}>
-                        Monto: <b>{usd(p.amountUsd)}</b> ({hnl(p.amountUsd, exchangeRateHnl)})
+                        Monto: <b>{lempiras(p.amountUsd, exchangeRateHnl)}</b>
                       </p>
-                      <small style={{ display: "block", color: "#a7c4bc", marginBottom: "10px" }}>
+                      <small style={{ display: "block", color: "var(--ink-2)", marginBottom: "10px" }}>
                         Destino: {p.bankName} · Solicitado: {p.requestedAt}
                       </small>
                       {p.status === "PENDING_REVIEW" && (
@@ -1718,7 +1717,7 @@ export function SuperAdminConsole({
             <header className="workspace-head">
               <div>
                 <button onClick={() => setActiveTab("SA1")}>
-                  ← Volver al Dashboard de Ingresos (SA1)
+                  ← Volver al Dashboard de Ingresos
                 </button>
                 <h1>Registro de Obras por Autor, Moderación Editorial, #Tags y Categorías</h1>
                 <Badge>
@@ -1759,7 +1758,7 @@ export function SuperAdminConsole({
                   <small>CATÁLOGO MAESTRO DE OBRAS POR AUTOR (TABLA works)</small>
                   <h2>Modificar Obras, Poner en &quot;Revisión&quot; o Soltar y Publicar</h2>
                 </div>
-                <Badge tone="gold">{filteredWorks.length} Obras Listadas</Badge>
+                <Badge>{filteredWorks.length} Obras Listadas</Badge>
               </div>
 
               <div className="admin-table-wrap">
@@ -1851,9 +1850,9 @@ export function SuperAdminConsole({
                           <Badge
                             tone={
                               w.moderationStatus === "PUBLISHED"
-                                ? "jade"
+                                ? "success"
                                 : w.moderationStatus === "IN_REVIEW"
-                                  ? "gold"
+                                  ? "jade"
                                   : "danger"
                             }
                           >
@@ -1966,8 +1965,8 @@ export function SuperAdminConsole({
                         alignItems: "center",
                         padding: "10px 12px",
                         borderRadius: "10px",
-                        background: "rgba(10, 31, 28, 0.65)",
-                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div>
@@ -1984,7 +1983,7 @@ export function SuperAdminConsole({
               <section className="card">
                 <div className="panel-title">
                   <div>
-                    <small>TABLA tags (3FN · W4 / M1 / M7)</small>
+                    <small>#TAGS DE OBRAS Y LECTORES</small>
                     <h2>Catálogo de #Tags de Búsqueda</h2>
                   </div>
                   <Icon name="tag" />
@@ -2025,18 +2024,18 @@ export function SuperAdminConsole({
                         padding: "8px 12px",
                         borderRadius: "999px",
                         background: t.isActive
-                          ? "rgba(46, 158, 123, 0.2)"
-                          : "rgba(229, 72, 77, 0.15)",
-                        border: `1px solid ${t.isActive ? "#5cc4a4" : "#e5484d"}`,
+                          ? "var(--paper)"
+                          : "rgba(200, 69, 43, 0.08)",
+                        border: `1px solid ${t.isActive ? "var(--line-strong)" : "var(--achiote)"}`,
                       }}
                     >
                       <b>{t.slug}</b>
-                      <small style={{ color: "#a7c4bc" }}>{t.tagType}</small>
+                      <small style={{ color: "var(--ink-2)" }}>{t.tagType}</small>
                       <button
                         style={{
                           background: "transparent",
                           border: "none",
-                          color: t.isActive ? "#f0b849" : "#5cc4a4",
+                          color: t.isActive ? "var(--danger-ink)" : "var(--leaf-ink)",
                           cursor: "pointer",
                           fontSize: "12px",
                           fontWeight: 700,
@@ -2061,10 +2060,10 @@ export function SuperAdminConsole({
             <header className="workspace-head">
               <div>
                 <button onClick={() => setActiveTab("SA1")}>
-                  ← Volver al Dashboard de Ingresos (SA1)
+                  ← Volver al Dashboard de Ingresos
                 </button>
                 <h1>Creador y Control de Concursos / Torneos Mensuales (Proof-of-Read)</h1>
-                <Badge tone="gold">
+                <Badge>
                   Configuración de Tiempos, Ligas, Candado Antifraude y Certificación de Ganadores
                 </Badge>
               </div>
@@ -2239,8 +2238,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "16px",
                         borderRadius: "14px",
-                        background: "rgba(10, 31, 28, 0.78)",
-                        border: "1px solid rgba(92, 196, 164, 0.3)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2252,17 +2251,17 @@ export function SuperAdminConsole({
                           marginBottom: "8px",
                         }}
                       >
-                        <Badge tone="gold">{t.league}</Badge>
-                        <Badge tone={t.status === "ACTIVE" ? "jade" : "dark"}>
-                          {t.status}
+                        <Badge>{t.league}</Badge>
+                        <Badge tone={t.status === "ACTIVE" ? "success" : "dark"}>
+                          {({ ACTIVE: "Activo", SCHEDULED: "Programado", CLOSED: "Cerrado", CANCELLED: "Cancelado" } as Record<string, string>)[t.status] ?? t.status}
                         </Badge>
                       </div>
                       <h3 style={{ margin: "0 0 6px" }}>{t.name}</h3>
-                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "var(--ink-2)" }}>
                         <b>Vigencia:</b> {t.startsAt} al {t.endsAt} (Freeze:{" "}
                         {t.genreFreezeAt})
                       </p>
-                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "#a7c4bc" }}>
+                      <p style={{ margin: "0 0 8px", fontSize: "13px", color: "var(--ink-2)" }}>
                         <b>Reglas Proof-of-Read:</b> &gt;={t.proofMinScrollPct}% recorrido · &gt;=
                         {t.proofMinSeconds}s activos · Mín. {t.minVerifiedReaders} lectores · Meta{" "}
                         {t.presaleGoalCopies} copias
@@ -2287,8 +2286,8 @@ export function SuperAdminConsole({
                           style={{
                             padding: "8px 12px",
                             borderRadius: "10px",
-                            background: "rgba(217, 155, 38, 0.14)",
-                            border: "1px solid #d99b26",
+                            background: "var(--amber-soft)",
+                            border: "1px solid var(--amber)",
                             fontSize: "13px",
                           }}
                         >
@@ -2299,12 +2298,12 @@ export function SuperAdminConsole({
                           <Button gold onClick={() => void handleCertifyWinner(t)}>
                             <Icon name="award" size={15} /> Certificar Ganador
                           </Button>
-                          <small style={{ color: "#a7c4bc" }}>
+                          <small style={{ color: "var(--ink-2)" }}>
                             Líder en votos verificados: <b>{t.leaderLabel}</b>
                           </small>
                         </div>
                       ) : (
-                        <small style={{ color: "#a7c4bc" }}>
+                        <small style={{ color: "var(--ink-2)" }}>
                           Aún no hay obras inscritas con votos para certificar.
                         </small>
                       )}
@@ -2324,11 +2323,11 @@ export function SuperAdminConsole({
             <header className="workspace-head">
               <div>
                 <button onClick={() => setActiveTab("SA1")}>
-                  ← Volver al Dashboard de Ingresos (SA1)
+                  ← Volver al Dashboard de Ingresos
                 </button>
                 <h1>Motor de Precios por Tokens, Paquetes de Recarga y Comisiones</h1>
-                <Badge tone="gold">
-                  Tabla platform_pricing_configs y token_packages · Impacto inmediato en M4, M10 y W6
+                <Badge>
+                  Tabla platform_pricing_configs y token_packages · Impacto inmediato en la App y el Estudio
                 </Badge>
               </div>
               <Button primary onClick={handleSavePricing}>
@@ -2368,7 +2367,7 @@ export function SuperAdminConsole({
                           setVolumeTokensCost(Number(e.target.value))
                         }
                       />
-                      <small>Equivalente a $4.99 USD en M11</small>
+                      <small>Equivalente a {lempiras(4.99, exchangeRateHnl)} en la App</small>
                     </label>
                   </div>
 
@@ -2382,10 +2381,10 @@ export function SuperAdminConsole({
                           setSuggestedTipTokens(Number(e.target.value))
                         }
                       />
-                      <small>Mostrada al lector en M6</small>
+                      <small>Mostrada al lector al votar en la App</small>
                     </label>
                     <label className="web-field">
-                      <span>Tasa de Cambio Referencial (HNL por 1 USD)</span>
+                      <span>Tasa de Cambio Oficial (Lempiras por dólar)</span>
                       <input
                         type="number"
                         step="0.05"
@@ -2394,7 +2393,7 @@ export function SuperAdminConsole({
                           setExchangeRateHnl(Number(e.target.value))
                         }
                       />
-                      <small>Conversión automática en checkout M10 y W6</small>
+                      <small>Convierte los cobros con tarjeta internacional; todos los precios se muestran en Lempiras</small>
                     </label>
                   </div>
 
@@ -2431,32 +2430,22 @@ export function SuperAdminConsole({
 
                   <div className="two-fields">
                     <label className="web-field">
-                      <span>Suscripción Mensual MangaLa Pass (USD)</span>
-                      <input
-                        type="number"
-                        step="0.10"
-                        value={mangalaPassUsd}
-                        onChange={(e) =>
-                          setMangalaPassUsd(Number(e.target.value))
-                        }
+                      <span>Suscripción Mensual MangaLa Pass (L)</span>
+                      <LempiraInput
+                        usd={mangalaPassUsd}
+                        rate={exchangeRateHnl}
+                        onChangeUsd={setMangalaPassUsd}
                       />
-                      <small>
-                        L. {(mangalaPassUsd * exchangeRateHnl).toFixed(2)} HNL / mes
-                      </small>
+                      <small>Precio por mes</small>
                     </label>
                     <label className="web-field">
-                      <span>Precio Unitario Tomo Físico Preventa (USD)</span>
-                      <input
-                        type="number"
-                        step="0.50"
-                        value={presaleUnitUsd}
-                        onChange={(e) =>
-                          setPresaleUnitUsd(Number(e.target.value))
-                        }
+                      <span>Precio Unitario Tomo Físico Preventa (L)</span>
+                      <LempiraInput
+                        usd={presaleUnitUsd}
+                        rate={exchangeRateHnl}
+                        onChangeUsd={setPresaleUnitUsd}
                       />
-                      <small>
-                        L. {(presaleUnitUsd * exchangeRateHnl).toFixed(2)} HNL en Balam Escrow
-                      </small>
+                      <small>Queda retenido en Balam Escrow hasta llegar a la meta</small>
                     </label>
                   </div>
                 </div>
@@ -2465,10 +2454,10 @@ export function SuperAdminConsole({
               <section className="card">
                 <div className="panel-title">
                   <div>
-                    <small>PAQUETES DE RECARGA EN LA TIENDA MÓVIL (M10)</small>
+                    <small>PAQUETES DE RECARGA EN LA TIENDA MÓVIL</small>
                     <h2>Configuración de Paquetes de Tokens (token_packages)</h2>
                   </div>
-                  <Badge>Conversión automática a HNL</Badge>
+                  <Badge>Precios en Lempiras</Badge>
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -2478,8 +2467,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "14px",
                         borderRadius: "12px",
-                        background: "rgba(10, 31, 28, 0.75)",
-                        border: "1px solid rgba(92, 196, 164, 0.25)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2490,7 +2479,7 @@ export function SuperAdminConsole({
                         }}
                       >
                         <strong>{pkg.name}</strong>
-                        <Badge tone="gold">{pkg.code}</Badge>
+                        <span className="mini-tag pkg-code">{pkg.code}</span>
                       </div>
                       <div
                         style={{
@@ -2530,23 +2519,18 @@ export function SuperAdminConsole({
                           />
                         </label>
                         <label className="web-field">
-                          <span>Precio (USD)</span>
-                          <input
-                            type="number"
-                            step="0.10"
-                            value={pkg.priceUsd}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
+                          <span>Precio (L)</span>
+                          <LempiraInput
+                            usd={pkg.priceUsd}
+                            rate={exchangeRateHnl}
+                            onChangeUsd={(val) =>
                               setTokenPacks((prev) =>
                                 prev.map((item, i) =>
                                   i === idx ? { ...item, priceUsd: val } : item,
                                 ),
-                              );
-                            }}
+                              )
+                            }
                           />
-                          <small>
-                            L. {(pkg.priceUsd * exchangeRateHnl).toFixed(2)} HNL
-                          </small>
                         </label>
                       </div>
                     </div>
@@ -2565,7 +2549,7 @@ export function SuperAdminConsole({
             <header className="workspace-head">
               <div>
                 <button onClick={() => setActiveTab("SA1")}>
-                  ← Volver al Dashboard de Ingresos (SA1)
+                  ← Volver al Dashboard de Ingresos
                 </button>
                 <h1>Seguridad de Usuarios (Lectores y Autores), KYC y Auditoría</h1>
                 <Badge>
@@ -2659,7 +2643,7 @@ export function SuperAdminConsole({
                         <option value="SUPERADMIN">SUPERADMIN (Administrador Global)</option>
                       </select>
                       <small className="admin-hint">
-                        Para autores: crea la cuenta como lector; la persona activa su Estudio Mangala en W2
+                        Para autores: crea la cuenta como lector; la persona activa su Estudio Mangala al iniciar sesión
                         (teléfono con código y cuenta bancaria) y apruebas su KYC abajo.
                       </small>
                     </label>
@@ -2754,8 +2738,8 @@ export function SuperAdminConsole({
                       style={{
                         padding: "10px 12px",
                         borderRadius: "10px",
-                        background: "rgba(10, 31, 28, 0.72)",
-                        border: "1px solid rgba(92, 196, 164, 0.2)",
+                        background: "var(--surface)",
+                        border: "1px solid var(--line)",
                       }}
                     >
                       <div
@@ -2765,13 +2749,13 @@ export function SuperAdminConsole({
                           marginBottom: "4px",
                         }}
                       >
-                        <Badge tone="gold">{log.action}</Badge>
-                        <small style={{ color: "#a7c4bc" }}>{log.timestamp}</small>
+                        <Badge>{log.action}</Badge>
+                        <small style={{ color: "var(--ink-2)" }}>{log.timestamp}</small>
                       </div>
                       <p style={{ margin: "2px 0", fontSize: "13px" }}>
                         {log.details}
                       </p>
-                      <small style={{ color: "#5cc4a4" }}>
+                      <small style={{ color: "var(--leaf-ink)" }}>
                         Actor: {log.actor} → Objetivo: {log.target}
                       </small>
                     </div>
@@ -2832,7 +2816,7 @@ export function SuperAdminConsole({
                         </td>
                         <td>
                           {u.kycStatus === "VERIFIED" ? (
-                            <Badge>VERIFICADO ✓</Badge>
+                            <Badge tone="success">VERIFICADO ✓</Badge>
                           ) : u.kycStatus === "PENDING" ? (
                             <Badge tone="gold">PENDIENTE KYC</Badge>
                           ) : u.kycStatus === "REJECTED" ? (
@@ -2851,13 +2835,13 @@ export function SuperAdminConsole({
                           <Badge
                             tone={
                               u.status === "ACTIVE"
-                                ? "jade"
+                                ? "success"
                                 : u.status === "SUSPENDED"
                                   ? "gold"
                                   : "danger"
                             }
                           >
-                            {u.status}
+                            {u.status === "ACTIVE" ? "Activa" : u.status === "SUSPENDED" ? "Suspendida" : u.status}
                           </Badge>
                         </td>
                         <td>
