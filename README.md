@@ -8,8 +8,11 @@
 
 Si eres parte del equipo de desarrollo (o eres un agente de IA como **Antigravity**, **Claude Code**, **Cursor** o **GitHub Copilot** asistiendo a un integrante del equipo en una Historia de Usuario), **lee primero [`AI_CONTEXT.md`](./AI_CONTEXT.md)**. Ahí se encuentra el **100% del contexto técnico, reglas de negocio, diseño visual, las 44 tablas en 3FN, todos los endpoints y el desglose de las 38 Historias de Usuario**.
 
-> **¿Quieres probar MangaLa o saber en qué vamos?** Abre **[`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md)**:
+> **¿Quieres probar MangaLa o saber en qué vamos?** Abre **[`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO_DEL_PROYECTO.md)**:
 > qué funciona y qué falta HU por HU, cómo probar cada flujo (web, celular y backend local) y los pendientes de cada integrante.
+>
+> **¿Contraseñas, llaves o cómo entrar?** [`docs/ACCESOS_Y_CREDENCIALES.md`](./docs/ACCESOS_Y_CREDENCIALES.md) (sin valores: explica qué es cada una y cómo verla).
+> **¿El pitch?** [`docs/pitch/GUION_DEMO.md`](./docs/pitch/GUION_DEMO.md): el guion ventana por ventana con capturas reales.
 
 ---
 
@@ -41,6 +44,11 @@ Además existen cuentas de autores y lectores del ecosistema centroamericano (to
 - `@sofia_sv` (`sofia.sv@mangala.lat`) — Autora de *Sombra de Jade* con KYC `PENDING` en la cola KYC de `SA5`. Aún no confirma su teléfono con el código, así que solo se puede rechazar; para probar la aprobación, activa un Estudio nuevo desde `W2` (teléfono con código + banco).
 - `@marco_lector` (`marco.hn@mangala.lat`) — Lector verificado en Honduras (tiene "Continuar leyendo", votos y estantería).
 - `@joven_lector` (`joven.hn@mangala.lat`) — Lector de **15 años**: sirve para probar el candado `+16` (no ve las obras `PLUS_16`).
+
+**Historia del pitch** (se crean con `docker compose exec backend python -m app.demo_pitch torneo`, también con `SEED_DEMO_PASSWORD`):
+- `@laura` (`laura@mangala.lat`) — Laura Mejía, 19 años, autora de *Cenizas de Copán* (Liga Novatos).
+- `@rebeca` (`rebeca@mangala.lat`) — Rebeca Ortiz, 18 años, la lectora que la descubrió (App Móvil).
+- `@diego` (`diego@mangala.lat`) — Diego Paz, guionista en dupla con Laura (*Smart Split* 60/40).
 
 Las imágenes de ejemplo (portadas, páginas, avatares, banners y glosario) las genera el backend al arrancar en `media/` si faltan; nunca sobrescribe archivos subidos de verdad.
 
@@ -119,7 +127,7 @@ Para que los 4 integrantes del equipo trabajen en paralelo sin pisarse archivos,
 | **[`mobile/`](./mobile/README.md)**<br>*(con `mobile/src/screens/`)* | **2. Frontend Móvil Lector**<br>*(App Nativa iOS/Android en React Native + Expo)* | **`M1` a `M11`** | Se ejecuta en la app **Expo Go** (SDK 54) del celular: `cd mobile && npm install && npm run start:tunel`. Consume el API del RPi a través del Worker desde cualquier red. |
 | **[`backend/`](./backend/)** | **3. Backend API + Base de Datos 3FN**<br>*(FastAPI + PostgreSQL 16 + Adminer en Raspberry Pi)* | **5 Routers REST** + **44 Tablas en 3FN** | Se actualiza en segundos en el **Raspberry Pi 8GB** (`127.0.0.1:8090` / `5439`) mediante el webhook firmado de GitHub en cada push a `main`. |
 
-### Árbol Completo de Archivos
+### Árbol de archivos: qué es cada carpeta y archivo
 
 ```text
 MangaLa/
@@ -137,6 +145,7 @@ MangaLa/
 │       ├── database.py                 # Motor PostgreSQL 16 + aplica migraciones al arrancar + Semilla base
 │       ├── migrations/versions/        # Migraciones Alembic (0001_esquema_v4 crea tablas, triggers y reglas)
 │       ├── seed_v4.py                  # Semilla completa del producto (torneo, comunidad, dinero, tomos…)
+│       ├── demo_pitch.py               # Historia del pitch: laura, rebeca, diego y Cenizas de Copán (torneo | preventa)
 │       ├── demo_media.py               # Genera las imágenes WebP de ejemplo que falten en media/
 │       ├── auth.py                     # Bcrypt + JWT nativo (sin OAuth2) + Guardia get_current_superadmin
 │       ├── rotar_contrasenas.py        # Rota las contraseñas de las cuentas semilla desde el .env
@@ -169,7 +178,9 @@ MangaLa/
 │   ├── web/
 │   │   └── StudioViews.tsx             # Vistas exclusivas del Mangala Web Studio (W1, W3, W4, W5A, W6, W7)
 │   ├── admin/
-│   │   └── SuperAdmin.tsx              # Consola SuperAdmin (SA1–SA5) y Login Unificado Web (W2)
+│   │   ├── SuperAdmin.tsx              # Consola SuperAdmin (SA1–SA5) y Login Unificado Web (W2)
+│   │   ├── PresaleCampaigns.tsx        # SA1: todas las preventas en Balam Escrow y su cierre (imprenta o reembolso)
+│   │   └── adminApi.ts                 # Llamadas del SuperAdmin al backend
 │   ├── simulator/
 │   │   └── MobilePreviewSimulator.tsx  # Modal simulador para que el autor en W5A/W7 previsualice su capítulo
 │   ├── components/
@@ -177,11 +188,28 @@ MangaLa/
 │   ├── index.css                       # Estilos Jade Ancestral Inmersivo (100% pantalla completa en Web)
 │   └── main.tsx                        # Punto de montaje React 19 (Cloudflare Workers)
 │
+├── docs/                               # Documentación para el equipo (no se publica en la web)
+│   ├── ESTADO_DEL_PROYECTO.md          # Qué funciona y qué falta HU por HU, cómo probarlo y pendientes por persona
+│   ├── ACCESOS_Y_CREDENCIALES.md       # Cuentas, contraseñas y llaves: qué es cada una y cómo verla o cambiarla (sin valores)
+│   └── pitch/
+│       ├── GUION_DEMO.md               # Guion del pitch ventana por ventana, preparación y plan B
+│       └── capturas/                   # Capturas reales de cada ventana del pitch (sirven para el deck)
+│
 ├── scripts/
 │   ├── setup-rpi.sh                    # Instalación en el RPi: Docker Compose + túnel + auto-despliegue (systemd y cron)
 │   └── autodeploy-rpi.sh               # git pull de main + recarga del backend (lo dispara el webhook o el cron)
+├── public/favicon.png                  # Ícono de la web (con su propio .gitattributes para que NO pase por Git LFS)
+├── index.html                          # Página base de la web: título, descripción e ícono
+├── vite.config.ts                      # Configuración de Vite (puerto 8443 y reenvío de /api y /media al backend)
+├── tsconfig.json                       # Reglas de TypeScript de la web
+├── package.json                        # Dependencias y comandos de la web (dev, build, deploy:cloudflare)
+├── package-lock.json · pnpm-lock.yaml  # Versiones exactas de las dependencias (una por gestor: npm y pnpm)
+├── .mise.toml                          # Fija Node 22 y pnpm 10 para el build (no borrar)
 ├── docker-compose.yml                  # PostgreSQL 16 + FastAPI + Adminer (solo 127.0.0.1) + cloudflared (perfil "rpi")
 ├── .env.example                        # Plantilla de variables y secretos (copiar como .env; .env nunca se sube)
+├── .deploy/                            # Buzón del webhook en el RPi (vacío en Git; solo guarda .gitkeep)
+├── .github/                            # Pruebas automáticas de cada PR (workflows/pruebas.yml) y plantilla de PR
+├── .gitattributes · .gitignore         # Qué archivos van por Git LFS (imágenes) y cuáles nunca se suben (.env, node_modules…)
 ├── wrangler.jsonc                      # Worker de Cloudflare: assets del Web Studio + binding Workers VPC (MANGALA_API)
 ├── AI_CONTEXT.md                       # Documento Maestro de Contexto Completo para IAs y Desarrolladores
 ├── AGENTS.md                           # Instrucciones automáticas para agentes de IA
@@ -299,7 +327,7 @@ El proyecto comprende **10 Épicas** y **38 Historias de Usuario (`HU-01` a `HU-
 | **Hugo (Frontend Web)** | Mangala Web Studio editorial | `W3`, `W4`, `W5A`, `W7` (`src/web/StudioViews.tsx`) | Pantallas de `HU-12` a `HU-16` y `HU-24` a `HU-26` |
 | **Sofía (Frontend Móvil)** | App del lector en React Native + Expo | Todas las pantallas `M1–M11` (`mobile/`) | Pantallas de `HU-17` a `HU-33` (y mantenimiento de `M1` y `M10`) |
 
-El avance real de cada HU está en [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md).
+El avance real de cada HU está en [`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO_DEL_PROYECTO.md).
 
 ---
 

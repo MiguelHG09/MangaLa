@@ -24,6 +24,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto (fus
 | :--- | :--- |
 | `feat/admin-sa2-sa5` | Cola de reportes (SA2), cola KYC (SA5), protecciones del SuperAdmin, validaciones de SA2/SA3, `POST /api/reports` |
 | `feat/base-backend-dev2` | Reglas compartidas del backend, subida segura de imágenes (avatar/banner en W2P), tareas automáticas, evaluación editorial en SA3, funciones nuevas del cliente móvil, este documento |
+| `feat/demo-pitch` | Historia del pitch (`laura`, `rebeca`, `diego` y *Cenizas de Copán*), guion ventana por ventana con capturas, SA1 con todas las preventas, Pasaporte M8 con insignias y Top 4, guía de accesos, limpieza del repositorio |
 | `feat/movil-paleta-crema` | Paleta crema de la App Móvil (opcional, se elige al arrancar Expo) |
 
 ---
@@ -33,7 +34,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto (fus
 | Integrante | Rol | Qué le toca |
 | :--- | :--- | :--- |
 | **Miguel (Dev 1)** | Coordinador, infraestructura, base de datos, dinero y SuperAdmin | HU-01 a HU-11 y HU-34 a HU-38 de punta a punta (backend + pantallas `W1`, `W2`, `W6`, `M1`, `M10`, `SA1–SA5`), Raspberry Pi, CI/CD y reglas compartidas del backend |
-| **Abraham (Dev 2)** | Backend | Backend de HU-12 a HU-33: obras y capítulos, lector y telemetría, torneo y votos, comunidad, Pasaporte y offline. Guía: [`backend/README.md`](./backend/README.md) |
+| **Abraham (Dev 2)** | Backend | Backend de HU-12 a HU-33: obras y capítulos, lector y telemetría, torneo y votos, comunidad, Pasaporte y offline. Guía: [`backend/README.md`](../backend/README.md) |
 | **Hugo** | Frontend web | Pantallas `W3`, `W4`, `W5A`, `W7` del Mangala Web Studio |
 | **Sofía** | Frontend móvil | Todas las pantallas de la App (`M1–M11`). Miguel ya dejó listas `M1` y `M10`; Sofía es dueña de todas |
 
@@ -44,7 +45,8 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto (fus
 ### 3.1 Cuentas de prueba
 
 Todas las cuentas existen en la base del Raspberry Pi. **Las contraseñas no están en el repositorio:** pídeselas a
-Miguel por privado (`SEED_ADMIN_PASSWORD` para `admin` y `SEED_DEMO_PASSWORD` para las demás).
+Miguel por privado (`SEED_ADMIN_PASSWORD` para `admin` y `SEED_DEMO_PASSWORD` para las demás). Qué es cada
+contraseña y llave, cómo verlas y cómo cambiarlas: [`ACCESOS_Y_CREDENCIALES.md`](./ACCESOS_Y_CREDENCIALES.md).
 
 | Usuario | Para qué sirve |
 | :--- | :--- |
@@ -55,6 +57,7 @@ Miguel por privado (`SEED_ADMIN_PASSWORD` para `admin` y `SEED_DEMO_PASSWORD` pa
 | `sofia_sv` | Autora con KYC **pendiente** sin teléfono confirmado (en `SA5` solo se puede rechazar) |
 | `marco_lector` | Lector con "Seguir leyendo", votos y estantería |
 | `joven_lector` | Lector de **15 años**: no ve las obras `+16` |
+| `laura` · `rebeca` · `diego` | La historia del pitch: autora de *Cenizas de Copán*, la lectora que "lo descubrió" y el guionista. Se cargan con `python -m app.demo_pitch` (ver 3.5) |
 
 ¿Quieres probar desde cero? Crea tu propia cuenta (web o app): no hace falta contraseña de nadie.
 
@@ -131,7 +134,7 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
    - **M10 (pestaña Tokens):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
    - Con `joven_lector` comprueba que las obras `+16` no aparecen.
    - **Paleta crema (opcional, cuando se fusione `feat/movil-paleta-crema`):** en PowerShell,
-     `$env:EXPO_PUBLIC_PALETA = "crema"` y luego `npx expo start -c` (detalles en [`mobile/README.md`](./mobile/README.md)).
+     `$env:EXPO_PUBLIC_PALETA = "crema"` y luego `npx expo start -c` (detalles en [`mobile/README.md`](../mobile/README.md)).
 
 ### 3.4 El backend en tu computadora (para Abraham y quien toque `backend/`)
 
@@ -147,8 +150,20 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **9 suites con 386 comprobaciones**.
-- Para usar la App Móvil contra tu backend local: crea `mobile/.env` con `EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090`.
+  Al corte pasan **12 suites con 494 comprobaciones** (con los PR #9 y #10 de Abraham fusionados).
+- Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
+
+### 3.5 La demo del pitch
+
+El guion completo, ventana por ventana, con capturas y estado de cada pantalla está en
+[`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md). Para cargar la historia en el Raspberry Pi (o en tu backend local):
+
+```bash
+docker compose exec backend python -m app.demo_pitch torneo     # Cenizas de Copán va #1 en la Liga Novatos
+docker compose exec backend python -m app.demo_pitch preventa   # Cenizas ganó: preventa en 99/100 para el momento en vivo
+```
+
+Se puede repetir en cualquier orden: no duplica nada ni toca otras cuentas.
 
 ---
 
@@ -167,12 +182,12 @@ docker compose up -d db backend
 | HU-04 | W2, W2P | **Listo** | Activación Mangala con código por teléfono (1 teléfono = 1 cuenta), banco (últimos 4), declaración jurada; editar perfil; subir avatar y banner | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
 | HU-05 | M10 | **Listo** | Billetera, paquetes de Tokens, checkout en USD/HNL con tarjeta o Tigo Money (**simulado**), +10 % de Tokens si se compra en la web, recibos con folio | Pasarela de pago real |
 | HU-06 | M4 | **Listo** | Capítulos 1–3 gratis, desbloqueo con 15 Tokens (precio de SA4), Fast-Pass que libera el capítulo a los 7 días | — |
-| HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no | — |
+| HU-07 | M4, M10 | **Listo** | Preventa del tomo físico en *Balam Escrow*; al vencer se cierra sola: imprenta si llegó a la meta, reembolso del 100 % si no. El SuperAdmin también puede cerrarla en SA1 al llegar a la meta | — |
 | HU-08 | W6 | **Listo** | Centro financiero: 70/30 capítulos, 90/10 propinas y preventas, comisión de tienda 15 % / web 3.5 %, Fast-Pass | Desglose del puntaje del torneo del autor (espera el puntaje oficial de Abraham) |
 | HU-09 | W6 | **Listo** | Retiro a banco local: KYC verificado, mínimo $25, no más que el saldo | — |
 | HU-10 | W1 | **Listo** | Landing con top del torneo en vivo, preventas, vista previa con candado, QR real, detección de celular | Enlaces reales a las tiendas (hoy dice "beta cerrada") |
 | HU-11 | M10 | **Listo** | Pase MangaLa (lector) y Mangala Pro (autor): suscribir, cancelar (sigue hasta fin de periodo), vencimiento | Cobro recurrente real |
-| HU-34 | SA1 | **Listo** | Ingresos reales, comisiones, escrow, retiros con transiciones válidas | — |
+| HU-34 | SA1 | **Listo** | Ingresos reales, comisiones, retiros con transiciones válidas y **todas** las preventas con su avance y su botón de cierre (imprenta o reembolso) | — |
 | HU-35 | SA2 | **Listo** | Cola de reportes (ocultar/mantener con motivo), moderación de obras, categorías y #Tags validados | — |
 | HU-36 | SA3 | **Parcial** | Crear torneos validados, iniciar solos en su fecha, evaluación editorial, descalificar, certificar ganador, abrir preventa y, al certificar, Top 3 con posición final e insignias Cazatalentos | Revisar votos en cuarentena (cuando exista la detección de ráfagas) |
 | HU-37 | SA4 | **Listo** | Precios, comisiones, paquetes y tasa de cambio validados y auditados | — |
@@ -202,7 +217,7 @@ docker compose up -d db backend
 | HU-28 | M7 | **Parcial** | Backend: reseñas visibles con marca de spoiler; reportar (`reportContent`) | "Me gusta" a reseñas (backend) y la pantalla con spoiler-blur |
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
 | HU-30 | M5A | **Falta** | — | *Panel Clip* 9:16 con QR (backend con `media.py` tipo `panel_clip` y pantalla) |
-| HU-31 | M8 | **Parcial** | Cuenta real y cerrar sesión; backend para avatar (`uploadMyImage`) | Top 4, medallas, estanterías e histograma (backend de escritura y pantalla) |
+| HU-31 | M8 | **Parcial** | Cuenta real, cerrar sesión, **insignias** (p. ej. Cazatalentos) y **Top 4** leídos de `GET /api/auth/me`; backend para avatar (`uploadMyImage`) | Elegir el Top 4 desde la ficha de la obra (backend de escritura), estanterías, histograma y avatar en pantalla |
 | HU-32 | M9 | **Falta** | — | Perfil público del autor con obras y merch, botón seguir (backend y pantalla; usar `public_profile()`) |
 | HU-33 | M11 | **Parcial** | Backend: compra de tomo digital (`checkout` con `DIGITAL_VOLUME`) | Registro de descargas offline, cifrado AES-256 y bloqueo de capturas; pantalla real (hoy demo) |
 
@@ -228,7 +243,7 @@ docker compose up -d db backend
 5. **Imágenes:** portada de obra y subida de capítulos con `media.py`.
 6. **W3:** calcular la retención con la telemetría real.
 
-Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](./backend/README.md).
+Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](../backend/README.md).
 
 ### Hugo (frontend web)
 1. Enviar la portada en W4 cuando exista el endpoint.
@@ -238,7 +253,8 @@ Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](
 ### Sofía (frontend móvil)
 - **Se puede conectar ya** (el backend y las funciones de `mobile/src/api/client.ts` existen):
   `M5A` (capítulo, telemetría, ajustes con `updateMe`), `M6` (voto y propina), `M7` (buscador, joyas ocultas,
-  reseñas, reportar con `reportContent`), `M8` (cuenta y avatar con `uploadMyImage`).
+  reseñas, reportar con `reportContent`), `M8` (avatar con `uploadMyImage`; insignias y Top 4 ya se muestran).
+- **Para el pitch:** `M5`, `M6` y `M11` salen hoy como demo (ver [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 7).
 - **Espera a Abraham:** comentarios por página, *Panel Clip*, likes, listas, Top 4, `M9` y `M11`.
 - Revisar el PR de la paleta crema.
 
@@ -257,3 +273,7 @@ Todas las tablas ya existen. Reglas, plantilla y pruebas: [`backend/README.md`](
 - **Tareas automáticas:** corren dentro del backend cada pocos minutos (`MANGALA_JOBS=on`). Su estado está en
   `GET /api/admin/jobs` (con sesión de SuperAdmin).
 - **La App Móvil no está publicada en las tiendas:** se prueba con Expo Go (3.3).
+- **La calificación de M4 cuenta solo reseñas escritas:** una obra puede tener muchos votos en el torneo y pocas
+  reseñas (en la historia del pitch, *Cenizas* muestra "5.0 ★ (1 lector)").
+- **Diferencias entre el guion del pitch y la app** (Plumas vs. Tokens, comisión de preventa, Pase y votos…): ver
+  [`pitch/GUION_DEMO.md`](./pitch/GUION_DEMO.md), sección 6.

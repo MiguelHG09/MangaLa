@@ -5,8 +5,8 @@
  * que las reenvía al backend del Raspberry Pi por el túnel privado: una URL fija que funciona
  * desde cualquier red (universidad, datos móviles, casa).
  *
- * Para probar contra tu backend local, crea mobile/.env con:
- *   EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8090
+ * Para probar contra tu backend local (solo escucha en 127.0.0.1): con Android por USB,
+ *   adb reverse tcp:8090 tcp:8090   y en mobile/.env:   EXPO_PUBLIC_API_URL=http://localhost:8090
  */
 import type {
   ChapterContent,

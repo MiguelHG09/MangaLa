@@ -1,7 +1,7 @@
 # Instrucciones para Agentes de IA (`AGENTS.md`)
 
 Antes de realizar cualquier cambio en este repositorio, **DEBES leer [`AI_CONTEXT.md`](./AI_CONTEXT.md)**.
-El avance de cada HU (qué funciona, qué falta y cómo probarlo) está en [`ESTADO_DEL_PROYECTO.md`](./ESTADO_DEL_PROYECTO.md): actualiza la fila de la HU que termines o cambies. Las reglas del backend están en [`backend/README.md`](./backend/README.md).
+El avance de cada HU (qué funciona, qué falta y cómo probarlo) está en [`docs/ESTADO_DEL_PROYECTO.md`](./docs/ESTADO_DEL_PROYECTO.md): actualiza la fila de la HU que termines o cambies. Las reglas del backend están en [`backend/README.md`](./backend/README.md).
 
 ## Resumen Ejecutivo de Reglas Obligatorias
 1. **Fuente de Verdad Completa:** Consulta [`AI_CONTEXT.md`](./AI_CONTEXT.md) para ver las 44 tablas normalizadas en 3FN (`backend/app/models.py`; los cambios de esquema van siempre con una migración de Alembic), los 5 routers de FastAPI (`backend/app/routers/`), las 23 vistas (`M1–M11`, `W1–W7`, `SA1–SA5`) y las 38 Historias de Usuario (`HU-01` a `HU-38`).

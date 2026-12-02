@@ -15,7 +15,8 @@ from .auth import hash_password
 from .database import engine
 from .models import User
 
-CUENTAS_DEMO = ["prueba", "carlos_hn", "elena_gt", "sofia_sv", "marco_lector"]
+# Cuentas de prueba (semilla) y de la historia del pitch (app/demo_pitch.py).
+CUENTAS_DEMO = ["prueba", "carlos_hn", "elena_gt", "sofia_sv", "marco_lector", "joven_lector", "laura", "rebeca", "diego"]
 
 
 def main() -> None:

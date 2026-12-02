@@ -6057,3 +6057,38 @@ fieldset.work-form {
   padding: 6px 8px;
   font: inherit;
 }
+
+/* SA1 — preventas físicas en Balam Escrow */
+.presale-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.presale-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(26, 74, 62, 0.35);
+  border: 1px solid #367a70;
+}
+.presale-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.presale-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(6, 21, 18, 0.7);
+  overflow: hidden;
+}
+.presale-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold);
+}
