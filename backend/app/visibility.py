@@ -7,16 +7,34 @@ Reglas compartidas de visibilidad y vistas públicas para el catálogo y el lect
   (calculado SIEMPRE desde la fecha de nacimiento, para que nadie quede bloqueado al cumplir 16).
 - Capítulos 1 al 3 siempre gratis; los de estreno requieren Plumas hasta que vence su Fast-Pass.
 """
+import re
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import and_
 from sqlmodel import Session, select
 
 from .auth import calculate_is_over_16
-from .models import MangalaProfile, TournamentVote, User, Work
+from .models import Chapter, MangalaProfile, TournamentVote, User, Work
 
 # Regla de negocio: los capítulos 1 al 3 siempre son gratuitos para enganchar al lector.
 FREE_CHAPTERS = 3
+
+# HU-03.3 DoD-2: un capítulo de novela necesita 800 palabras para contar en el torneo; lectura a 200 palabras/min.
+NOVEL_MIN_WORDS = 800
+READING_WORDS_PER_MINUTE = 200
+_MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+
+
+def novel_word_count(markdown: str) -> int:
+    """Palabras del texto de una novela (sin contar las ilustraciones ni las marcas de Markdown)."""
+    return len(_WORD.findall(_MD_IMAGE.sub(" ", markdown or "")))
+
+
+def reading_minutes(words: int) -> int:
+    return max(1, -(-words // READING_WORDS_PER_MINUTE)) if words else 0
+
 
 # Calificaciones válidas: de 0.5 a 5.0 estrellas en medios puntos.
 STAR_STEPS = [x / 2 for x in range(1, 11)]
@@ -103,3 +121,23 @@ def rating_summary(session: Session, work_id: int) -> dict:
     count = len(votes)
     average = round(sum(v.stars for v in votes) / count, 2) if count else None
     return {"average": average, "count": count, "histogram": histogram}
+
+
+# ---------------------------------------------------------------------------
+# Publicación de capítulos (HU-03.2 DoD-4): publicar ya, programar o guardar como borrador
+# ---------------------------------------------------------------------------
+def chapter_publication(chapter: Chapter, now: Optional[datetime] = None) -> str:
+    """PUBLISHED (los lectores ya lo ven), SCHEDULED (programado), DRAFT (borrador) u otro estado de moderación."""
+    if chapter.moderation_status != "PUBLISHED":
+        return chapter.moderation_status
+    return "SCHEDULED" if chapter.published_at > (now or datetime.utcnow()) else "PUBLISHED"
+
+
+def is_chapter_released(chapter: Chapter, now: Optional[datetime] = None) -> bool:
+    """Los lectores solo ven capítulos publicados cuya fecha de estreno ya llegó."""
+    return chapter_publication(chapter, now) == "PUBLISHED"
+
+
+def released_chapters_clause(now: Optional[datetime] = None):
+    """Condición SQL equivalente a is_chapter_released (para filtrar consultas)."""
+    return and_(Chapter.moderation_status == "PUBLISHED", Chapter.published_at <= (now or datetime.utcnow()))

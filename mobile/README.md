@@ -66,7 +66,7 @@ mobile/
 | **M2** Inicio | Real: buscador y etiquetas, "Seguir leyendo" (`/api/reader/continue`), "Nuevos talentos · 48 h", top del torneo y obras publicadas (HU-17/18). |
 | **M3** Torneo | Real: ranking por liga y votos que te quedan este mes (`/api/reader/tournament`, HU-21). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Plumas, calificaciones, preventa y tienda oficial con compra simulada (`/api/works/{id}`, HU-19). |
-| **M5** Lector | Real: capítulo real; manga en Vertical o Página a página (oriental u occidental), zoom de pellizco y doble toque, precarga de las 2 páginas siguientes y página guardada en el teléfono; novela con ilustraciones a pantalla completa y glosario al tocar un término; lectura verificada (75 % y 45 s), comentarios por página y ajustes guardados en la cuenta (HU-06.1/06.2, HU-20/22). |
+| **M5** Lector | Real: capítulo real; manga en Vertical o Página a página (oriental u occidental), zoom de pellizco y doble toque, precarga de las 2 páginas siguientes y página guardada en el teléfono; novela con ilustraciones a pantalla completa y glosario al tocar un término; lectura verificada (75 % y 45 s), comentarios por página, encuesta del autor al final del capítulo (HU-03.2) y ajustes guardados en la cuenta (HU-06.1/06.2, HU-20/22). Las páginas llegan en 360, 720 o 1080 px según la pantalla. |
 | **M6** Voto | Real: estrellas con medias, reseña con spoiler, propina y avisos del servidor, incluido el voto en revisión (`castVerifiedVote`, HU-23). |
 | **M7** Comunidad | Joyas ocultas y reseñas reales con spoiler tapado; buscador por #Tags y listas: pendiente. |
 | **M8** Pasaporte | Real: cuenta, cerrar sesión, cambiar contraseña, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |

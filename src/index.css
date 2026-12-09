@@ -6854,3 +6854,147 @@ input.partner-select {
 .image-upload {
   position: relative;
 }
+
+/* ---------- W5A / W5B · Publicación, mini-encuesta y simulador (HU-03.2 / HU-03.3) ---------- */
+.publish-options {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.publish-hint {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.field-error {
+  color: var(--danger-ink);
+}
+.poll-builder {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.poll-builder > .chip-btn {
+  justify-self: start;
+}
+.poll-fields {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.poll-fields > .chip-btn {
+  justify-self: start;
+}
+.poll-fields small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.poll-option-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.poll-option-row input {
+  flex: 1;
+}
+.novel-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: 12px;
+}
+.novel-stats.ok {
+  background: rgba(111, 154, 90, 0.16);
+}
+.novel-stats-tournament {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.novel-stats.ok .novel-stats-tournament {
+  color: #4a6e3c;
+}
+.preview-themes {
+  margin: 10px 0 6px;
+}
+.preview-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.phone-preview.preview-theme-oled .preview-novel {
+  background: #140d0a;
+  color: #f5e5cb;
+}
+.phone-preview.preview-theme-oled .preview-novel h3,
+.phone-preview.preview-theme-oled .preview-novel h4 {
+  color: #f5e5cb;
+}
+.phone-preview.preview-theme-sepia .preview-novel {
+  background: #eedab8;
+  color: #2c1d16;
+}
+.phone-preview.preview-theme-papel .preview-novel {
+  background: #fbf4e8;
+  color: #2c1d16;
+}
+.unreleased-card {
+  margin-top: 16px;
+}
+.unreleased-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.unreleased-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.unreleased-list li > div:first-child {
+  display: grid;
+  gap: 4px;
+}
+.unreleased-list small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.unreleased-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.unreleased-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}

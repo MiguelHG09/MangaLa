@@ -22,7 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/movil-must-lectores-perfil` | Lo que faltaba de los **Must** de la App según la matriz MoSCoW de la clase: lector de manga con modo Vertical o Página a página (oriental u occidental), zoom de pellizco y doble toque, precarga de las 2 páginas siguientes y la página guardada en el teléfono (HU-06.1); lector de novela con ilustraciones a pantalla completa y glosario que se abre al tocar un término (HU-06.2); y el **perfil público del autor** real en M9 con su endpoint `GET /api/public/mangalas/{id}` (HU-02.2) |
+| `feat/studio-must-w5a-w5b` | Los dos últimos **Must** de la matriz MoSCoW, en el Web Studio: **publicar ya, programar el estreno o guardar como borrador** (con una lista para publicar, reprogramar o borrar lo que aún no ven los lectores), **mini-encuesta** al final del capítulo (los lectores la responden en la App), páginas guardadas en **360, 720 y 1080 px** (la App baja la que necesita), y en la novela el **mínimo de 800 palabras** para el torneo con los temas Noche / Sepia / Papel en el simulador. La novela de ejemplo crece a más de 800 palabras por capítulo |
 
 ---
 
@@ -78,7 +78,12 @@ Entra a **https://mangala.miguelhg09.workers.dev**.
 3. **Mi perfil Mangala (W2P):** sube un avatar y un banner (JPG, PNG o WebP). Se guardan como WebP sin metadatos.
    Tu KYC queda **en revisión**.
 4. **W4 — Crear obra:** título, formato, clasificación (no existe `+18`), categoría y #Tags.
-5. **W5A — Subir capítulo:** imágenes JPG/PNG/WebP. Un PDF se rechaza. Verás el sello SHA-256 y el simulador móvil.
+5. **W5A — Subir capítulo:** imágenes JPG/PNG/WebP. Un PDF se rechaza. Verás el sello SHA-256 y el simulador móvil
+   (pasa de página con "Siguiente"). Abajo elige **Publicar ahora**, **Programar estreno** (fecha y hora) o
+   **Guardar borrador**, y si quieres agrega una **mini-encuesta** de 2 a 4 opciones. Lo programado y los borradores
+   aparecen en "Borradores y estrenos programados", donde se publican, se reprograman o se borran.
+   En una novela (con `lili`), el editor avisa si el capítulo no llega a las **800 palabras** que pide el torneo y el
+   simulador cambia entre Noche, Sepia y Papel.
 6. La obra queda **En Revisión**: no la ven los lectores hasta que el SuperAdmin la publique (paso D.2).
 7. **W6 — Finanzas:** ganancias, desglose 70/30 y 90/10 y Fast-Pass. El retiro sigue bloqueado hasta que el
    SuperAdmin apruebe tu KYC (paso D.5).
@@ -154,6 +159,8 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
        pellízcala. Sal y vuelve a entrar: el lector abre en la misma página.
      - Novela (*No llegues tarde*, cap. 1): toca la ilustración para verla completa y toca "Valeria", "Mateo" o
        "El bus de las 6:42" para abrir su ficha del glosario.
+     - Al final del capítulo 1 de *No llegues tarde* y de *El Último León de Montaña* está la **encuesta del autor**:
+       responde y verás los resultados.
    - **Perfil del autor (M9):** en la ficha de una obra toca "Ver perfil del Mangala": biografía, redes, cifras que
      el autor no puede editar (lecturas verificadas, calificación, torneos ganados), sus obras y su tienda.
    - **Voto (M6):** "Terminar capítulo · Votar": estrellas con medias, reseña con marca de spoiler y propina. Con
@@ -177,7 +184,7 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **18 suites con 717 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
+  Al corte pasan **19 suites con 754 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
   datos de prueba (`MANGALA_SEED_FIXTURES=1`, ya lo pone `run_all.sh`).
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
@@ -241,7 +248,7 @@ Se puede repetir sin duplicar nada.
 | HU | Vista | Estado | Qué funciona | Falta |
 | :--- | :--- | :--- | :--- | :--- |
 | HU-12 / HU-13 | W4 | **Listo** | Crear obra con formato (manga, webtoon, novela ligera o one-shot), clasificación (sin `+18`), categoría y #Tags que salen de `GET /api/auth/options`; entra **En Revisión**. La portada se sube con `uploadWorkCover` al crear la obra (8 MB, WebP de 1200 px) y se puede cambiar después desde "Mis obras" | — |
-| HU-14 / HU-15 / HU-16 | W5A, W5B | **Listo** | Subida de 1 a 60 páginas por `media.py` (15 MB por página, solo JPG/PNG/WebP, sin metadatos, PDF rechazado), WebP, sello SHA-256, aviso de doble página, simulador móvil. Las páginas de webtoon se limitan por ancho (1600 px). Si una página falla no quedan archivos sueltos; número de capítulo repetido → 409. Editor de novela ligera (W5B) con subtítulos, negrita, cursiva, citas, separadores e ilustraciones (`uploadNovelIllustration` pega su Markdown donde está el cursor) y vista previa segura | — |
+| HU-14 / HU-15 / HU-16 | W5A, W5B | **Listo** | Subida de 1 a 60 páginas por `media.py` (15 MB por página, solo JPG/PNG/WebP, sin metadatos, PDF rechazado), WebP, sello SHA-256, aviso de doble página, simulador móvil. Las páginas de webtoon se limitan por ancho (1600 px). Si una página falla no quedan archivos sueltos; número de capítulo repetido → 409. Editor de novela ligera (W5B) con subtítulos, negrita, cursiva, citas, separadores e ilustraciones (`uploadNovelIllustration` pega su Markdown donde está el cursor) y vista previa segura. Publicar ya, programar el estreno (5 min a 90 días) o guardar como borrador; los lectores no ven ni pueden usar lo que no se publicó (`PUT …/publication` y `DELETE` para lo no publicado). Mini-encuesta de 2 a 4 opciones con un voto por lector. Cada página también en 360, 720 y 1080 px (`image_variants`). Novela: palabras, tiempo de lectura y mínimo de 800 palabras para el torneo | — |
 | HU-24 / HU-25 | W3 | **Listo** | Embudo de retención del último capítulo calculado con la telemetría real (`reading_telemetry`) cuando hay 10 lectores o más, con alerta de caída de 10 puntos; con menos lectores muestra lo guardado y lo dice (`source`). Reseñas reales con promedio, *spoiler-blur*, reportar y hasta 3 destacadas por el autor (`PUT /api/works/{id}/reviews/{review_id}/feature`). Solo lo ven el autor, el co-autor y el SuperAdmin | — |
 | HU-26 | W7 | **Listo** | *Smart Split* 50/50 o 60/40 con cualquier autor activo (con o sin `@`), terminar el contrato, pausa ética (*Hiatus*) y glosario editable: crear, editar y borrar términos con el capítulo desde el que el lector los ve (`POST/PUT/DELETE /api/works/{id}/glossary`) | — |
 
@@ -274,8 +281,8 @@ La matriz entregada en clase usa otra numeración. Sus **14 Must**, comparados c
 | HU-02.1 (M1, W2) | **Listo** | Inicio de sesión con Google/Apple: **descartado** (sin dominio propio; el DoD acepta correo y contraseña) |
 | HU-02.2 (W2, M9) | **Listo** | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
 | HU-03.1 (W4) | **Listo** | — |
-| HU-03.2 (W5A) | **Parcial** | Publicar ya / programar / guardar borrador, mini-encuesta al final y páginas en 3 tamaños (360, 720 y 1080 px) |
-| HU-03.3 (W5B) | **Parcial** | Temas Noche / Sepia / Papel en el simulador, mínimo de 800 palabras para el torneo y tiempo estimado de lectura |
+| HU-03.2 (W5A) | **Listo** | Rama `feat/studio-must-w5a-w5b`: publicar ya / programar / borrador, mini-encuesta y páginas en 360, 720 y 1080 px |
+| HU-03.3 (W5B) | **Listo** | Rama `feat/studio-must-w5a-w5b`: temas en el simulador, tiempo de lectura y mínimo de 800 palabras (para inscribir la novela y para votar por un capítulo) |
 | HU-05.1, HU-05.3 (M2, M4) | **Listo** | El DoD pedía modo oscuro: la App sigue el manual de marca v2.1 (crema) y tiene modo Noche en el lector |
 | HU-06.1, HU-06.2 (M5A, M5B) | **Listo** | Rama `feat/movil-must-lectores-perfil` |
 | HU-07.1, HU-07.2 (M3, M6) | **Listo** | — |
@@ -316,12 +323,6 @@ Sus pantallas (W1–W7 y SA1–SA5) quedaron completas con datos reales y con la
 (rama `claude/project-thread-fidhu9`). Para cerrarlas cubrió en el backend, de forma mínima: glosario editable,
 lista de torneos por obra, reseñas destacadas, retención con telemetría real, categorías en `/api/auth/options` y
 crear o terminar el *Smart Split*. Pendiente opcional: dividir el paquete de la web en partes (hoy pesa 525 kB).
-
-Para cerrar los Must de la matriz MoSCoW (sección 4.4), con apoyo de Abraham en el backend:
-- **HU-03.3 (W5B):** temas Noche / Sepia / Papel en el simulador, mínimo de 800 palabras para inscribir el capítulo
-  en el torneo y tiempo estimado de lectura.
-- **HU-03.2 (W5A):** publicar ya / programar / guardar borrador, mini-encuesta al final del capítulo y páginas en
-  3 tamaños (360, 720 y 1080 px).
 
 ### Sofía (frontend móvil)
 Sus **Must** (HU-18 a HU-23) los terminó Miguel en la rama `feat/ejemplos-y-paleta-crema`, con sus cambios de crema y

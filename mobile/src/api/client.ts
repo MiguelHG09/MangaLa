@@ -25,6 +25,8 @@ import type {
   PageCommentsResponse,
   ReviewsResponse,
   TournamentResponse,
+  ChapterPage,
+  ChapterPoll,
   MangalaPublicProfile,
   WorkDetail,
   ReportReasonsResponse,
@@ -187,6 +189,21 @@ export function getMangalaProfile(profileId: number) {
 
 export function getWorkReviews(workId: number, limit = 30) {
   return apiRequest<ReviewsResponse>(`/api/works/${workId}/reviews?limit=${limit}`);
+}
+
+/** HU-03.2: responde la mini-encuesta del capítulo (una vez) y devuelve los resultados. */
+export function voteChapterPoll(workId: number, chapterId: number, optionIndex: number) {
+  return apiRequest<ChapterPoll>(`/api/works/${workId}/chapters/${chapterId}/poll/vote`, { method: "POST", body: { option_index: optionIndex } });
+}
+
+/** HU-03.2: la versión de la página más chica que cubre el ancho pedido (en píxeles reales); si no hay, la original. */
+export function pageImageUrl(page: ChapterPage, widthPx: number): string | undefined {
+  const sizes = Object.keys(page.image_variants ?? {})
+    .map(Number)
+    .filter((w) => Number.isFinite(w))
+    .sort((a, b) => a - b);
+  const pick = sizes.find((w) => w >= widthPx);
+  return mediaUrl(pick ? page.image_variants![String(pick)] : page.image_url);
 }
 
 /** M5A · HU-20: comentarios del capítulo (o de una página) y cuántos hay por página. */

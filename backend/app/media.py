@@ -8,6 +8,8 @@ Todo archivo que suba un usuario pasa por aquí antes de guardarse en el volumen
 - Respeta la orientación de la cámara, reescala y vuelve a codificar en WebP: así se descartan los
   metadatos EXIF (GPS, modelo del teléfono) y cualquier contenido extra escondido en el archivo.
 - Guarda con un nombre aleatorio en /media/<tipo>/ y devuelve la URL pública (/media/...).
+- Páginas de capítulo (HU-03.2 DoD-2): además guarda la misma página en 360, 720 y 1080 px de ancho para que la
+  App descargue la que necesita la pantalla (variants). Si la página es más angosta, se usa la original.
 
 Uso en un router:
 
@@ -20,7 +22,7 @@ Uso en un router:
 import hashlib
 import uuid
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
 from typing import Dict, Optional
@@ -55,6 +57,8 @@ PRESETS: Dict[str, Preset] = {
     "strip": Preset(max_bytes=15 * MB, max_side=1600, quality=85, fit_width=True),  # páginas de webtoon
 }
 WEBP_MAX_SIDE = 16383  # límite del formato WebP
+PAGE_WIDTHS = (360, 720, 1080)  # tamaños que se guardan de cada página de capítulo
+VARIANT_KINDS = ("page", "strip")
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,7 @@ class SavedImage:
     height: int
     size_bytes: int
     sha256: str  # huella del archivo ORIGINAL (sirve como sello de autoría)
+    variants: Dict[str, str] = field(default_factory=dict)  # {"360": url, "720": url, "1080": url} (solo páginas)
 
 
 def _preset(kind: str) -> Preset:
@@ -131,12 +136,26 @@ def save_image(raw: bytes, kind: str) -> SavedImage:
     img.save(out, "WEBP", quality=preset.quality, method=4)  # sin exif=: no se copian metadatos
     data = out.getvalue()
     (folder / name).write_bytes(data)
+    url = f"/media/{kind}/{name}"
+    variants: Dict[str, str] = {}
+    if kind in VARIANT_KINDS:
+        stem = name[: -len(".webp")]
+        for width in PAGE_WIDTHS:
+            if img.width <= width:
+                variants[str(width)] = url  # no se agranda: la original ya es de ese tamaño o menor
+                continue
+            small = img.resize((width, max(1, round(img.height * width / img.width))), Image.LANCZOS)
+            buf = BytesIO()
+            small.save(buf, "WEBP", quality=preset.quality, method=4)
+            (folder / f"{stem}_w{width}.webp").write_bytes(buf.getvalue())
+            variants[str(width)] = f"/media/{kind}/{stem}_w{width}.webp"
     return SavedImage(
-        url=f"/media/{kind}/{name}",
+        url=url,
         width=img.width,
         height=img.height,
         size_bytes=len(data),
         sha256=hashlib.sha256(raw).hexdigest(),
+        variants=variants,
     )
 
 
@@ -150,3 +169,6 @@ def delete_uploaded(url: Optional[str]) -> None:
     path = (MEDIA_DIR / parts[0] / parts[1]).resolve()
     if MEDIA_DIR.resolve() in path.parents and path.suffix == ".webp":
         path.unlink(missing_ok=True)
+        if parts[0] in VARIANT_KINDS:  # también los tamaños 360/720/1080 de esa página
+            for width in PAGE_WIDTHS:
+                (path.parent / f"{path.stem}_w{width}.webp").unlink(missing_ok=True)

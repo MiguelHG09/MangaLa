@@ -33,7 +33,7 @@ from ..models import (
     User,
     Work,
 )
-from ..visibility import is_age_blocked, public_profile, rating_summary
+from ..visibility import is_age_blocked, public_profile, rating_summary, released_chapters_clause
 from .reader_router import _tournament_phase
 
 router = APIRouter(prefix="/api/public", tags=["0. Público · Landing W1 (sin sesión)"])
@@ -177,7 +177,7 @@ def work_preview(work_id: int, response: Response, session: Session = Depends(ge
         raise HTTPException(status_code=404, detail="Obra no encontrada.")
     first: Optional[Chapter] = session.exec(
         select(Chapter)
-        .where(Chapter.work_id == work.id, Chapter.moderation_status == "PUBLISHED")
+        .where(Chapter.work_id == work.id, released_chapters_clause())
         .order_by(Chapter.chapter_number)
     ).first()
 

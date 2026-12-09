@@ -78,7 +78,7 @@ Esto crea tres contenedores:
 
 | Contenedor | Dirección | Qué es |
 | :--- | :--- | :--- |
-| `mangala_postgres` | `127.0.0.1:5439` | PostgreSQL 16 con las 44 tablas |
+| `mangala_postgres` | `127.0.0.1:5439` | PostgreSQL 16 con las 46 tablas |
 | `mangala_backend` | `http://127.0.0.1:8090` | API FastAPI |
 | `mangala_db_viewer` | `http://127.0.0.1:8091` | Adminer, para mirar la base desde el navegador |
 

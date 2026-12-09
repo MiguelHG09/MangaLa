@@ -488,7 +488,17 @@ export interface StudioWorkEntry {
   };
   category?: { slug: string; name: string } | null;
   author: { id: number; pen_name: string; display_name?: string; creator_role?: string } | null;
-  chapters: { id: number; chapter_number: number; title: string; requires_tokens?: boolean }[];
+  chapters: {
+    id: number;
+    chapter_number: number;
+    title: string;
+    requires_tokens?: boolean;
+    published_at?: string;
+    /** Solo para el autor: PUBLISHED (ya visible), SCHEDULED (estreno programado) o DRAFT (borrador). */
+    publication?: ChapterPublication;
+    word_count?: number;
+    has_poll?: boolean;
+  }[];
   tags?: string[];
   presale_campaign?: {
     reserved_copies: number;
@@ -522,11 +532,21 @@ export async function fetchMyWorks(penName: string | undefined, includeAll = fal
   return includeAll ? all : all.filter((entry) => entry.author?.pen_name === penName);
 }
 
+export type ChapterPublication = "PUBLISHED" | "SCHEDULED" | "DRAFT";
+export type PublishMode = "NOW" | "SCHEDULED" | "DRAFT";
+
 export interface UploadChapterResult {
-  status: string;
+  status: "published" | "scheduled" | "draft";
+  publication: ChapterPublication;
+  published_at: string;
   sha256_authorship_seal: string;
   webp_pages_count: number;
-  chapter: { id: number; chapter_number: number; title: string };
+  page_sizes: number[];
+  word_count: number | null;
+  reading_minutes: number | null;
+  counts_for_tournament: boolean;
+  has_poll: boolean;
+  chapter: StudioWorkEntry["chapters"][number];
 }
 
 /** HU-14 / HU-15 · W5A: POST /api/works/{work_id}/chapters (multipart; el servidor rechaza PDF con HTTP 400). */
@@ -555,6 +575,19 @@ export function uploadChapter(workId: number, form: FormData) {
     method: "POST",
     body: form,
   });
+}
+
+/** HU-03.2 DoD-4: publica ya, reprograma o vuelve a borrador un capítulo que los lectores aún no ven. */
+export function updateChapterPublication(workId: number, chapterId: number, mode: PublishMode, scheduledAt?: string) {
+  return apiRequest<{ publication: ChapterPublication; chapter: StudioWorkEntry["chapters"][number] }>(
+    `/api/works/${workId}/chapters/${chapterId}/publication`,
+    { method: "PUT", body: JSON.stringify({ mode, scheduled_at: scheduledAt ?? null }) },
+  );
+}
+
+/** Borra un borrador o un capítulo programado (con sus páginas y su encuesta). Uno publicado no se puede borrar. */
+export function deleteUnreleasedChapter(workId: number, chapterId: number) {
+  return apiRequest<{ status: "deleted"; chapter_number: number }>(`/api/works/${workId}/chapters/${chapterId}`, { method: "DELETE" });
 }
 
 /** W4 · HU-12/13: sube o cambia la portada (JPG/PNG/WebP, máx. 8 MB; se guarda como WebP de 1200 px). */

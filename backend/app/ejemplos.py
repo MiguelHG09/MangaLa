@@ -33,6 +33,8 @@ from .models import (
     Category,
     Chapter,
     ChapterPage,
+    ChapterPoll,
+    ChapterPollVote,
     CreatorEarning,
     EditorialModerationLog,
     GlossaryTerm,
@@ -103,19 +105,45 @@ NO_LLEGUES = {
     "texts": {
         1: """El bus de las 6:42 sale de la colonia Kennedy aunque nadie esté listo. Valeria lo sabe porque lleva tres años subiendo primero, con la mochila roja cruzada y los audífonos sin música, solo para no tener que saludar.
 
+Todas las mañanas su mamá le deja el desayuno envuelto en una servilleta y una nota pegada en la refrigeradora: «Abrígate, que en la mañana hace frío». Valeria sale de la casa a las 6:30, camina tres cuadras con los portones de la colonia todavía cerrados y llega a la parada cuando los perros del barrio apenas se están despertando. Le gusta ser la primera. Le gusta que el día empiece ordenado.
+
 Mateo, en cambio, llega siempre cuando el motor ya está encendido. Corre las últimas dos cuadras con la sudadera azul abierta, el pan con frijoles en la mano y una disculpa que el chofer ya se sabe de memoria.
 
 ![Valeria y Mateo corren hacia el bus de las 6:42](/media/ejemplos/no_llegues_tarde.webp)
+
+Don Chepe, el chofer, tiene un rosario colgado del espejo y una regla que repite cada lunes: «El bus no espera, el bus llega». Nadie sabe bien qué significa, pero todos entienden que a las 6:42 en punto mete primera, aunque haya alguien corriendo detrás con la mano levantada.
+
+Valeria se sienta siempre en el tercer asiento de la derecha, junto a la ventana que no cierra bien. Desde ahí ve pasar la pulpería de doña Marta, el portón verde de la iglesia y la esquina donde, casi todas las mañanas, aparece Mateo con cara de haber dormido cinco minutos. Ella nunca lo dice en voz alta, pero hay días en que cuenta los segundos.
+
+Los audífonos fueron idea de su hermana mayor. «Si los llevas puestos, nadie te habla», le explicó cuando Valeria entró al colegio y le daba miedo todo: los pasillos, los recreos, las preguntas. Funcionó tan bien que nunca volvió a ponerles música. Le gusta escuchar el bus: el motor que tose en la subida, las señoras del mercado que hablan del precio del tomate, el radio de don Chepe con las noticias de la mañana.
+
+En el colegio, Mateo era famoso por dos cosas: por llegar tarde a todas partes y por ser el más rápido en Educación Física. El entrenador de atletismo decía que era un desperdicio, que con esas piernas podía ganar cualquier carrera si tan solo aprendiera a despertarse. Valeria pensaba lo mismo, aunque por otras razones.
+
+Mateo no conocía la regla de los audífonos, o no le importaba. El primer día que se sentó a su lado le preguntó qué estaba escuchando, y ella, sin pensarlo, respondió: «Nada». Él se quedó un rato callado, como si intentara oír lo mismo, y luego dijo que era la mejor canción que había escuchado en semanas.
 
 —Un día te va a dejar —le dijo Valeria el lunes, sin quitarse los audífonos.
 
 —Un día —respondió él, sentándose a su lado como si el asiento siempre hubiera sido suyo— me vas a esperar.
 
-Ella no contestó. Pero el martes, cuando el chofer metió primera, Valeria se levantó, caminó hasta la puerta y pidió un minuto. Uno solo. Mateo dobló la esquina a los cincuenta segundos.
+Ella no contestó. Ese lunes el bus tardó cuarenta minutos en llegar al colegio, porque un camión de verduras se quedó atravesado en el bulevar. Mateo aprovechó para terminar la tarea de Matemáticas sobre las rodillas, con el lápiz que ella le prestó. Al bajar, se lo devolvió con una flor de papel doblada en la punta. Valeria la guardó en el estuche sin decir nada y no se lo contó a nadie.
+
+Esa noche, mientras hacía la tarea de Sociales, Valeria sacó la flor de papel del estuche y la desdobló con cuidado para ver cómo estaba hecha. Tenía un número escrito por dentro, con la letra torcida de Mateo: 6:42. Volvió a doblarla igual, pliegue por pliegue, y la dejó en el estuche, entre el borrador y el sacapuntas, donde nadie más la iba a encontrar.
+
+El martes, cuando el chofer metió primera, Valeria se levantó, caminó hasta la puerta y pidió un minuto. Uno solo. Mateo dobló la esquina a los cincuenta segundos.
+
+Don Chepe miró el reloj, miró a Valeria y no dijo nada. Algunas señoras se rieron; un muchacho de quinto aplaudió despacio, como en las películas. Mateo subió los escalones de dos en dos, con la cara roja y el pan todavía en la mano, y buscó con los ojos el tercer asiento de la derecha.
 
 —No llegues tarde —le dijo ella cuando él se dejó caer en el asiento, sin aire.
 
-Fue la primera vez que él no supo qué responder.""",
+Fue la primera vez que él no supo qué responder.
+
+El resto del camino lo hicieron en silencio. Valeria miraba por la ventana y Mateo miraba sus propios zapatos, llenos del polvo de la cuadra. Cuando el bus pasó frente al estadio, él partió el pan con frijoles por la mitad, sin preguntar, y le dejó un pedazo sobre la mochila roja. Ella se quitó un audífono, solo uno.
+
+—¿Qué estás escuchando? —preguntó él, otra vez.
+
+—Nada —dijo Valeria—. Pero hoy suena mejor.
+
+Afuera empezaba a llover, y por primera vez en tres años la ventana que no cerraba bien no le molestó.""",
         2: """El miércoles hubo examen de Química y Mateo llegó a tiempo. Nadie en el bus lo podía creer: ni el chofer, ni las señoras del mercado, ni Valeria, que lo miró por encima del cuaderno como si fuera un truco.
 
 —Puse tres alarmas —explicó él—. Y le pedí a mi abuela que me tirara agua si no me levantaba.
@@ -126,18 +154,70 @@ Fue la primera vez que él no supo qué responder.""",
 
 Valeria se rió tan fuerte que tuvo que taparse la cara con el libro. Mateo descubrió entonces que hacerla reír era más difícil que llegar temprano, y mucho mejor.
 
-En el recreo repasaron juntos. Ella le explicó los enlaces covalentes con dibujos de personas tomadas de la mano; él dijo que así cualquiera aprendía. A la salida, el entrenador de atletismo pegó una hoja en la puerta: «Carrera intercolegial, viernes 7:00 a. m. Se necesita un relevo».
+Don Chepe, que lo había visto llegar caminando, sin correr, con la sudadera cerrada y el pelo todavía mojado, le dio la bienvenida por el micrófono del bus, como si fuera un pasajero importante. Las señoras aplaudieron. Mateo hizo una reverencia torpe en el pasillo y casi se cae cuando el bus tomó la curva de la gasolinera.
 
-Mateo puso su nombre sin pensarlo. Valeria, que nunca corría, puso el suyo debajo.""",
+El examen fue a primera hora. Valeria terminó en veinte minutos y se quedó mirando la ventana del aula, donde un zanate caminaba por el borde como si también estuviera repasando. De reojo vio a Mateo, dos filas más atrás, mordiendo el lápiz, borrando, volviendo a escribir. Cuando el profesor dijo que quedaban cinco minutos, él levantó la cara y la buscó. Ella no supo qué hacer, así que le levantó el pulgar. Él sonrió y siguió escribiendo.
+
+Semanas después, cuando el profesor devolviera los exámenes, Mateo sacaría un ocho, la nota más alta de su vida en Química, y lo pegaría con cinta en la puerta de su cuarto. Pero ese miércoles todavía no lo sabía. Solo sabía que había llegado a tiempo, que había entendido casi todo y que, cuando levantó la cara, alguien le había levantado el pulgar.
+
+En el recreo repasaron juntos lo que venía en la siguiente prueba. Ella le explicó los enlaces covalentes con dibujos de personas tomadas de la mano; él dijo que así cualquiera aprendía, y dibujó dos muñecos que no se soltaban ni cuando sonaba el timbre. Valeria le corrigió los electrones. No le corrigió los muñecos.
+
+A la salida, el entrenador de atletismo pegó una hoja en la puerta: «Carrera intercolegial, viernes 7:00 a. m. Se necesita un relevo».
+
+Mateo puso su nombre sin pensarlo. Valeria, que nunca corría, puso el suyo debajo.
+
+—¿Desde cuándo corres? —le preguntó él en el bus de regreso.
+
+—Desde hoy —dijo ella—. Alguien tiene que recibirte el testigo a tiempo.
+
+El jueves entrenaron en la cancha del colegio, después de clases, con un testigo que en realidad era un tubo de cartón pintado de azul. El entrenador les explicó la zona de cambio: veinte metros donde el que llega tiene que entregar y el que sale tiene que empezar a correr antes de recibir, con la mano hacia atrás, confiando en que el otro va a llegar. Valeria entendió la física enseguida. Lo difícil era lo otro: empezar a correr sin mirar.
+
+Las primeras cinco veces se le cayó el tubo. La sexta, Mateo llegó tan rápido que la empujó y los dos terminaron sentados en la grama, muertos de risa, con el entrenador gritando que así no se ganaba ni una carrera de sacos.
+
+—Tienes que salir antes —le dijo Mateo cuando se levantaron—. Cuando yo esté a tres cuadras.
+
+—¿Tres cuadras?
+
+—Bueno, a tres pasos. Pero en mi cabeza son tres cuadras. Las que siempre corro para alcanzar el bus.
+
+Valeria lo pensó toda la tarde. En la casa, mientras su mamá freía plátanos y su hermana hablaba por teléfono, se paró en el patio y practicó sola: tres pasos imaginarios, la mano hacia atrás, el impulso. Su mamá la vio por la ventana y no preguntó nada, pero esa noche le dejó junto a la cama los zapatos deportivos que Valeria no usaba desde hacía dos años, limpios y con cordones nuevos.
+
+El último intento del jueves salió perfecto. Valeria salió antes, sin mirar, con la mano abierta, y sintió el tubo de cartón llegar justo a tiempo, como si siempre hubiera estado ahí. Mateo se quedó parado en la zona de cambio, con los brazos en la cintura, viéndola correr hasta el final de la cancha.
+
+El entrenador, que había visto muchos relevos, se quedó callado un momento. Después anotó algo en su libreta, la cerró y les dijo que se fueran a dormir temprano, que el viernes los quería frescos. Mateo prometió acostarse a las nueve. Valeria sabía que no lo iba a cumplir, pero no le dijo nada.
+
+En el bus de regreso no hablaron mucho. Ella llevaba los audífonos puestos, sin música, y él se durmió apoyado en la ventana que no cerraba bien. Cuando llegaron a la colonia Kennedy, Valeria lo despertó con un toque en el hombro.
+
+—Mañana a las seis y media —le dijo—. No llegues tarde.
+
+—Tres cuadras de ventaja —respondió él, todavía medio dormido—. Te lo prometo.""",
         3: """El viernes amaneció con neblina sobre el estadio. Valeria llevaba la mochila roja aunque no la iba a usar, y Mateo, por primera vez en su vida, había llegado antes que ella.
 
 —¿Ves? —le dijo, señalando el reloj—. Puedo.
 
 —Nadie dudaba de tus piernas —respondió ella—. Dudábamos de tu despertador.
 
-Les tocó el último tramo. Él corría primero; ella recibía el testigo y cerraba. Cuando sonó el disparo, Mateo salió como si lo persiguiera el bus de las 6:42, y en la curva final estiró la mano hacia ella.
+El estadio estaba lleno de uniformes de colores. Había colegios de toda la ciudad: los de camisa celeste del instituto de Comayagüela, que ganaban siempre; las muchachas de verde del colegio de monjas, que calentaban en silencio; los de rojo, que traían tambores y gritaban el nombre de su colegio cada vez que alguien se amarraba un zapato. El equipo de Valeria era el más pequeño y el más nervioso. El entrenador repartió los números de cartón con imperdibles y les recordó, por décima vez, la zona de cambio.
+
+Valeria tenía las manos frías. Se puso los audífonos sin música, por costumbre, y escuchó el estadio: los tambores, el silbato de los jueces, el viento que movía las banderas, los macuelizos de la orilla de la pista soltando flores rosadas cada vez que soplaba. Mateo se sentó a su lado en la grada y no dijo nada durante un rato largo, lo cual, para él, era casi un récord.
+
+—¿Tienes miedo? —preguntó al final.
+
+—Un poco.
+
+—Yo también. Pero no de correr.
+
+Ella no le preguntó de qué. Él tampoco lo explicó. Se quedaron mirando la neblina, que poco a poco empezaba a levantarse sobre la pista.
+
+Les tocó el último tramo. Él corría primero; ella recibía el testigo y cerraba. Los primeros relevos salieron parejos, pero en el segundo cambio el muchacho de su equipo tropezó y perdieron cuatro lugares. Cuando el testigo le llegó a Mateo, iban sextos de ocho. Valeria vio desde la zona de cambio cómo él lo agarraba sin mirar y salía disparado.
+
+Cuando sonó el disparo de la última vuelta, Mateo corría como si lo persiguiera el bus de las 6:42. Pasó a uno de verde en la recta, a dos de rojo en la curva y al de celeste de Comayagüela justo cuando los tambores se callaron de sorpresa. Valeria contó en su cabeza: tres cuadras, tres pasos. Salió antes, sin mirar, con la mano hacia atrás, tal como había practicado en el patio de su casa.
+
+En la curva final Mateo estiró la mano hacia ella.
 
 Valeria no tomó el testigo de inmediato. Por medio segundo le tomó la mano completa, y los dos corrieron juntos los últimos pasos de la zona de cambio, riéndose, con las flores de los macuelizos cayendo sobre la pista.
+
+Después corrió sola. No escuchó nada: ni los tambores, ni a su equipo, ni al entrenador que gritaba desde la grada. Solo sus pasos y su respiración, y el testigo azul en la mano, que esta vez no se le cayó. Una muchacha de verde la pasó en los últimos metros. Otra de rojo se le acercó tanto que Valeria sintió su sombra, pero no la alcanzó.
 
 Llegaron terceros. Nadie en el equipo entendió por qué celebraban como si hubieran ganado.
 
@@ -145,7 +225,19 @@ Llegaron terceros. Nadie en el equipo entendió por qué celebraban como si hubi
 
 —Tú me esperaste —respondió él.
 
-Y esta vez fue ella la que no supo qué contestar.""",
+Y esta vez fue ella la que no supo qué contestar.
+
+Cuando por fin pudo respirar, Valeria se dio cuenta de que todavía tenía agarrada la mano de Mateo, y de que él no hacía ningún esfuerzo por soltarla. Alrededor, el equipo saltaba y gritaba; el entrenador lloraba sin disimulo, con la libreta apretada contra el pecho. Ella pensó en la parada del bus, en los audífonos sin música, en los tres años subiendo primero para no tener que saludar a nadie. Pensó que ya no le importaba llegar primera.
+
+El entrenador les colgó medallas de bronce que pesaban más de lo que parecían. Los de celeste, que habían ganado como siempre, se acercaron a darles la mano; uno le preguntó a Mateo en qué colegio entrenaba, y él dijo que en la parada del bus de la colonia Kennedy, de lunes a viernes, a las 6:42. Nadie entendió el chiste, excepto Valeria.
+
+De regreso tomaron el bus de don Chepe, que a esa hora hacía el recorrido de la tarde. Él vio las medallas y tocó la bocina tres veces, como en los desfiles. Las señoras del mercado, que también volvían a casa, quisieron saber quién había ganado. Mateo señaló a Valeria. Valeria señaló a Mateo.
+
+Se sentaron en el tercer asiento de la derecha. Ella se quitó los audífonos, los dos, y los guardó en la mochila roja junto a la flor de papel que él le había dado el lunes. Por la ventana que no cerraba bien entraba el olor de la lluvia que se acercaba.
+
+—¿Qué vas a escuchar ahora? —preguntó él.
+
+—A ti —dijo Valeria—. Si llegas a tiempo.""",
     },
     "glossary": [(1, "El bus de las 6:42", "La ruta que sale de la colonia Kennedy hacia el colegio. No espera a nadie."),
                  (1, "Valeria", "Sube primero al bus desde hace tres años, con su mochila roja y los audífonos sin música."),
@@ -195,6 +287,39 @@ COMENTARIOS = {
         ("joven_lector", 1, 1, "Mateo llega tarde a propósito para sentarse con ella.", True),
     ],
 }
+
+
+# Mini-encuestas al final del capítulo (HU-03.2 DoD-4): (capítulo, pregunta, opciones, respuestas de ejemplo).
+# marco_lector no responde: así se puede contestar en vivo en la demo.
+ENCUESTAS = {
+    "el-ultimo-leon-de-montana": [
+        (1, "¿Qué crees que le pasó a la mamá de Tulín?",
+         ["Huyó del humo hacia el río", "Está escondida en el cafetal", "Alguien la rescató"],
+         [("rebeca", 0), ("carlos_hn", 1), ("joven_lector", 0), ("elena_gt", 2)]),
+    ],
+    "no-llegues-tarde": [
+        (1, "¿Valeria volverá a esperar a Mateo?",
+         ["Sí, mañana mismo", "Solo si él promete llegar a tiempo", "No: la regla del bus es la regla"],
+         [("rebeca", 0), ("carlos_hn", 1), ("joven_lector", 1), ("sofia_sv", 0)]),
+    ],
+}
+
+
+def _encuestas(session: Session, work: Work) -> None:
+    for number, question, options, answers in ENCUESTAS.get(work.slug, []):
+        chapter = session.exec(select(Chapter).where(Chapter.work_id == work.id, Chapter.chapter_number == number)).first()
+        if not chapter:
+            continue
+        poll = session.exec(select(ChapterPoll).where(ChapterPoll.chapter_id == chapter.id)).first()
+        if not poll:
+            poll = ChapterPoll(chapter_id=chapter.id, question=question, options=options)
+            session.add(poll)
+            session.flush()
+        for username, option in answers:
+            user = session.exec(select(User).where(User.username == username)).first()
+            if user and not session.exec(select(ChapterPollVote.id).where(ChapterPollVote.poll_id == poll.id,
+                                                                         ChapterPollVote.user_id == user.id)).first():
+                session.add(ChapterPollVote(poll_id=poll.id, user_id=user.id, option_index=option))
 
 
 def _comentarios(session: Session, work: Work) -> None:
@@ -477,6 +602,7 @@ def aplicar(session: Session) -> Dict[str, object]:
     for work in (cenizas, leon, no_llegues):
         _tienda(session, work)
         _comentarios(session, work)
+        _encuestas(session, work)
     _lectura(session, "marco_lector", ch_leon[2], 5, LEON["pages"], 62.0)
     _lectura(session, "marco_lector", ch_no_llegues[2], 1, 1, 55.0)
     _favoritas_de_rebeca(session, [cenizas, leon, no_llegues])

@@ -231,8 +231,9 @@ class Chapter(SQLModel, table=True):
     novel_content_md: str = Field(default="")  # Solo NOVELA_LIGERA
     sha256_authorship_seal: str = Field(default="")
     moderation_status: str = Field(default="PUBLISHED", index=True)
-    # IN_REVIEW | PUBLISHED | REJECTED
+    # DRAFT (borrador del autor) | IN_REVIEW | PUBLISHED | REJECTED
     published_at: datetime = Field(default_factory=datetime.utcnow)
+    # Estreno: si está en el futuro, el capítulo queda programado y los lectores lo ven desde esa fecha (HU-03.2).
 
 
 class ChapterPage(SQLModel, table=True):
@@ -251,6 +252,8 @@ class ChapterPage(SQLModel, table=True):
     has_double_spread_warning: bool = Field(default=False)
     retention_pct: int = Field(default=100)
     drop_alert_note: Optional[str] = Field(default=None)
+    # HU-03.2 DoD-2: la misma página en 360, 720 y 1080 px de ancho {"360": "/media/page/…_w360.webp", …}
+    image_variants: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False, server_default="{}"))
 
 
 class GlossaryTerm(SQLModel, table=True):
@@ -872,3 +875,28 @@ class VolumePurchase(SQLModel, table=True):
     tokens_paid: int = Field(default=0)
     price_usd: float = Field(default=0.0)
     purchased_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ChapterPoll(SQLModel, table=True):
+    """W5A / W5B (HU-03.2 DoD-4): mini-encuesta de opción múltiple al final del capítulo (una por capítulo)."""
+
+    __tablename__ = "chapter_polls"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    chapter_id: int = Field(foreign_key="chapters.id", unique=True, index=True)
+    question: str
+    options: list = Field(default_factory=list, sa_column=Column(JSON, nullable=False, server_default="[]"))
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ChapterPollVote(SQLModel, table=True):
+    """M5A / M5B: respuesta de un lector a la mini-encuesta (una por lector)."""
+
+    __tablename__ = "chapter_poll_votes"
+    __table_args__ = (UniqueConstraint("poll_id", "user_id", name="uq_chapter_poll_votes_user"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    poll_id: int = Field(foreign_key="chapter_polls.id", index=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    option_index: int
+    created_at: datetime = Field(default_factory=datetime.utcnow)
