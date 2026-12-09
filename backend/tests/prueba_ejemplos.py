@@ -100,6 +100,20 @@ with cliente() as c:
     check(len(coms["comments"]) >= 3 and any(x["has_spoilers"] for x in coms["comments"])
           and coms["counts_by_page"].get("1", 0) >= 1, "M5A: comentarios de página de ejemplo (uno con spoiler)")
 
+    # M9 · perfil público del autor (HU-02.2 / HU-32)
+    lili_pid = q1("select id from mangala_profiles where pen_name='@lili'")
+    perfil = c.get(f"/api/public/mangalas/{lili_pid}")
+    pj = perfil.json() if perfil.status_code == 200 else {}
+    check(perfil.status_code == 200 and [w["slug"] for w in pj.get("works", [])] == ["no-llegues-tarde"]
+          and len(pj.get("merch", [])) == 2 and pj["stats"]["published_works"] == 1
+          and pj["stats"]["rating_count"] >= 3, "M9: perfil público de @lili con su obra, su tienda y sus cifras")
+    check(not any(k in perfil.text for k in ("phone", "bank", "earnings", "escrow_usd", "password")),
+          "M9: el perfil público no expone teléfono, banco ni saldos")
+    carlos_pid = q1("select p.id from mangala_profiles p join users u on u.id=p.user_id where u.username='carlos_hn'")
+    check(c.get(f"/api/public/mangalas/{carlos_pid}").json()["works"] == [],
+          "M9: las obras ocultas no salen en el perfil público")
+    check(c.get("/api/public/mangalas/999999").status_code == 404, "M9: autor inexistente → 404")
+
     antes = conteos()
     res2 = aplicar()
     check(conteos() == antes and res2["hidden"] == [], "aplicar otra vez no duplica nada")

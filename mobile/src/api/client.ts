@@ -25,6 +25,7 @@ import type {
   PageCommentsResponse,
   ReviewsResponse,
   TournamentResponse,
+  MangalaPublicProfile,
   WorkDetail,
   ReportReasonsResponse,
   ReportRequest,
@@ -177,6 +178,11 @@ export function getWork(workId: number) {
 
 export function getChapter(workId: number, chapterId: number) {
   return apiRequest<ChapterContent>(`/api/works/${workId}/chapters/${chapterId}`);
+}
+
+/** M9 · HU-02.2: perfil público del autor (obras publicadas, tienda y cifras). Con sesión aplica el candado +16. */
+export function getMangalaProfile(profileId: number) {
+  return apiRequest<MangalaPublicProfile>(`/api/public/mangalas/${profileId}`);
 }
 
 export function getWorkReviews(workId: number, limit = 30) {

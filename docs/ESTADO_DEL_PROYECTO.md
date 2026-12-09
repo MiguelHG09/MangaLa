@@ -22,7 +22,7 @@ Pull Request ya esté fusionado.** Al corte, estas ramas tenían PR abierto:
 
 | Rama | Qué trae |
 | :--- | :--- |
-| `feat/ejemplos-y-paleta-crema` | La App en crema con el manual de marca v2.1 (colores, fuentes, una sola acción ámbar por pantalla, sin códigos ni flechas) y las pantallas **Must** de la App terminadas: inicio con buscador, nuevos talentos y top del torneo (HU-18), votos que te quedan (HU-21), tienda en la ficha (HU-19), lector con lectura verificada, comentarios por página y ajustes (HU-20, HU-22) y voto real (HU-23). Trae también el catálogo de ejemplo nuevo: *Cenizas de Copán*, *No llegues tarde* y *El Último León de Montaña* (las obras de ejemplo anteriores quedan ocultas). La moneda ahora se llama **Plumas** (con ícono de pluma) en la App, la web y los mensajes del servidor; la migración `0007_plumas` renombra los paquetes y textos guardados. Las capturas del guion del pitch están actualizadas |
+| `feat/movil-must-lectores-perfil` | Lo que faltaba de los **Must** de la App según la matriz MoSCoW de la clase: lector de manga con modo Vertical o Página a página (oriental u occidental), zoom de pellizco y doble toque, precarga de las 2 páginas siguientes y la página guardada en el teléfono (HU-06.1); lector de novela con ilustraciones a pantalla completa y glosario que se abre al tocar un término (HU-06.2); y el **perfil público del autor** real en M9 con su endpoint `GET /api/public/mangalas/{id}` (HU-02.2) |
 
 ---
 
@@ -149,6 +149,13 @@ La App todavía no está en las tiendas: se abre desde la laptop de quien la qui
      lectura" cambia el tema (Noche, Sepia, Papel) y, en la novela, la letra y el interlineado: se guardan en tu
      cuenta. Cada página tiene sus comentarios (con spoiler tapado, borrar el tuyo y reportar) y un interruptor para
      ocultarlos.
+     - Manga: en "Ajustes de lectura" elige **Vertical**, **Páginas ← (oriental)** o **Páginas → (occidental)** (se
+       recuerda por obra). Toca dos veces una página para ampliarla (en Vertical se abre a pantalla completa) o
+       pellízcala. Sal y vuelve a entrar: el lector abre en la misma página.
+     - Novela (*No llegues tarde*, cap. 1): toca la ilustración para verla completa y toca "Valeria", "Mateo" o
+       "El bus de las 6:42" para abrir su ficha del glosario.
+   - **Perfil del autor (M9):** en la ficha de una obra toca "Ver perfil del Mangala": biografía, redes, cifras que
+     el autor no puede editar (lecturas verificadas, calificación, torneos ganados), sus obras y su tienda.
    - **Voto (M6):** "Terminar capítulo · Votar": estrellas con medias, reseña con marca de spoiler y propina. Con
      `marco_lector` vota *Cenizas de Copán* (en las otras dos ya votó y verás el aviso).
    - **M10 (pestaña Plumas):** compra un paquete, suscríbete al Pase MangaLa o cancélalo. **El pago es simulado.**
@@ -170,7 +177,7 @@ docker compose up -d db backend
   pip install -r requirements-dev.txt
   PG_ADMIN_URL=postgresql://USUARIO:CONTRASEÑA@localhost:5439/postgres bash tests/run_all.sh
   ```
-  Al corte pasan **18 suites con 713 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
+  Al corte pasan **18 suites con 717 comprobaciones**. Las pruebas usan las obras de ejemplo anteriores como
   datos de prueba (`MANGALA_SEED_FIXTURES=1`, ya lo pone `run_all.sh`).
 - Para usar la App Móvil contra tu backend local: el backend local solo escucha en `127.0.0.1` (por seguridad), así que el celular **no** lo ve por Wi-Fi. Con Android por USB: `adb reverse tcp:8090 tcp:8090` y en `mobile/.env` pon `EXPO_PUBLIC_API_URL=http://localhost:8090`. Si no, usa el servidor compartido (lo normal: no hay que configurar nada).
 
@@ -254,8 +261,25 @@ Se puede repetir sin duplicar nada.
 | HU-29 | M7 | **Parcial** | Joyas ocultas (< 300 lecturas) en pantalla real | Listas curadas: crear, editar, reaccionar (backend y pantalla) |
 | HU-30 | M5A | **Falta** | — | *Panel Clip* 9:16 con QR (backend con `media.py` tipo `panel_clip` y pantalla) |
 | HU-31 | M8 | **Parcial** | Cuenta real, cerrar sesión, **insignias** (p. ej. Cazatalentos) y **Top 4** leídos de `GET /api/auth/me`; backend para avatar (`uploadMyImage`) | Elegir el Top 4 desde la ficha de la obra (backend de escritura), estanterías, histograma y avatar en pantalla |
-| HU-32 | M9 | **Falta** | — | Perfil público del autor con obras y merch, botón seguir (backend y pantalla; usar `public_profile()`) |
+| HU-32 | M9 | **Parcial** | Perfil público real (`GET /api/public/mangalas/{id}`, con el candado +16 y sin datos privados): biografía, redes, rol, si busca dupla, cifras que el autor no puede editar, obras publicadas y tienda. Se abre desde la ficha de la obra | Botón seguir autor (backend con `author_follows` y pantalla) |
 | HU-33 | M11 | **Parcial** | Backend: compra de tomo digital (`checkout` con `DIGITAL_VOLUME`) | Registro de descargas offline, cifrado AES-256 y bloqueo de capturas; pantalla real (hoy demo) |
+
+### 4.4 Matriz MoSCoW de la clase (HU-01.1 a HU-09.4)
+
+La matriz entregada en clase usa otra numeración. Sus **14 Must**, comparados con sus criterios de aceptación (DoD):
+
+| HU de la matriz | Estado | Falta |
+| :--- | :--- | :--- |
+| HU-01.1, HU-01.3 (W1) | **Listo** | Enlaces reales a las tiendas o a un APK (hoy "beta cerrada") |
+| HU-02.1 (M1, W2) | **Listo** | Inicio de sesión con Google/Apple: **descartado** (sin dominio propio; el DoD acepta correo y contraseña) |
+| HU-02.2 (W2, M9) | **Listo** | Proveedor real de SMS (hoy el código sale en pantalla, modo demo) |
+| HU-03.1 (W4) | **Listo** | — |
+| HU-03.2 (W5A) | **Parcial** | Publicar ya / programar / guardar borrador, mini-encuesta al final y páginas en 3 tamaños (360, 720 y 1080 px) |
+| HU-03.3 (W5B) | **Parcial** | Temas Noche / Sepia / Papel en el simulador, mínimo de 800 palabras para el torneo y tiempo estimado de lectura |
+| HU-05.1, HU-05.3 (M2, M4) | **Listo** | El DoD pedía modo oscuro: la App sigue el manual de marca v2.1 (crema) y tiene modo Noche en el lector |
+| HU-06.1, HU-06.2 (M5A, M5B) | **Listo** | Rama `feat/movil-must-lectores-perfil` |
+| HU-07.1, HU-07.2 (M3, M6) | **Listo** | — |
+| HU-09.4 (M4, M10, W1) | **Listo** | Pasarela de pago real (hoy simulada) |
 
 ---
 
@@ -281,7 +305,7 @@ La retención real (HU-24/25) y el glosario editable (HU-26) los cubrió Hugo pa
 | HU | Vista | Prioridad | Qué falta |
 | :--- | :--- | :--- | :--- |
 | HU-28, 29, 31 | M7, M8 | Should | "Me gusta" a reseñas, listas curadas, elegir el Top 4 y estanterías (`community_router.py`) |
-| HU-32 | M9 | Could | Perfil público del autor y seguir autores |
+| HU-32 | M9 | Could | Seguir autores (`author_follows`); el perfil público ya existe (`GET /api/public/mangalas/{id}`) |
 | HU-30 | M5A | Could | *Panel Clip* 9:16 con QR (`media.py`, tipo `panel_clip`) |
 | HU-33 | M11 | Could | Registro de descargas offline cifradas |
 
@@ -293,6 +317,12 @@ Sus pantallas (W1–W7 y SA1–SA5) quedaron completas con datos reales y con la
 lista de torneos por obra, reseñas destacadas, retención con telemetría real, categorías en `/api/auth/options` y
 crear o terminar el *Smart Split*. Pendiente opcional: dividir el paquete de la web en partes (hoy pesa 525 kB).
 
+Para cerrar los Must de la matriz MoSCoW (sección 4.4), con apoyo de Abraham en el backend:
+- **HU-03.3 (W5B):** temas Noche / Sepia / Papel en el simulador, mínimo de 800 palabras para inscribir el capítulo
+  en el torneo y tiempo estimado de lectura.
+- **HU-03.2 (W5A):** publicar ya / programar / guardar borrador, mini-encuesta al final del capítulo y páginas en
+  3 tamaños (360, 720 y 1080 px).
+
 ### Sofía (frontend móvil)
 Sus **Must** (HU-18 a HU-23) los terminó Miguel en la rama `feat/ejemplos-y-paleta-crema`, con sus cambios de crema y
 los ajustes del manual de marca. Falta:
@@ -303,7 +333,7 @@ los ajustes del manual de marca. Falta:
 | HU-28 | M7 | Should | Reportar reseñas desde M7 (`reportContent`); las reseñas reales con *spoiler-blur* ya están | Ya (los "me gusta" esperan a Abraham) |
 | HU-31 | M8 | Should | Subir avatar (`uploadMyImage`). Insignias, Top 4 y "Cambiar contraseña" ya están | Ya (elegir el Top 4 espera a Abraham) |
 | HU-29 | M7 | Should | Listas curadas | Espera a Abraham |
-| HU-32 | M9 | Could | Perfil del autor | Espera a Abraham |
+| HU-32 | M9 | Could | Botón seguir en el perfil del autor (el perfil ya está) | Espera a Abraham |
 | HU-30, HU-33 | M5A, M11 | Could | *Panel Clip* y bóveda offline | Espera a Abraham |
 
 También: revisar el PR `feat/ejemplos-y-paleta-crema`.

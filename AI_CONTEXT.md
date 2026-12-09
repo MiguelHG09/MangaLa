@@ -176,6 +176,7 @@ Para cambiar el esquema sigue la guía **"Cambiar la base de datos (migraciones)
 - `GET /api/public/tournament/top?limit=5` — HU-01.2: Top por liga de las ediciones activas, ordenado por el puntaje oficial (40 % votos · 35 % retención · 15 % estrellas · 10 % editorial). Trae `server_time` y `ends_at` para la cuenta regresiva. Excluye obras no publicadas y descalificadas.
 - `GET /api/public/presales` — Preventas abiertas (y las que ya van a imprenta) con copias en vivo y `progress_pct`.
 - `GET /api/public/works/{id}/preview` — HU-01.2 DoD-3: primeras 3 páginas (o 3 párrafos de novela) del capítulo 1, con `app_deep_link` y `download_url`. Las obras `PLUS_16` responden `age_gate: true` sin contenido.
+- `GET /api/public/mangalas/{id}` — `M9` (HU-02.2 / HU-32): perfil público del autor (sin teléfono, banco ni saldos), cifras que no puede editar (lecturas verificadas, calificación, torneos ganados), obras publicadas (con el candado `+16` si hay sesión) y su merch activo. Autor suspendido o inexistente → 404.
 - Todas con `Cache-Control` público corto y sin datos privados del autor.
 - Web: [`src/web/Landing.tsx`](./src/web/Landing.tsx) (W1). Los enlaces de tiendas se configuran con `VITE_APP_ANDROID_URL`, `VITE_APP_IOS_URL` y `VITE_APP_APK_URL` (variables de build en Cloudflare); sin ellas la landing dice que la App está en beta. `/studio/login` abre el acceso al Web Studio y `/?descargar=1` abre el modal de descarga (es lo que abre el QR).
 

@@ -4,6 +4,7 @@ Datos públicos para la landing W1 (HU-10 · HU-01.1, HU-01.2, HU-01.3). Sin ses
 - GET /api/public/tournament/top   → Top 5 por liga del Torneo Mensual con cuenta regresiva.
 - GET /api/public/presales         → Preventas físicas abiertas en Balam Escrow (copias en vivo).
 - GET /api/public/works/{id}/preview → Primeras 3 páginas o párrafos gratis para el modal de vista previa.
+- GET /api/public/mangalas/{id}      → Perfil público del autor (M9): obras publicadas, tienda y cifras.
 
 Reglas:
 - Solo obras PUBLICADAS; nunca datos privados del autor (teléfono, banco, saldos).
@@ -19,17 +20,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlmodel import Session, select
 
 from .. import finance
+from ..auth import get_optional_user
 from ..database import get_session
 from ..models import (
     Chapter,
     ChapterPage,
     MangalaProfile,
+    MerchItem,
     PresaleCampaign,
     TournamentEdition,
     TournamentEnrollment,
     User,
     Work,
 )
+from ..visibility import is_age_blocked, public_profile, rating_summary
 from .reader_router import _tournament_phase
 
 router = APIRouter(prefix="/api/public", tags=["0. Público · Landing W1 (sin sesión)"])
@@ -158,7 +162,7 @@ def open_presales(response: Response, session: Session = Depends(get_session)):
 
 def _paragraphs(markdown: str, count: int) -> List[str]:
     blocks = [b.strip() for b in re.split(r"\n\s*\n", markdown or "") if b.strip()]
-    texto = [b for b in blocks if not b.startswith("#")]
+    texto = [b for b in blocks if not b.startswith("#") and not b.startswith("![")]  # sin subtítulos ni ilustraciones
     return texto[:count]
 
 
@@ -201,3 +205,89 @@ def work_preview(work_id: int, response: Response, session: Session = Depends(ge
             ]
     _cache(response, 300)
     return preview
+
+
+# ---------------------------------------------------------------------------
+# M9 · Perfil público del Mangala (HU-02.2 de la matriz MoSCoW · HU-32 del tablero)
+# ---------------------------------------------------------------------------
+SOCIAL_KEYS = ("instagram", "tiktok", "x", "facebook", "youtube", "web")
+
+
+@router.get("/mangalas/{profile_id}")
+def mangala_public_profile(
+    profile_id: int,
+    response: Response,
+    user: Optional[User] = Depends(get_optional_user),
+    session: Session = Depends(get_session),
+):
+    """
+    M9: lo que cualquiera puede ver de un autor. Nunca teléfono, banco ni saldos (public_profile).
+    - Solo obras PUBLICADAS; las +16 se ocultan a cuentas menores de 16 años (candado de edad).
+    - Cifras que el autor no puede editar (HU-02.2 DoD-3): lecturas verificadas, calificación de los lectores y
+      torneos ganados.
+    - Tienda: el merch activo de sus obras.
+    Autor inexistente, suspendido o borrado → 404.
+    """
+    profile = session.get(MangalaProfile, profile_id)
+    owner = session.get(User, profile.user_id) if profile else None
+    if not profile or not owner or owner.status != "ACTIVE":
+        raise HTTPException(status_code=404, detail="No encontramos a este autor.")
+
+    works = session.exec(
+        select(Work)
+        .where(Work.author_profile_id == profile.id, Work.moderation_status == "PUBLISHED")
+        .order_by(Work.id)
+    ).all()
+    works = [w for w in works if not is_age_blocked(w, user)]
+    cards, total_stars, total_votes = [], 0.0, 0
+    for work in works:
+        rating = rating_summary(session, work.id)
+        if rating["count"]:
+            total_stars += rating["average"] * rating["count"]
+            total_votes += rating["count"]
+        cards.append({
+            "id": work.id,
+            "title": work.title,
+            "slug": work.slug,
+            "cover_url": work.cover_url or None,
+            "format": work.format,
+            "age_rating": work.age_rating,
+            "is_tournament_winner": work.is_tournament_winner,
+            "verified_readers_count": work.verified_readers_count,
+            "rating_average": rating["average"],
+            "rating_count": rating["count"],
+        })
+
+    titles = {w.id: w.title for w in works}
+    merch = session.exec(
+        select(MerchItem).where(MerchItem.work_id.in_(list(titles) or [0]), MerchItem.is_active == True)  # noqa: E712
+        .order_by(MerchItem.id)
+    ).all()
+    social = {k: str(v)[:200] for k, v in (profile.social_links or {}).items() if k in SOCIAL_KEYS and v}
+
+    # Con sesión la respuesta depende de la edad del lector: que ningún caché compartido la guarde.
+    response.headers["Cache-Control"] = "private, max-age=30"
+    return {
+        "profile": {
+            **public_profile(profile),
+            "collab_status": profile.collab_status,
+            "avatar_url": profile.avatar_url or owner.avatar_url,
+            "banner_url": profile.banner_url or owner.banner_url,
+            "social_links": social,
+            "country_code": owner.country_code,
+            "member_since": profile.created_at.date().isoformat(),
+        },
+        "stats": {
+            "published_works": len(works),
+            "verified_reads": sum(w.verified_readers_count for w in works),
+            "tournament_wins": sum(1 for w in works if w.is_tournament_winner),
+            "rating_average": round(total_stars / total_votes, 1) if total_votes else None,
+            "rating_count": total_votes,
+        },
+        "works": cards,
+        "merch": [
+            {"id": m.id, "work_id": m.work_id, "work_title": titles.get(m.work_id), "name": m.name,
+             "item_type": m.item_type, "price_usd": m.price_usd, "stock_available": m.stock_available}
+            for m in merch
+        ],
+    }

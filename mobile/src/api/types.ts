@@ -114,6 +114,7 @@ export interface GlossaryTerm {
   min_chapter_number: number;
   term: string;
   definition: string;
+  image_url?: string | null;
 }
 
 /** Elemento de GET /api/works (catálogo). */
@@ -501,4 +502,37 @@ export interface ReportResponse {
   status: "received";
   report_id: number;
   message: string;
+}
+
+/** GET /api/public/mangalas/{id} (M9 · perfil público del autor). Sin teléfono, banco ni saldos. */
+export interface MangalaPublicProfile {
+  profile: {
+    id: number;
+    pen_name: string;
+    display_name: string;
+    creator_role: string;
+    bio: string;
+    open_to_collab: boolean;
+    verification_status: string;
+    collab_status: string;
+    avatar_url: string | null;
+    banner_url: string | null;
+    social_links: Record<string, string>;
+    country_code: string;
+    member_since: string;
+  };
+  stats: { published_works: number; verified_reads: number; tournament_wins: number; rating_average: number | null; rating_count: number };
+  works: {
+    id: number;
+    title: string;
+    slug: string;
+    cover_url: string | null;
+    format: WorkFormat;
+    age_rating: AgeRating;
+    is_tournament_winner: boolean;
+    verified_readers_count: number;
+    rating_average: number | null;
+    rating_count: number;
+  }[];
+  merch: { id: number; work_id: number; work_title: string | null; name: string; item_type: string; price_usd: number; stock_available: number }[];
 }
