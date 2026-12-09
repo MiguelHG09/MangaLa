@@ -21,6 +21,7 @@ import {
   saveCollab,
   type RetentionPage,
   fetchStudioFinance,
+  type PublishMode,
   uploadChapter,
   type StudioWorkEntry,
   type UploadChapterResult,
@@ -38,6 +39,18 @@ import { TournamentScoreCard } from "./TournamentScore";
 import { ReviewsPanel } from "./studio/ReviewsPanel";
 import { ReaderComments } from "./studio/ReaderComments";
 import { NovelEditor, NovelPreview } from "./studio/NovelEditor";
+import {
+  NovelStats,
+  type PreviewTheme,
+  PreviewThemeSwitch,
+  PublishOptions,
+  UnreleasedChapters,
+  countWords,
+  formatRelease,
+  localToIso,
+  pollProblem,
+  scheduleProblem,
+} from "./studio/ChapterPublishing";
 import { MyWorks } from "./studio/MyWorks";
 import { GlossaryEditor } from "./studio/GlossaryEditor";
 
@@ -953,6 +966,12 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
   const [submitting, setSubmitting] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [result, setResult] = useState<UploadChapterResult | null>(null);
+  const [publishMode, setPublishMode] = useState<PublishMode>("NOW");
+  const [scheduledLocal, setScheduledLocal] = useState("");
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("PAPEL");
+  const [previewPage, setPreviewPage] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const selected = works.find((w) => w.work.id === workId) ?? null;
@@ -1054,6 +1073,12 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
   if (chapterNumber < 1) problems.push("El número de capítulo debe ser 1 o mayor.");
   if (isNovel ? !novelText.trim() : pages.length === 0)
     problems.push(isNovel ? "Escribe el texto del capítulo." : "Agrega al menos una página.");
+  if (publishMode === "SCHEDULED") {
+    const p = scheduleProblem(scheduledLocal);
+    if (p) problems.push(p);
+  }
+  const pollIssue = pollProblem(pollQuestion, pollOptions);
+  if (pollIssue) problems.push(pollIssue);
 
   const publish = async () => {
     if (problems.length || submitting || !selected) return;
@@ -1067,15 +1092,17 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
     const note = authorNote.trim() ? `\n\n---\n\n*Nota del Mangala:* ${authorNote.trim()}` : "";
     form.append("novel_content_md", isNovel ? `${novelText.trim()}${note}` : note.trim());
     if (!isNovel) pages.forEach((p) => form.append("files", p.file, p.file.name));
+    form.append("publish_mode", publishMode);
+    if (publishMode === "SCHEDULED") form.append("scheduled_at", localToIso(scheduledLocal) ?? "");
+    if (pollQuestion.trim()) {
+      form.append("poll_question", pollQuestion.trim());
+      form.append("poll_options", JSON.stringify(pollOptions.map((o) => o.trim()).filter(Boolean)));
+    }
     try {
       const res = await uploadChapter(selected.work.id, form);
       setResult(res);
       setWorks((prev) =>
-        prev.map((w) =>
-          w.work.id === selected.work.id
-            ? { ...w, chapters: [...w.chapters, { id: res.chapter.id, chapter_number: res.chapter.chapter_number, title: res.chapter.title }] }
-            : w,
-        ),
+        prev.map((w) => (w.work.id === selected.work.id ? { ...w, chapters: [...w.chapters, res.chapter] } : w)),
       );
     } catch (error) {
       setUploadError(describeUploadError(error));
@@ -1090,12 +1117,23 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
     setTitle("");
     setNovelText("");
     setAuthorNote("");
+    setPollQuestion("");
+    setPollOptions(["", ""]);
+    setPreviewPage(0);
     setResult(null);
     setChapterNumber((n) => n + 1);
   };
 
-  const words = novelText.trim() ? novelText.trim().split(/\s+/).length : 0;
-  const cover = pages[0];
+  const replaceChapter = (chapter: StudioWorkEntry["chapters"][number]) =>
+    setWorks((prev) =>
+      prev.map((w) => (w.work.id === selected?.work.id ? { ...w, chapters: w.chapters.map((c) => (c.id === chapter.id ? { ...c, ...chapter } : c)) } : w)),
+    );
+  const dropChapter = (chapterId: number) =>
+    setWorks((prev) => prev.map((w) => (w.work.id === selected?.work.id ? { ...w, chapters: w.chapters.filter((c) => c.id !== chapterId) } : w)));
+
+  const words = countWords(novelText);
+  const shownPage = Math.min(previewPage, Math.max(0, pages.length - 1));
+  const cover = pages[shownPage];
 
   return (
     <div className="web-page studio-layout">
@@ -1144,7 +1182,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 <small>CONTENIDO DEL CAPÍTULO</small>
                 <h2>{isNovel ? "Editor de novela ligera" : "Páginas y orden de lectura"}</h2>
               </div>
-              <span>{isNovel ? `${words} palabras` : `${pages.length} / ${MAX_PAGES} páginas`}</span>
+              <span>{isNovel ? `${words} palabras` : `${pages.length} / ${MAX_PAGES} páginas · se guardan en 360, 720 y 1080 px`}</span>
             </div>
 
             <div className="two-fields chapter-meta">
@@ -1175,7 +1213,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 />
                 <small>
                   {usedNumbers.has(chapterNumber)
-                    ? "Ese número ya está publicado."
+                    ? "Ese número ya existe (publicado, programado o en borrador)."
                     : requiresTokens
                       ? "Capítulo de estreno: se desbloquea con 15 Plumas."
                       : "Los capítulos 1 a 3 siempre son gratuitos."}
@@ -1193,7 +1231,10 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
             </label>
 
             {isNovel ? (
-              <NovelEditor workId={selected?.work.id ?? null} value={novelText} onChange={setNovelText} />
+              <>
+                <NovelEditor workId={selected?.work.id ?? null} value={novelText} onChange={setNovelText} />
+                <NovelStats words={words} />
+              </>
             ) : (
               <>
                 <div
@@ -1285,6 +1326,16 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 onChange={(e) => setAuthorNote(e.target.value)}
               />
             </label>
+            <PublishOptions
+              mode={publishMode}
+              onMode={setPublishMode}
+              scheduledLocal={scheduledLocal}
+              onScheduled={setScheduledLocal}
+              pollQuestion={pollQuestion}
+              onPollQuestion={setPollQuestion}
+              pollOptions={pollOptions}
+              onPollOptions={setPollOptions}
+            />
           </section>
           <section className="card simulator-panel">
             <div className="panel-title">
@@ -1294,10 +1345,10 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               </div>
               <span className="live-dot">● EN VIVO</span>
             </div>
-            <div className="phone-preview">
+            <div className={`phone-preview${isNovel ? ` preview-theme-${previewTheme.toLowerCase()}` : ""}`}>
               <div className="phone-speaker" />
               <div className="preview-top">
-                {selected?.work.title ?? "Tu obra"} <span>{isNovel ? "Cap." : `1/${Math.max(1, pages.length)}`}</span>
+                {selected?.work.title ?? "Tu obra"} <span>{isNovel ? "Cap." : `${pages.length ? shownPage + 1 : 1}/${Math.max(1, pages.length)}`}</span>
               </div>
               {isNovel ? (
                 <div className="preview-novel">
@@ -1311,7 +1362,7 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
                 </div>
               ) : cover ? (
                 <div className={`preview-art preview-real${guide ? " with-guide" : ""}`}>
-                  <img src={cover.url} alt={`Vista previa de la página 1: ${cover.file.name}`} />
+                  <img src={cover.url} alt={`Vista previa de la página ${shownPage + 1}: ${cover.file.name}`} />
                 </div>
               ) : (
                 <div className="preview-art">
@@ -1322,11 +1373,36 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               )}
               <div className="preview-bottom">{selected?.work.reading_dir === "RTL" ? "Lectura RTL" : "Lectura vertical"}</div>
             </div>
-            <label className="guide-switch">
-              <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
-              <i />
-              <span>Guía de legibilidad de globos</span>
-            </label>
+            {isNovel ? (
+              <PreviewThemeSwitch value={previewTheme} onChange={setPreviewTheme} />
+            ) : (
+              <>
+                {pages.length > 1 && (
+                  <div className="preview-pager">
+                    <button type="button" className="chip-btn" disabled={shownPage === 0} onClick={() => setPreviewPage(shownPage - 1)} aria-label="Página anterior">
+                      ‹ Anterior
+                    </button>
+                    <span>
+                      Página {shownPage + 1} de {pages.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="chip-btn"
+                      disabled={shownPage >= pages.length - 1}
+                      onClick={() => setPreviewPage(shownPage + 1)}
+                      aria-label="Página siguiente"
+                    >
+                      Siguiente ›
+                    </button>
+                  </div>
+                )}
+                <label className="guide-switch">
+                  <input type="checkbox" checked={guide} onChange={(e) => setGuide(e.target.checked)} />
+                  <i />
+                  <span>Guía de legibilidad de globos</span>
+                </label>
+              </>
+            )}
             <Button onClick={goMobile}>
               <Icon name="phone" size={15} /> Ver en App Móvil
             </Button>
@@ -1346,10 +1422,20 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
         <div className="workspace-actions">
           <span>
             <Icon name="shield" />{" "}
-            {problems.length ? problems[0] : "Listo: el servidor convertirá las páginas a WebP y generará el sello SHA-256."}
+            {problems.length
+              ? problems[0]
+              : isNovel
+                ? "Listo: el servidor guardará el texto y generará el sello SHA-256."
+                : "Listo: el servidor convertirá las páginas a WebP en 3 tamaños y generará el sello SHA-256."}
           </span>
           <Button primary disabled={problems.length > 0 || submitting} onClick={() => void publish()}>
-            {submitting ? "Subiendo y certificando…" : "Publicar Capítulo en la App Móvil →"}
+            {submitting
+              ? "Subiendo y certificando…"
+              : publishMode === "SCHEDULED"
+                ? "Programar estreno →"
+                : publishMode === "DRAFT"
+                  ? "Guardar borrador →"
+                  : "Publicar capítulo en la App Móvil →"}
           </Button>
         </div>
         {result && (
@@ -1358,13 +1444,24 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               <div className="success-ring">
                 <Icon name="check" size={40} />
               </div>
-              <Badge>PUBLICACIÓN CERTIFICADA</Badge>
-              <h2 id="publish-title">¡Capítulo {result.chapter.chapter_number} publicado con éxito!</h2>
+              <Badge>{result.status === "draft" ? "BORRADOR GUARDADO" : result.status === "scheduled" ? "ESTRENO PROGRAMADO" : "PUBLICACIÓN CERTIFICADA"}</Badge>
+              <h2 id="publish-title">
+                {result.status === "draft"
+                  ? `Capítulo ${result.chapter.chapter_number} guardado como borrador`
+                  : result.status === "scheduled"
+                    ? `Capítulo ${result.chapter.chapter_number} programado para el ${formatRelease(result.published_at)}`
+                    : `¡Capítulo ${result.chapter.chapter_number} publicado con éxito!`}
+              </h2>
               <p>
                 {isNovel
-                  ? "El texto quedó guardado y disponible para lectores."
-                  : `${result.webp_pages_count} páginas convertidas a WebP y guardadas en orden.`}{" "}
-                El sello SHA-256 de autoría quedó registrado.
+                  ? `${result.word_count ?? 0} palabras · ${result.reading_minutes ?? 0} min de lectura${result.counts_for_tournament ? "" : ` · no cuenta para el torneo (menos de 800 palabras)`}.`
+                  : `${result.webp_pages_count} páginas convertidas a WebP en ${result.page_sizes.join(", ")} px de ancho.`}{" "}
+                {result.status === "draft"
+                  ? "Nadie lo ve hasta que lo publiques desde «Borradores y estrenos programados»."
+                  : result.status === "scheduled"
+                    ? "Aparecerá solo en la App a esa hora."
+                    : "Ya está disponible para los lectores."}{" "}
+                {result.has_poll ? "Incluye tu mini-encuesta. " : ""}El sello SHA-256 de autoría quedó registrado.
               </p>
               <div className="hash">
                 <span>SELLO DE AUTORÍA SHA-256</span>
@@ -1378,6 +1475,9 @@ function W5({ go, goMobile }: { go: (v: WebView) => void; goMobile: () => void }
               </Button>
             </div>
           </div>
+        )}
+        {selected && (
+          <UnreleasedChapters workId={selected.work.id} chapters={selected.chapters} onUpdated={replaceChapter} onDeleted={dropChapter} />
         )}
         {selected && <ReaderComments workId={selected.work.id} workTitle={selected.work.title} />}
       </main>

@@ -38,7 +38,14 @@ from ..models import (
     VolumePurchase,
     Work,
 )
-from ..visibility import FREE_CHAPTERS, is_age_blocked, is_author_or_admin, is_chapter_free, is_work_visible
+from ..visibility import (
+    FREE_CHAPTERS,
+    is_age_blocked,
+    is_author_or_admin,
+    is_chapter_free,
+    is_chapter_released,
+    is_work_visible,
+)
 
 router = APIRouter(
     prefix="/api/payments",
@@ -434,7 +441,7 @@ def unlock_chapter_with_tokens(
     """M4 (HU-06): desbloquea un capítulo de estreno. 70 % del neto va al autor (o a la dupla)."""
     chapter = session.get(Chapter, chapter_id)
     work = session.get(Work, chapter.work_id) if chapter else None
-    if not chapter or not work or chapter.moderation_status != "PUBLISHED" or not is_work_visible(work, current_user, session):
+    if not chapter or not work or not is_chapter_released(chapter) or not is_work_visible(work, current_user, session):
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
     if is_age_blocked(work, current_user):
         raise HTTPException(status_code=403, detail="Esta obra es para mayores de 16 años.")

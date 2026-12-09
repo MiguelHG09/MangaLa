@@ -29,7 +29,8 @@ def aplicar():
 def conteos():
     return (q1("select count(*) from works"), q1("select count(*) from chapters"), q1("select count(*) from chapter_pages"),
             q1("select count(*) from tournament_votes_and_reviews"), q1("select count(*) from creator_earnings"),
-            q1("select count(*) from tournament_enrollments"), q1("select count(*) from merch_items"), q1("select count(*) from page_comments"))
+            q1("select count(*) from tournament_enrollments"), q1("select count(*) from merch_items"), q1("select count(*) from page_comments"),
+            q1("select count(*) from chapter_polls"), q1("select count(*) from chapter_poll_votes"))
 
 
 def en_disco(url):
@@ -99,6 +100,16 @@ with cliente() as c:
     coms = c.get(f"/api/works/{leon['id']}/chapters/{cap1}/comments", headers=P).json()
     check(len(coms["comments"]) >= 3 and any(x["has_spoilers"] for x in coms["comments"])
           and coms["counts_by_page"].get("1", 0) >= 1, "M5A: comentarios de página de ejemplo (uno con spoiler)")
+
+    # HU-03.2 / HU-03.3: encuestas de ejemplo y capítulos de la novela con 800 palabras o más
+    cap1_novela = q1("select id from chapters where work_id=:w and chapter_number=1", w=novela["id"])
+    L = auth(login(c, "lili"))  # la autora ve los resultados de su encuesta
+    lectura = c.get(f"/api/works/{novela['id']}/chapters/{cap1_novela}", headers=L).json()
+    check((lectura.get("poll") or {}).get("total_votes") == 4 and lectura["word_count"] >= 800,
+          "No llegues tarde: encuesta de ejemplo con 4 respuestas y capítulo de 800 palabras o más")
+    palabras = [c.get(f"/api/works/{novela['id']}/chapters/{ch['id']}", headers=P).json()["word_count"]
+                for ch in c.get(f"/api/works/{novela['id']}").json()["chapters"]]
+    check(len(palabras) == 3 and min(palabras) >= 800, f"los 3 capítulos de la novela cuentan para el torneo ({palabras})")
 
     # M9 · perfil público del autor (HU-02.2 / HU-32)
     lili_pid = q1("select id from mangala_profiles where pen_name='@lili'")

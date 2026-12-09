@@ -185,6 +185,18 @@ export interface ChapterPage {
   width_px: number;
   height_px: number;
   is_double_spread: boolean;
+  /** HU-03.2: la misma página en 360, 720 y 1080 px de ancho (vacío en páginas antiguas). */
+  image_variants?: Record<string, string>;
+}
+
+/** Mini-encuesta al final del capítulo (HU-03.2). counts/total_votes llegan después de responder. */
+export interface ChapterPoll {
+  id: number;
+  question: string;
+  options: string[];
+  my_vote: number | null;
+  total_votes: number | null;
+  counts: number[] | null;
 }
 
 /** GET /api/works/{workId}/chapters/{chapterId} (M5A/M5B). */
@@ -198,6 +210,9 @@ export interface ChapterContent {
   next_chapter_id: number | null;
   is_last_chapter: boolean;
   progress: { last_page_read: number; progress_pct: number } | null;
+  word_count?: number | null;
+  reading_minutes?: number | null;
+  poll?: ChapterPoll | null;
 }
 
 export interface WorkSummary {

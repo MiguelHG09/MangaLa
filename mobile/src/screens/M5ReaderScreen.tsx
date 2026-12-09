@@ -22,6 +22,7 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  PixelRatio,
   Pressable,
   ScrollView,
   Text,
@@ -29,13 +30,14 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { getChapter, getPageComments, mediaUrl, sendReadingTelemetry, updateMe } from "../api/client";
+import { getChapter, getPageComments, mediaUrl, pageImageUrl, sendReadingTelemetry, updateMe } from "../api/client";
 import type { ChapterPage, GlossaryTerm, PageComment, ReaderFontFamily, ReaderThemePref } from "../api/types";
 import { BrandSwitch } from "../components/BrandSwitch";
 import { GlossarySheet } from "../components/GlossarySheet";
 import { ImageViewer } from "../components/ImageViewer";
 import { NovelText } from "../components/NovelText";
 import { PageCommentsSheet } from "../components/PageCommentsSheet";
+import { PollCard } from "../components/PollCard";
 import { LoadingView } from "../components/StateViews";
 import { useAsync } from "../components/useAsync";
 import { ZoomableImage } from "../components/ZoomableImage";
@@ -102,6 +104,8 @@ export default function M5ReaderScreen() {
   const pages = data?.pages ?? [];
   const totalPages = data ? Math.max(1, isNovel ? 1 : pages.length) : 1;
   const contentWidth = windowWidth - PAD * 2;
+  // HU-03.2: cada página llega en 360, 720 y 1080 px; se baja la que cubre la pantalla (en píxeles reales).
+  const targetPx = Math.round(windowWidth * PixelRatio.get());
 
   // Alturas de cada página en modo Vertical (para cargar solo las cercanas y saber en qué página vas).
   const layout = useMemo(() => {
@@ -149,11 +153,12 @@ export default function M5ReaderScreen() {
       setCurrentPage(page);
       if (data) void guardarPagina(data.chapter.id, page);
       pages.slice(page, page + 2).forEach((p) => {
-        const uri = mediaUrl(p.image_url);
+        const uri = pageImageUrl(p, targetPx);
         if (uri) void Image.prefetch(uri).catch(() => undefined);
       });
       if (Date.now() - t.lastSend > SEND_MIN_GAP_MS) void send();
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, pages, send],
   );
 
@@ -183,7 +188,7 @@ export default function M5ReaderScreen() {
       if (saved) setMode(saved);
       setStartPage(page);
       pages.slice(page - 1, page + 2).forEach((p) => {
-        const uri = mediaUrl(p.image_url);
+        const uri = pageImageUrl(p, targetPx);
         if (uri) void Image.prefetch(uri).catch(() => undefined);
       });
     })();
@@ -427,6 +432,17 @@ export default function M5ReaderScreen() {
 
   const footer = (
     <View style={{ gap: 14 }}>
+      {data.poll ? (
+        <PollCard
+          key={data.poll.id}
+          poll={data.poll}
+          workId={Number(workId)}
+          chapterId={data.chapter.id}
+          textColor={reader.text}
+          mutedColor={reader.muted}
+          cardStyle={card}
+        />
+      ) : null}
       {data.glossary_terms.length ? (
         <View style={[ui.card, card]}>
           <Text style={[ui.h2, textColor]}>Glosario sin spoilers</Text>
@@ -479,7 +495,7 @@ export default function M5ReaderScreen() {
     <View style={{ height: layout.heights[index], paddingBottom: GAP }}>
       <Pressable onPress={() => onPageTap(item)} accessibilityLabel={`Página ${item.page_number}`} accessibilityHint="Toca dos veces para ampliar">
         <Image
-          source={{ uri: mediaUrl(item.image_url) }}
+          source={{ uri: pageImageUrl(item, targetPx) }}
           style={{ width: contentWidth, height: Math.round((contentWidth * item.height_px) / Math.max(1, item.width_px)), borderRadius: 6, backgroundColor: reader.card }}
         />
       </Pressable>
@@ -502,7 +518,7 @@ export default function M5ReaderScreen() {
     }
     return (
       <ZoomableImage
-        uri={mediaUrl(item.image_url)}
+        uri={pageImageUrl(item, targetPx)}
         width={width}
         height={height}
         aspect={item.width_px / Math.max(1, item.height_px)}

@@ -20,7 +20,7 @@ para que cualquier endpoint nuevo se comporte igual que los que ya existen.
 | `visibility.py` | Compartido | Quién ve qué obra, candado +16, perfil público del autor |
 | `models.py` + `migrations/` | Compartido | Toda tabla o columna nueva va con su migración (README principal, "Cambiar la base de datos") |
 
-Las 44 tablas ya existen, incluidas las de comunidad (`review_likes`, `curated_lists`, `curated_list_items`,
+Las 46 tablas ya existen, incluidas las de comunidad (`review_likes`, `curated_lists`, `curated_list_items`,
 `curated_list_reactions`, `user_top_favorites`, `user_badges`, `author_follows`, `reading_shelves`,
 `page_comments`, `panel_clips`, `offline_encrypted_downloads`, `digital_volumes`, `volume_purchases`):
 **para empezar no hace falta ninguna migración**.

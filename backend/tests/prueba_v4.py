@@ -1,5 +1,5 @@
 """
-Esquema v4: 44 tablas, migraciones, triggers, semilla completa, imágenes y alembic check.
+Esquema v4: 46 tablas (44 de la v4 + encuestas de capítulo), migraciones, triggers, semilla completa, imágenes y alembic check.
 Se ejecuta desde backend/ con una base PostgreSQL nueva:  bash tests/run_all.sh
 (o sola:  DATABASE_URL=postgresql://... PYTHONPATH=. python tests/prueba_v4.py)
 """
@@ -23,10 +23,10 @@ from app.database import engine
 
 with TestClient(app) as c:   # arranque real: migraciones + siembra + siembra v4 + imágenes
     tablas = set(inspect(engine).get_table_names())
-    check(len(tablas - {"alembic_version"}) == 44 and "alembic_version" in tablas, f"44 tablas + alembic_version ({len(tablas)})")
+    check(len(tablas - {"alembic_version"}) == 46 and "alembic_version" in tablas, f"46 tablas + alembic_version ({len(tablas)})")
     with engine.connect() as cx:
         version = cx.execute(text("select version_num from alembic_version")).scalar()
-        check(version == "0007_plumas", f"migración aplicada: {version}")
+        check(version == "0008_publicacion_y_encuestas", f"migración aplicada: {version}")
         nuevas = ["phone_verifications", "subscriptions", "creator_earnings", "content_reports", "page_comments", "review_likes",
                   "curated_list_reactions", "reading_shelves", "author_follows", "digital_volumes", "volume_purchases"]
         vacias = [t for t in nuevas if cx.execute(text(f'select count(*) from "{t}"')).scalar() == 0]

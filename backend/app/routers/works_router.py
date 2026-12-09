@@ -1,6 +1,7 @@
 import hashlib
+import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
@@ -14,17 +15,24 @@ from ..models import (
     Category,
     Chapter,
     ChapterPage,
+    ChapterPoll,
+    ChapterPollVote,
     ChapterUnlock,
+    CreatorEarning,
+    EditorialModerationLog,
     GlossaryTerm,
     MangalaProfile,
     MerchItem,
+    OfflineEncryptedDownload,
     PageComment,
+    PanelClip,
     PresaleCampaign,
     ReadingTelemetry,
     SmartSplitContract,
     Tag,
     TournamentEdition,
     TournamentEnrollment,
+    TokenLedger,
     TournamentVote,
     User,
     Work,
@@ -33,12 +41,18 @@ from ..models import (
 from ..media import delete_uploaded, read_upload, save_image
 from ..validation import audit, bad, check_rate, choice, clean_text, int_range, optional_text, page_params
 from ..visibility import (
+    NOVEL_MIN_WORDS,
+    chapter_publication,
     is_age_blocked,
     is_author_or_admin,
     is_chapter_free,
+    is_chapter_released,
     is_work_visible,
+    novel_word_count,
     public_profile,
     rating_summary,
+    reading_minutes,
+    released_chapters_clause,
 )
 
 router = APIRouter(
@@ -52,6 +66,14 @@ MAX_CHAPTER_PAGES = 60
 MAX_CHAPTER_TITLE = 120
 MAX_NOVEL_CHARS = 200_000
 MAX_CHAPTER_TOKEN_COST = 500
+# HU-03.2 DoD-4: publicar ya, programar el estreno o guardar como borrador; mini-encuesta opcional.
+PUBLISH_MODES = ("NOW", "SCHEDULED", "DRAFT")
+SCHEDULE_MIN = timedelta(minutes=5)
+SCHEDULE_MAX = timedelta(days=90)
+POLL_QUESTION_MIN, POLL_QUESTION_MAX = 5, 140
+POLL_OPTION_MAX = 80
+POLL_OPTIONS_MIN, POLL_OPTIONS_MAX = 2, 4
+
 # M5A (HU-20): comentarios por página.
 MAX_COMMENT_CHARS = 500
 MAX_NOVEL_ANCHOR = 500  # en novela ligera el comentario se ancla a una pantalla o párrafo (1..500)
@@ -77,6 +99,87 @@ def _es_dupla(work: Work, user: Optional[User], session: Session) -> bool:
     profile = session.exec(select(MangalaProfile).where(MangalaProfile.user_id == user.id)).first()
     contract = session.exec(select(SmartSplitContract).where(SmartSplitContract.work_id == work.id)).first()
     return bool(profile and contract and profile.id == contract.collaborator_author_id)
+
+
+def _scheduled_at(raw: str, now: datetime) -> datetime:
+    """Fecha de estreno: ISO 8601 (con zona horaria o en UTC), entre 5 minutos y 90 días desde ahora."""
+    try:
+        when = datetime.fromisoformat((raw or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        bad("Elige la fecha y hora del estreno.")
+    if when.tzinfo is not None:
+        when = when.astimezone(timezone.utc).replace(tzinfo=None)
+    if when < now + SCHEDULE_MIN:
+        bad("El estreno debe programarse al menos 5 minutos en el futuro.")
+    if when > now + SCHEDULE_MAX:
+        bad("El estreno se puede programar hasta 90 días adelante.")
+    return when
+
+
+def _poll_fields(question: str, options_raw: str) -> Optional[tuple]:
+    """(pregunta, opciones) de la mini-encuesta, o None si el autor no la usa. Opciones: lista JSON o una por línea."""
+    question = (question or "").strip()
+    raw = (options_raw or "").strip()
+    if not question and not raw:
+        return None
+    question = clean_text(question, "La pregunta de la encuesta", POLL_QUESTION_MAX)
+    if len(question) < POLL_QUESTION_MIN:
+        bad(f"La pregunta de la encuesta necesita al menos {POLL_QUESTION_MIN} caracteres.")
+    try:
+        parsed = json.loads(raw) if raw.startswith("[") else raw.splitlines()
+    except ValueError:
+        bad("Las opciones de la encuesta no son válidas.")
+    if not isinstance(parsed, list):
+        bad("Las opciones de la encuesta no son válidas.")
+    options = [clean_text(str(o), "Cada opción", POLL_OPTION_MAX) for o in parsed if str(o).strip()]
+    if not POLL_OPTIONS_MIN <= len(options) <= POLL_OPTIONS_MAX:
+        bad(f"La encuesta necesita entre {POLL_OPTIONS_MIN} y {POLL_OPTIONS_MAX} opciones.")
+    if len({o.lower() for o in options}) != len(options):
+        bad("Las opciones de la encuesta no se pueden repetir.")
+    return question, options
+
+
+def _poll_view(session: Session, chapter: Chapter, user: Optional[User], can_manage: bool) -> Optional[dict]:
+    """Mini-encuesta del capítulo. Los resultados se ven después de responder (el autor siempre los ve)."""
+    poll = session.exec(select(ChapterPoll).where(ChapterPoll.chapter_id == chapter.id)).first()
+    if not poll:
+        return None
+    votes = session.exec(select(ChapterPollVote).where(ChapterPollVote.poll_id == poll.id)).all()
+    mine = next((v.option_index for v in votes if user and v.user_id == user.id), None)
+    show = can_manage or mine is not None
+    counts = [0] * len(poll.options)
+    for v in votes:
+        if 0 <= v.option_index < len(counts):
+            counts[v.option_index] += 1
+    return {
+        "id": poll.id,
+        "question": poll.question,
+        "options": poll.options,
+        "my_vote": mine,
+        "total_votes": len(votes) if show else None,
+        "counts": counts if show else None,
+    }
+
+
+def _chapter_summary(session: Session, chapter: Chapter, can_manage: bool, now: datetime) -> dict:
+    """Capítulo para listas (catálogo, Studio): sin el texto de la novela."""
+    summary = {
+        "id": chapter.id,
+        "chapter_number": chapter.chapter_number,
+        "title": chapter.title,
+        "requires_tokens": chapter.requires_tokens,
+        "token_cost": chapter.token_cost,
+        "published_at": chapter.published_at,
+    }
+    if can_manage:
+        words = novel_word_count(chapter.novel_content_md)
+        poll = session.exec(select(ChapterPoll.id).where(ChapterPoll.chapter_id == chapter.id)).first()
+        summary.update({
+            "publication": chapter_publication(chapter, now),
+            "word_count": words,
+            "has_poll": poll is not None,
+        })
+    return summary
 
 
 # W4 (HU-12 / HU-13): reglas de la ficha de obra.
@@ -143,6 +246,7 @@ def list_works_normalized(
     - El autor se devuelve con su perfil público (sin teléfono, banco ni saldos).
     """
     works = session.exec(select(Work)).all()
+    now = datetime.utcnow()
     result = []
     for w in works:
         if moderation_status and moderation_status != "ALL" and w.moderation_status != moderation_status:
@@ -165,9 +269,11 @@ def list_works_normalized(
             continue
 
         author = session.get(MangalaProfile, w.author_profile_id)
-        chapters = session.exec(
-            select(Chapter).where(Chapter.work_id == w.id).order_by(Chapter.chapter_number)
-        ).all()
+        manages = _es_dupla(w, current_user, session)
+        chapter_query = select(Chapter).where(Chapter.work_id == w.id).order_by(Chapter.chapter_number)
+        if not manages:  # los lectores no ven borradores ni capítulos programados
+            chapter_query = chapter_query.where(released_chapters_clause(now))
+        chapters = [_chapter_summary(session, c, manages, now) for c in session.exec(chapter_query).all()]
         presale = session.exec(
             select(PresaleCampaign).where(PresaleCampaign.work_id == w.id)
         ).first()
@@ -177,7 +283,7 @@ def list_works_normalized(
         # Glosario sin spoilers: el catálogo solo trae los términos del capítulo 1; el autor, su dupla
         # y el SuperAdmin ven todos (los necesitan en W7). La ficha M4 filtra según el avance del lector.
         glossary_query = select(GlossaryTerm).where(GlossaryTerm.work_id == w.id)
-        if not _es_dupla(w, current_user, session):
+        if not manages:
             glossary_query = glossary_query.where(GlossaryTerm.min_chapter_number <= 1)
         glossary = session.exec(glossary_query.order_by(GlossaryTerm.min_chapter_number, GlossaryTerm.id)).all()
         smart_split = session.exec(
@@ -347,12 +453,19 @@ async def upload_chapter_normalized(
     requires_tokens: bool = Form(True),
     token_cost: int = Form(15),
     novel_content_md: str = Form(""),
+    publish_mode: str = Form("NOW"),
+    scheduled_at: str = Form(""),
+    poll_question: str = Form(""),
+    poll_options: str = Form(""),
     files: List[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
     """
-    W5A / W5B (HU-14/15/16): publica un capítulo. Manga y webtoon: de 1 a 60 páginas JPG/PNG/WebP (PDF rechazado),
+    W5A / W5B (HU-14/15/16 · HU-03.2/03.3 de la matriz): publica, programa o guarda como borrador un capítulo.
+    - publish_mode: NOW (los lectores lo ven ya), SCHEDULED (scheduled_at: estreno entre 5 min y 90 días) o DRAFT.
+    - poll_question + poll_options (2 a 4, lista JSON o una por línea): mini-encuesta al final del capítulo.
+    - Cada página se guarda también en 360, 720 y 1080 px de ancho para que la App baje la que necesita. Manga y webtoon: de 1 a 60 páginas JPG/PNG/WebP (PDF rechazado),
     cada una por media.py (15 MB, sin metadatos) y guardada como WebP en chapter_pages (3FN); las páginas de
     webtoon se limitan por ancho (1600 px) para no achicar la tira. Novela ligera: texto Markdown obligatorio.
     El sello SHA-256 de autoría cubre los datos del capítulo y los bytes originales de cada página.
@@ -367,6 +480,10 @@ async def upload_chapter_normalized(
     novel_content_md = optional_text(novel_content_md, "El texto del capítulo", MAX_NOVEL_CHARS)
     token_cost = int_range(token_cost, "El costo en Plumas", 1, MAX_CHAPTER_TOKEN_COST) if requires_tokens else 0
     is_novel = work.format == "NOVELA_LIGERA"
+    now = datetime.utcnow()
+    mode = choice(publish_mode, PUBLISH_MODES, "El modo de publicación")
+    release_at = _scheduled_at(scheduled_at, now) if mode == "SCHEDULED" else now
+    poll = _poll_fields(poll_question, poll_options)
     files = [f for f in files if f is not None]
     if is_novel and not novel_content_md.strip():
         bad("Escribe el texto del capítulo.")
@@ -398,10 +515,13 @@ async def upload_chapter_normalized(
             token_cost=token_cost,
             novel_content_md=novel_content_md,
             sha256_authorship_seal=hasher.hexdigest(),
-            moderation_status="PUBLISHED",
+            moderation_status="DRAFT" if mode == "DRAFT" else "PUBLISHED",
+            published_at=release_at,
         )
         session.add(chapter)
         session.flush()
+        if poll:
+            session.add(ChapterPoll(chapter_id=chapter.id, question=poll[0], options=poll[1]))
         for page_num, saved in enumerate(saved_pages, start=1):
             session.add(
                 ChapterPage(
@@ -413,6 +533,7 @@ async def upload_chapter_normalized(
                     file_size_kb=max(1, saved.size_bytes // 1024),
                     has_double_spread_warning=(saved.width > saved.height),
                     retention_pct=100,
+                    image_variants=saved.variants,
                 )
             )
         session.commit()
@@ -428,12 +549,20 @@ async def upload_chapter_normalized(
             delete_uploaded(saved.url)
         raise
     session.refresh(chapter)
+    words = novel_word_count(chapter.novel_content_md) if is_novel else None
 
     return {
-        "status": "published",
+        "status": {"NOW": "published", "SCHEDULED": "scheduled", "DRAFT": "draft"}[mode],
+        "publication": chapter_publication(chapter),
+        "published_at": chapter.published_at,
         "sha256_authorship_seal": chapter.sha256_authorship_seal,
         "webp_pages_count": len(saved_pages),
-        "chapter": chapter,
+        "page_sizes": [360, 720, 1080] if saved_pages else [],
+        "word_count": words,
+        "reading_minutes": reading_minutes(words) if words else None,
+        "counts_for_tournament": (words >= NOVEL_MIN_WORDS) if is_novel else True,
+        "has_poll": poll is not None,
+        "chapter": _chapter_summary(session, chapter, True, datetime.utcnow()),
     }
 
 
@@ -645,8 +774,9 @@ def get_work_detail(
     chapters = session.exec(
         select(Chapter).where(Chapter.work_id == work.id).order_by(Chapter.chapter_number)
     ).all()
+    now = datetime.utcnow()
     if not can_manage:
-        chapters = [c for c in chapters if c.moderation_status == "PUBLISHED"]
+        chapters = [c for c in chapters if is_chapter_released(c, now)]
     chapter_ids = [c.id for c in chapters]
 
     page_counts = dict(
@@ -682,6 +812,7 @@ def get_work_detail(
                 "is_unlocked": free or can_manage or c.id in unlocked_ids,
                 "pages_count": int(page_counts.get(c.id, 0)),
                 "published_at": c.published_at,
+                **({"publication": chapter_publication(c, now)} if can_manage else {}),
             }
         )
 
@@ -735,7 +866,7 @@ def _readable_chapter(work_id: int, chapter_id: int, user: Optional[User], sessi
     if (
         not chapter
         or chapter.work_id != work.id
-        or (chapter.moderation_status != "PUBLISHED" and not can_manage)
+        or (not is_chapter_released(chapter) and not can_manage)
     ):
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
 
@@ -780,9 +911,11 @@ def get_chapter_content(
     ).all()
     siblings = session.exec(
         select(Chapter)
-        .where(Chapter.work_id == work.id, Chapter.moderation_status == "PUBLISHED")
+        .where(Chapter.work_id == work.id, released_chapters_clause())
         .order_by(Chapter.chapter_number)
     ).all()
+    can_manage = is_author_or_admin(work, current_user, session)
+    words = novel_word_count(chapter.novel_content_md) if work.format == "NOVELA_LIGERA" else None
     numbers = [c.chapter_number for c in siblings]
     prev_ch = next((c for c in reversed(siblings) if c.chapter_number < chapter.chapter_number), None)
     next_ch = next((c for c in siblings if c.chapter_number > chapter.chapter_number), None)
@@ -809,9 +942,13 @@ def get_chapter_content(
                 "width_px": p.width_px,
                 "height_px": p.height_px,
                 "is_double_spread": p.has_double_spread_warning,
+                "image_variants": p.image_variants or {},
             }
             for p in pages
         ],
+        "word_count": words,
+        "reading_minutes": reading_minutes(words) if words else None,
+        "poll": _poll_view(session, chapter, current_user, can_manage),
         "novel_content_md": chapter.novel_content_md,
         "glossary_terms": session.exec(
             select(GlossaryTerm).where(
@@ -865,6 +1002,126 @@ def _comment_row(session: Session, comment: PageComment, viewer: Optional[User])
 def _max_anchor(session: Session, chapter: Chapter) -> int:
     pages = session.exec(select(func.count(ChapterPage.id)).where(ChapterPage.chapter_id == chapter.id)).one()
     return pages or MAX_NOVEL_ANCHOR
+
+
+class PollVoteRequest(BaseModel):
+    option_index: int
+
+
+@router.post("/{work_id}/chapters/{chapter_id}/poll/vote")
+def vote_chapter_poll(
+    work_id: int,
+    chapter_id: int,
+    payload: PollVoteRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """M5A / M5B (HU-03.2 DoD-4): responde la mini-encuesta del capítulo (una vez por lector) y devuelve los resultados."""
+    work, chapter = _readable_chapter(work_id, chapter_id, current_user, session)
+    poll = session.exec(select(ChapterPoll).where(ChapterPoll.chapter_id == chapter.id)).first()
+    if not poll:
+        bad("Este capítulo no tiene encuesta.", status.HTTP_404_NOT_FOUND)
+    option = int_range(payload.option_index, "La opción", 0, len(poll.options) - 1)
+    voted = session.exec(
+        select(ChapterPollVote.id).where(ChapterPollVote.poll_id == poll.id, ChapterPollVote.user_id == current_user.id)
+    ).first()
+    if voted:
+        bad("Ya respondiste esta encuesta.", status.HTTP_409_CONFLICT)
+    session.add(ChapterPollVote(poll_id=poll.id, user_id=current_user.id, option_index=option))
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        bad("Ya respondiste esta encuesta.", status.HTTP_409_CONFLICT)
+    return _poll_view(session, chapter, current_user, is_author_or_admin(work, current_user, session))
+
+
+class PublicationRequest(BaseModel):
+    mode: str  # NOW | SCHEDULED | DRAFT
+    scheduled_at: Optional[str] = None
+
+
+def _unreleased_chapter(work_id: int, chapter_id: int, user: User, session: Session):
+    """(obra, capítulo) de un borrador o capítulo programado del autor. Uno ya publicado responde 409."""
+    work = session.get(Work, work_id)
+    if not work:
+        bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
+    exigir_autoria(work, user, session)
+    chapter = session.get(Chapter, chapter_id)
+    if not chapter or chapter.work_id != work.id:
+        bad("Capítulo no encontrado.", status.HTTP_404_NOT_FOUND)
+    if chapter.moderation_status not in ("DRAFT", "PUBLISHED"):
+        bad("Este capítulo está en moderación: espera la decisión del equipo de MangaLa.", status.HTTP_409_CONFLICT)
+    if is_chapter_released(chapter):
+        bad("Este capítulo ya está publicado: los lectores ya pueden leerlo.", status.HTTP_409_CONFLICT)
+    return work, chapter
+
+
+@router.put("/{work_id}/chapters/{chapter_id}/publication")
+def update_chapter_publication(
+    work_id: int,
+    chapter_id: int,
+    payload: PublicationRequest,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    W5A / W5B (HU-03.2 DoD-4): el autor publica ya, reprograma o vuelve a borrador un capítulo que los lectores
+    todavía no ven. Un capítulo ya publicado no se puede despublicar (los lectores ya lo leyeron).
+    """
+    work, chapter = _unreleased_chapter(work_id, chapter_id, current_user, session)
+    now = datetime.utcnow()
+    mode = choice(payload.mode, PUBLISH_MODES, "El modo de publicación")
+    if mode == "DRAFT":
+        chapter.moderation_status = "DRAFT"
+    else:
+        chapter.moderation_status = "PUBLISHED"
+        chapter.published_at = _scheduled_at(payload.scheduled_at or "", now) if mode == "SCHEDULED" else now
+    session.add(chapter)
+    audit(session, current_user.id, "CHAPTER_PUBLICATION",
+          f"{work.title} · cap. {chapter.chapter_number}: {mode}"
+          + (f" ({chapter.published_at.isoformat(timespec='minutes')} UTC)" if mode == "SCHEDULED" else ""))
+    session.commit()
+    session.refresh(chapter)
+    return {"publication": chapter_publication(chapter), "chapter": _chapter_summary(session, chapter, True, now)}
+
+
+@router.delete("/{work_id}/chapters/{chapter_id}")
+def delete_unreleased_chapter(
+    work_id: int,
+    chapter_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """W5A / W5B: borra un borrador o un capítulo programado (con sus páginas y su encuesta). Uno publicado, nunca."""
+    work, chapter = _unreleased_chapter(work_id, chapter_id, current_user, session)
+    for model, column in ((TokenLedger, TokenLedger.related_chapter_id), (CreatorEarning, CreatorEarning.chapter_id),
+                          (ChapterUnlock, ChapterUnlock.chapter_id), (TournamentVote, TournamentVote.chapter_id),
+                          (EditorialModerationLog, EditorialModerationLog.chapter_id), (PanelClip, PanelClip.chapter_id),
+                          (OfflineEncryptedDownload, OfflineEncryptedDownload.chapter_id)):
+        if session.exec(select(model.id).where(column == chapter.id)).first():
+            bad("Este capítulo ya tiene movimientos registrados y no se puede borrar.", status.HTTP_409_CONFLICT)
+    pages = session.exec(select(ChapterPage).where(ChapterPage.chapter_id == chapter.id)).all()
+    urls = [p.image_webp_url for p in pages]
+    poll = session.exec(select(ChapterPoll).where(ChapterPoll.chapter_id == chapter.id)).first()
+    if poll:
+        for vote in session.exec(select(ChapterPollVote).where(ChapterPollVote.poll_id == poll.id)).all():
+            session.delete(vote)
+        session.flush()
+        session.delete(poll)
+    for model in (PageComment, ReadingTelemetry):
+        for row in session.exec(select(model).where(model.chapter_id == chapter.id)).all():
+            session.delete(row)
+    for page in pages:
+        session.delete(page)
+    session.flush()
+    number = chapter.chapter_number
+    session.delete(chapter)
+    audit(session, current_user.id, "CHAPTER_DELETED", f"{work.title} · cap. {number} (sin publicar)")
+    session.commit()
+    for url in urls:
+        delete_uploaded(url)
+    return {"status": "deleted", "chapter_number": number}
 
 
 @router.get("/{work_id}/chapters/{chapter_id}/comments")
@@ -1112,9 +1369,18 @@ def _motivo_no_inscribible(session: Session, work: Work, tournament: Optional[To
             return ("La Liga Novatos es para la primera obra del autor o sus primeros 3 meses como Mangala.",
                     status.HTTP_400_BAD_REQUEST)
     elif tournament.league == "SERIALIZADOS":
-        ch_count = session.exec(select(func.count(Chapter.id)).where(Chapter.work_id == work.id)).one()
+        ch_count = session.exec(
+            select(func.count(Chapter.id)).where(Chapter.work_id == work.id, released_chapters_clause(now))
+        ).one()
         if ch_count < 2 and work.format != "ONE_SHOT":
             return ("Para competir en Liga Serializados la obra debe contar con al menos 2 capítulos.",
+                    status.HTTP_400_BAD_REQUEST)
+    if work.format == "NOVELA_LIGERA":  # HU-03.3 DoD-2: cada capítulo cuenta con 800 palabras o más
+        texts = session.exec(
+            select(Chapter.novel_content_md).where(Chapter.work_id == work.id, released_chapters_clause(now))
+        ).all()
+        if not any(novel_word_count(t) >= NOVEL_MIN_WORDS for t in texts):
+            return (f"Para competir, la novela necesita al menos un capítulo publicado de {NOVEL_MIN_WORDS} palabras o más.",
                     status.HTTP_400_BAD_REQUEST)
     existing = session.exec(
         select(TournamentEnrollment.id).where(

@@ -26,11 +26,15 @@ from ..models import (
 )
 from ..validation import bad, int_range, optional_text
 from ..visibility import (
+    NOVEL_MIN_WORDS,
     STAR_STEPS,
     is_age_blocked,
     is_author_or_admin,
     is_chapter_free,
+    is_chapter_released,
     is_work_visible,
+    novel_word_count,
+    released_chapters_clause,
     work_summary,
 )
 
@@ -164,6 +168,8 @@ def record_reading_telemetry(
     work = session.get(Work, chapter.work_id) if chapter else None
     if not chapter or not work or not is_work_visible(work, current_user, session) or is_age_blocked(work, current_user):
         bad("Capítulo no encontrado.", status.HTTP_404_NOT_FOUND)
+    if not is_chapter_released(chapter) and not is_author_or_admin(work, current_user, session):
+        bad("Capítulo no encontrado.", status.HTTP_404_NOT_FOUND)  # borrador o estreno programado
 
     total_pages = int_range(payload.total_pages, "El total de páginas", 1, 5000)
     last_page = int_range(payload.last_page_read, "La última página leída", 1, total_pages)
@@ -252,6 +258,8 @@ def cast_verified_vote(
     work = session.get(Work, chapter.work_id) if chapter else None
     if not chapter or not work or work.moderation_status != "PUBLISHED" or is_age_blocked(work, current_user):
         raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
+    if not is_chapter_released(chapter):
+        raise HTTPException(status_code=404, detail="Capítulo no encontrado.")
     if payload.work_id != chapter.work_id:
         bad("El capítulo no pertenece a esa obra.")
     if _is_work_collaborator(session, work, current_user):
@@ -291,6 +299,9 @@ def cast_verified_vote(
     ).first()
     if already_voted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya votaste por este capítulo.")
+    # HU-03.3 DoD-2: un capítulo de novela cuenta para el torneo desde 800 palabras.
+    if work.format == "NOVELA_LIGERA" and novel_word_count(chapter.novel_content_md) < NOVEL_MIN_WORDS:
+        bad(f"Este capítulo tiene menos de {NOVEL_MIN_WORDS} palabras: no cuenta para el torneo. Vota por otro capítulo de la obra.")
 
     # Control de cupo mensual de votos (HU-23). La fila del lector queda bloqueada hasta el commit:
     # dos votos simultáneos no pueden pasarse del cupo ni gastar dos veces el mismo saldo de la propina.
@@ -427,7 +438,8 @@ def get_page_retention_funnel(
     ):
         bad("Obra no encontrada.", status.HTTP_404_NOT_FOUND)
     chapters = session.exec(
-        select(Chapter).where(Chapter.work_id == work_id).order_by(Chapter.chapter_number.desc())
+        select(Chapter).where(Chapter.work_id == work_id, released_chapters_clause())
+        .order_by(Chapter.chapter_number.desc())
     ).all()
     if not chapters:
         return {"work_id": work_id, "pages_funnel": []}
