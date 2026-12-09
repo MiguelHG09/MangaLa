@@ -209,7 +209,6 @@ ligas separadas, meta de 100 copias y reembolso del 100 %.
 | Ventana | Hoy | Quién | Qué falta |
 | :--- | :---: | :--- | :--- |
 | M11 Bóveda offline (3.3) | Demo | Abraham + Sofía | Descargas cifradas (HU-33) |
-| M9 Perfil del autor | Demo | Abraham + Sofía | Perfil público con obras (HU-32). Hoy muestra un autor fijo, por eso **no se usa en el guion** ([38](./capturas/38_m9_perfil_laura.png)) |
 | W7 buscar guionista (3.7) | Parcial | Abraham + Hugo | Si el equipo decide mostrarlo |
 
 Si algo de esto no llega a tiempo, se muestra con su captura: todas las ventanas del guion ya tienen una.

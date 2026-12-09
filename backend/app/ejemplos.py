@@ -105,6 +105,8 @@ NO_LLEGUES = {
 
 Mateo, en cambio, llega siempre cuando el motor ya está encendido. Corre las últimas dos cuadras con la sudadera azul abierta, el pan con frijoles en la mano y una disculpa que el chofer ya se sabe de memoria.
 
+![Valeria y Mateo corren hacia el bus de las 6:42](/media/ejemplos/no_llegues_tarde.webp)
+
 —Un día te va a dejar —le dijo Valeria el lunes, sin quitarse los audífonos.
 
 —Un día —respondió él, sentándose a su lado como si el asiento siempre hubiera sido suyo— me vas a esperar.
@@ -146,6 +148,8 @@ Llegaron terceros. Nadie en el equipo entendió por qué celebraban como si hubi
 Y esta vez fue ella la que no supo qué contestar.""",
     },
     "glossary": [(1, "El bus de las 6:42", "La ruta que sale de la colonia Kennedy hacia el colegio. No espera a nadie."),
+                 (1, "Valeria", "Sube primero al bus desde hace tres años, con su mochila roja y los audífonos sin música."),
+                 (1, "Mateo", "Llega siempre cuando el motor ya está encendido. Corre las últimas dos cuadras."),
                  (2, "El relevo", "La carrera intercolegial del viernes: Mateo corre primero y Valeria cierra.")],
     "stats": {"votes": 231, "readers": 302, "retention": 90.0, "rating": 4.8, "editorial": 84.0},
     "reviews": [("rebeca", 5.0, "Leí los tres capítulos en el bus. La carrera del viernes me hizo gritar.", False),

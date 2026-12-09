@@ -66,12 +66,13 @@ mobile/
 | **M2** Inicio | Real: buscador y etiquetas, "Seguir leyendo" (`/api/reader/continue`), "Nuevos talentos · 48 h", top del torneo y obras publicadas (HU-17/18). |
 | **M3** Torneo | Real: ranking por liga y votos que te quedan este mes (`/api/reader/tournament`, HU-21). |
 | **M4** Ficha de obra | Real: capítulos, desbloqueo con Plumas, calificaciones, preventa y tienda oficial con compra simulada (`/api/works/{id}`, HU-19). |
-| **M5** Lector | Real: capítulo real (manga o novela), lectura verificada (75 % y 45 s), comentarios por página con spoiler tapado y ajustes de lectura guardados en la cuenta (HU-20/22). |
+| **M5** Lector | Real: capítulo real; manga en Vertical o Página a página (oriental u occidental), zoom de pellizco y doble toque, precarga de las 2 páginas siguientes y página guardada en el teléfono; novela con ilustraciones a pantalla completa y glosario al tocar un término; lectura verificada (75 % y 45 s), comentarios por página y ajustes guardados en la cuenta (HU-06.1/06.2, HU-20/22). |
 | **M6** Voto | Real: estrellas con medias, reseña con spoiler, propina y avisos del servidor, incluido el voto en revisión (`castVerifiedVote`, HU-23). |
 | **M7** Comunidad | Joyas ocultas y reseñas reales con spoiler tapado; buscador por #Tags y listas: pendiente. |
 | **M8** Pasaporte | Real: cuenta, cerrar sesión, cambiar contraseña, insignias y Top 4 (`/api/auth/me`). Elegir el Top 4, estanterías y avatar: pendiente. |
 | **M10** Billetera | Real: paquetes de Plumas, Pase MangaLa, preventas y recibos (pago simulado). |
-| **M9, M11** | Contenido de demostración del prototipo; se conectan en la siguiente fase (ver comentarios `FASE` en cada archivo). |
+| **M9** Perfil del autor | Real: biografía, redes, cifras, obras y tienda (`GET /api/public/mangalas/{id}`, HU-02.2/HU-32). Botón seguir: pendiente. |
+| **M11** | Contenido de demostración del prototipo; se conecta en la siguiente fase (ver comentarios `FASE` en el archivo). |
 
 ## Cambiar la paleta de colores
 
